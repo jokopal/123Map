@@ -1,6 +1,7 @@
 package app.map123.spike.geopdf
 
 import java.io.File
+import kotlin.math.abs
 
 /** A point in PDF user space (points, y up), as written in the file. */
 data class Pt(val x: Double, val y: Double)
@@ -77,6 +78,8 @@ data class GeoPage(
     val rotate: Int,
     val userUnit: Double,
     val georefs: List<GeoRef>,
+    /** Georef frames that were present but malformed, with the reason they were skipped. */
+    val warnings: List<String> = emptyList(),
 ) {
     /** Main map frame per encoding = largest area (GDAL picks the largest /VP BBox too). Others are insets. */
     val iso: GeoRef.Iso32000? get() = georefs.filterIsInstance<GeoRef.Iso32000>().maxByOrNull { area(it.neatline) }
@@ -90,33 +93,40 @@ data class GeoPage(
 }
 
 object GeoPdfReader {
+    /**
+     * Malformed PDF structure -> [PdfException]. A malformed georef *frame* (bad /GPTS, too few points, ...)
+     * is skipped and reported in [GeoPage.warnings], so one broken inset does not hide the main map.
+     */
     fun read(file: File, pageIndex: Int = 0): GeoPage = PdfFile.open(file).use { read(it, pageIndex) }
 
-    fun read(pdf: PdfFile, pageIndex: Int = 0): GeoPage {
+    fun read(pdf: PdfFile, pageIndex: Int = 0): GeoPage = PdfFile.guarded("georef of page $pageIndex") {
         val page = pdf.page(pageIndex)
         val out = ArrayList<GeoRef>()
-        readIso(pdf, page, out)
-        readOgc(pdf, page, out)
-        return GeoPage(page.mediaBox, page.cropBox, page.rotate, page.userUnit, out)
+        val warn = ArrayList<String>()
+        readIso(pdf, page, out, warn)
+        readOgc(pdf, page, out, warn)
+        GeoPage(page.mediaBox, page.cropBox, page.rotate, page.userUnit, out, warn)
     }
 
-    private fun readIso(pdf: PdfFile, page: PdfFile.Page, out: MutableList<GeoRef>) {
+    private fun readIso(pdf: PdfFile, page: PdfFile.Page, out: MutableList<GeoRef>, warn: MutableList<String>) {
         val vps = pdf.resolve(page.dict["VP"]) as? PdfArray ?: return
-        for (v in vps.items) {
+        for ((vi, v) in vps.items.withIndex()) {
             val vp = pdf.dict(v) ?: continue
             val measure = pdf.dict(vp["Measure"]) ?: continue
             if ((pdf.resolve(measure["Subtype"]) as? PdfName)?.v != "GEO") continue
-            val bbox = pdf.nums(vp["BBox"])?.takeIf { it.size == 4 } ?: continue
+            val bbox = pdf.nums(vp["BBox"])?.takeIf { it.size == 4 } ?: run { warn += "VP[$vi]: /BBox missing or not 4 numbers"; null } ?: continue
             // The unit square is anchored to BBox *as written*: (0,0) -> (b0,b1), (1,1) -> (b2,b3).
             // Do NOT normalise the rectangle: Esri ArcGIS writes [x1 yTop x2 yBottom] and only the
             // as-written order gives a north-up map (same as GDAL's ParseVP/ParseMeasure).
             val (x0, y0, x1) = Triple(bbox[0], bbox[1], bbox[2]); val y1 = bbox[3]
             fun unit(u: Double, w: Double) = Pt(x0 + u * (x1 - x0), y0 + w * (y1 - y0))
-            val gpts = pdf.nums(measure["GPTS"]) ?: continue
+            val gpts = pdf.nums(measure["GPTS"]) ?: run { warn += "VP[$vi]: /GPTS missing or has a non-numeric entry"; null } ?: continue
             val bounds = pdf.nums(measure["Bounds"]) ?: doubleArrayOf(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0)
             // /LPTS is optional; when absent the GPTS correspond to /Bounds.
             val lpts = pdf.nums(measure["LPTS"]) ?: bounds
             val n = minOf(gpts.size, lpts.size) / 2
+            if (n < 3) { warn += "VP[$vi]: need >= 3 control points, have $n"; continue }
+            if ((0 until n).any { abs(gpts[2 * it]) > 90.0 || abs(gpts[2 * it + 1]) > 360.0 }) { warn += "VP[$vi]: /GPTS outside lat/lon range"; continue }
             val gcps = (0 until n).map { i -> Gcp(unit(lpts[2 * i], lpts[2 * i + 1]), gpts[2 * i], gpts[2 * i + 1]) }
             val gcs = pdf.dict(measure["GCS"])
             val crs = CrsInfo(
@@ -129,7 +139,7 @@ object GeoPdfReader {
         }
     }
 
-    private fun readOgc(pdf: PdfFile, page: PdfFile.Page, out: MutableList<GeoRef>) {
+    private fun readOgc(pdf: PdfFile, page: PdfFile.Page, out: MutableList<GeoRef>, warn: MutableList<String>) {
         val lgi = pdf.resolve(page.dict["LGIDict"]) ?: return
         val dicts = when (lgi) {
             is PdfArray -> lgi.items.mapNotNull { pdf.dict(it) }
@@ -141,7 +151,10 @@ object GeoPdfReader {
                 val v = pdf.nums(r)?.takeIf { it.size >= 4 } ?: return@mapNotNull null
                 Pt(v[0], v[1]) to Pt(v[2], v[3])
             } ?: emptyList()
-            if (ctm == null && reg.size < 3) continue
+            if (ctm == null && reg.size < 3) { warn += "LGIDict: no /CTM and fewer than 3 /Registration points"; continue }
+            if (ctm == null && runCatching { Affine.fit(reg.map { it.first }, reg.map { it.second }) }.isFailure) {
+                warn += "LGIDict: /Registration points are degenerate"; continue
+            }
             val nl = pdf.nums(d["Neatline"])
             val neat = if (nl != null && nl.size >= 6) (0 until nl.size / 2).map { Pt(nl[2 * it], nl[2 * it + 1]) }
             else page.mediaBox.let { listOf(Pt(it[0], it[1]), Pt(it[0], it[3]), Pt(it[2], it[3]), Pt(it[2], it[1])) }

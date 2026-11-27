@@ -42,11 +42,20 @@ data class PdfRef(val num: Int, val gen: Int) : PdfObj()
 class PdfStream(val dict: PdfDict, val buf: ByteBuffer, val start: Int, val length: Int) : PdfObj()
 data class PdfKeyword(val v: String) : PdfObj()
 
-class PdfException(msg: String, cause: Throwable? = null) : Exception(msg, cause)
+open class PdfException(msg: String, cause: Throwable? = null) : Exception(msg, cause)
+
+/** The xref offset does not point at the expected "num gen obj" header. */
+internal class BadOffsetException(msg: String) : PdfException(msg)
 
 internal class PdfLexer(private val buf: ByteBuffer, var pos: Int, private val doc: PdfFile?) {
     private val end = buf.limit()
-    private fun at(i: Int): Int = if (i < end) buf.get(i).toInt() and 0xFF else -1
+    private fun at(i: Int): Int = if (i in 0 until end) buf.get(i).toInt() and 0xFF else -1
+    private var depth = 0
+
+    private inline fun <T> nested(block: () -> T): T {
+        if (++depth > PdfFile.MAX_NESTING) throw PdfException("array/dictionary nesting deeper than ${PdfFile.MAX_NESTING} at offset $pos")
+        try { return block() } finally { depth-- }
+    }
 
     private fun isWhite(c: Int) = c == 0 || c == 9 || c == 10 || c == 12 || c == 13 || c == 32
     private fun isDelim(c: Int) = c == '('.code || c == ')'.code || c == '<'.code || c == '>'.code ||
@@ -75,9 +84,9 @@ internal class PdfLexer(private val buf: ByteBuffer, var pos: Int, private val d
             c < 0 -> throw PdfException("unexpected EOF")
             c == '/'.code -> readName()
             c == '('.code -> readLiteral()
-            c == '<'.code && at(pos + 1) == '<'.code -> readDictOrStream()
+            c == '<'.code && at(pos + 1) == '<'.code -> nested { readDictOrStream() }
             c == '<'.code -> readHex()
-            c == '['.code -> {
+            c == '['.code -> nested {
                 pos++
                 val items = ArrayList<PdfObj>()
                 while (true) {
@@ -183,9 +192,10 @@ internal class PdfLexer(private val buf: ByteBuffer, var pos: Int, private val d
             val gs = pos
             while (at(pos) in '0'.code..'9'.code) pos++
             if (pos > gs) {
-                val g = token(gs, pos).toInt()
+                val g = token(gs, pos).toIntOrNull()
+                val n = t.toIntOrNull()
                 skipWs()
-                if (at(pos) == 'R'.code && !isRegular(at(pos + 1))) { pos++; return PdfRef(t.toInt(), g) }
+                if (g != null && n != null && at(pos) == 'R'.code && !isRegular(at(pos + 1))) { pos++; return PdfRef(n, g) }
             }
             pos = save
         }
@@ -212,8 +222,12 @@ internal class PdfLexer(private val buf: ByteBuffer, var pos: Int, private val d
             if (at(pos) == 13) pos++
             if (at(pos) == 10) pos++
             val start = pos
-            var len = ((dict["Length"]?.let { doc?.resolve(it) ?: it }) as? PdfNum)?.v?.toInt() ?: -1
-            if (len < 0 || start + len > end || !endstreamNear(start + len)) len = findEndstream(start) - start
+            // An indirect /Length may be missing, cyclic or wrong: fall back to scanning for "endstream".
+            val lenObj = dict["Length"]?.let { l -> if (l is PdfRef) (try { doc?.resolve(l) } catch (_: PdfException) { null }) else l }
+            var len = ((lenObj as? PdfNum)?.v)?.takeIf { it >= 0 && it <= end }?.toInt() ?: -1
+            if (len < 0 || start.toLong() + len > end || !endstreamNear(start + len)) {
+                len = (doc?.findEndstream(buf, start) ?: scanEndstream(buf, start)) - start
+            }
             pos = start + len
             return PdfStream(dict, buf, start, len)
         }
@@ -226,23 +240,32 @@ internal class PdfLexer(private val buf: ByteBuffer, var pos: Int, private val d
         return l.peekKeyword("endstream")
     }
 
-    private fun findEndstream(from: Int): Int {
-        val pat = "endstream".toByteArray(Charsets.ISO_8859_1)
-        var i = from
-        while (i + pat.size <= end) {
-            var ok = true
-            for (j in pat.indices) if (buf.get(i + j) != pat[j]) { ok = false; break }
-            if (ok) {
-                var e = i
-                if (e > from && at(e - 1) == 10) e--
-                if (e > from && at(e - 1) == 13) e--
-                return e
-            }
-            i++
-        }
-        throw PdfException("endstream not found")
-    }
 }
+
+private val ENDSTREAM = "endstream".toByteArray(Charsets.ISO_8859_1)
+
+/** Position of the first "endstream" keyword at or after [from], or -1. */
+internal fun indexOfEndstream(buf: ByteBuffer, from: Int): Int {
+    val end = buf.limit()
+    var i = maxOf(0, from)
+    while (i + ENDSTREAM.size <= end) {
+        var ok = true
+        for (j in ENDSTREAM.indices) if (buf.get(i + j) != ENDSTREAM[j]) { ok = false; break }
+        if (ok) return i
+        i++
+    }
+    return -1
+}
+
+/** End of stream data (before the EOL that precedes "endstream"), or PdfException. */
+internal fun scanEndstream(buf: ByteBuffer, from: Int, kw: Int = indexOfEndstream(buf, from)): Int {
+    if (kw < 0) throw PdfException("endstream not found after offset $from")
+    var e = kw
+    if (e > from && buf.get(e - 1).toInt() == 10) e--
+    if (e > from && buf.get(e - 1).toInt() == 13) e--
+    return e
+}
+
 
 class PdfFile private constructor(private val buf: ByteBuffer, private val onClose: () -> Unit) : Closeable {
     private sealed class XEntry {
@@ -253,11 +276,21 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
     private val xref = HashMap<Int, XEntry>()
     private val cache = HashMap<Int, PdfObj>()
     private val objStmCache = HashMap<Int, Pair<ByteBuffer, IntArray>>() // decoded data, [num0,off0,num1,off1,...] (offsets absolute)
+    private val objStmLoading = HashSet<Int>()
+    private val loading = HashSet<Int>()
+    private var lookupDepth = 0
+    private var decodedTotal = 0L
+    private var endstreamMemoFrom = -1
+    private var endstreamMemoAt = -2
     lateinit var trailer: PdfDict
         private set
     /** true when the xref was unusable and objects were found by scanning the whole file. */
     var reconstructed = false
         private set
+
+    /** Per-stream and per-file caps on decoded (inflated) bytes: zip-bomb guard. */
+    private val maxStreamOut: Int = minOf(MAX_STREAM_OUT_ABS, maxOf(4L shl 20, 8L * buf.limit())).toInt()
+    private val maxTotalOut: Long = minOf(MAX_TOTAL_OUT_ABS, maxOf(16L shl 20, 16L * buf.limit()))
 
     init {
         try {
@@ -270,17 +303,44 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
     }
 
     companion object {
+        const val MAX_NESTING = 64          // arrays/dicts; real files stay far below
+        const val MAX_LOOKUP_DEPTH = 64     // nested indirect-object loads (refs inside /Length, ObjStm, ...)
+        const val MAX_STREAM_OUT_ABS = 64L shl 20
+        const val MAX_TOTAL_OUT_ABS = 96L shl 20
+
         fun open(f: File): PdfFile {
-            val raf = RandomAccessFile(f, "r")
-            val ch = raf.channel
-            if (ch.size() > Int.MAX_VALUE) { raf.close(); throw PdfException("file > 2 GB") }
-            val mb = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size())
-            return PdfFile(mb) { raf.close() }
+            val raf = try { RandomAccessFile(f, "r") } catch (e: java.io.IOException) { throw PdfException("cannot open ${f.name}: ${e.message}", e) }
+            try {
+                val ch = raf.channel
+                if (ch.size() > Int.MAX_VALUE) throw PdfException("file > 2 GB")
+                val mb = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size())
+                return guarded("open ${f.name}") { PdfFile(mb) { raf.close() } }
+            } catch (e: Throwable) {
+                raf.close()
+                if (e is java.io.IOException) throw PdfException("cannot read ${f.name}: ${e.message}", e)
+                throw e
+            }
         }
-        fun of(bytes: ByteArray) = PdfFile(ByteBuffer.wrap(bytes)) {}
+
+        fun of(bytes: ByteArray) = guarded("open") { PdfFile(ByteBuffer.wrap(bytes)) {} }
+
+        /** Any RuntimeException from malformed input becomes a PdfException with context. Errors are prevented by the limits, not caught. */
+        internal inline fun <T> guarded(ctx: String, block: () -> T): T = try {
+            block()
+        } catch (e: PdfException) {
+            throw e
+        } catch (e: RuntimeException) {
+            throw PdfException("malformed PDF ($ctx): ${e.javaClass.simpleName}: ${e.message}", e)
+        }
     }
 
     override fun close() = onClose()
+
+    private fun int(o: PdfObj?, what: String): Int {
+        val v = (o as? PdfNum)?.v ?: throw PdfException("$what: number expected, got $o")
+        if (v < Int.MIN_VALUE || v > Int.MAX_VALUE || v != Math.floor(v)) throw PdfException("$what: bad integer $v")
+        return v.toInt()
+    }
 
     private fun findStartXref(): Int {
         val n = buf.limit()
@@ -290,10 +350,7 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
         while (i >= from) {
             var ok = true
             for (j in pat.indices) if (buf.get(i + j) != pat[j]) { ok = false; break }
-            if (ok) {
-                val l = PdfLexer(buf, i + pat.size, null)
-                return ((l.readObject() as PdfNum).v).toInt()
-            }
+            if (ok) return int(PdfLexer(buf, i + pat.size, null).readObject(), "startxref")
             i--
         }
         throw PdfException("startxref not found")
@@ -306,40 +363,44 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
         while (off != null && seen.add(off)) {
             val t = readXrefSection(off)
             if (main == null) main = t
-            (t["XRefStm"] as? PdfNum)?.let { readXrefSection(it.v.toInt()) }
-            off = (t["Prev"] as? PdfNum)?.v?.toInt()
+            (t["XRefStm"] as? PdfNum)?.let { readXrefSection(int(it, "/XRefStm")) }
+            off = (t["Prev"] as? PdfNum)?.let { int(it, "/Prev") }
         }
         trailer = main ?: throw PdfException("no trailer")
-        // Linearized files: the first-page trailer may lack nothing, but merge /Root from later ones just in case.
     }
 
     /** Reads one xref section (table or stream) and returns its trailer dictionary. */
     private fun readXrefSection(off: Int): PdfDict {
+        if (off !in 0 until buf.limit()) throw PdfException("xref offset $off outside file")
         val lx = PdfLexer(buf, off, this)
         if (lx.peekKeyword("xref")) {
             lx.pos += 4
             while (true) {
                 lx.skipWs()
                 if (lx.peekKeyword("trailer")) { lx.pos += 7; break }
-                val start = (lx.readObject() as PdfNum).v.toInt()
-                val count = (lx.readObject() as PdfNum).v.toInt()
+                val start = int(lx.readObject(), "xref subsection start")
+                val count = int(lx.readObject(), "xref subsection count")
+                if (start < 0 || count < 0 || count > (buf.limit() - lx.pos) / 18) throw PdfException("bad xref subsection $start $count")
                 for (k in 0 until count) {
-                    val o = (lx.readObject() as PdfNum).v.toLong()
+                    val o = (lx.readObject() as? PdfNum)?.v ?: throw PdfException("bad xref entry")
                     lx.readObject() // generation
-                    val type = (lx.readObject() as PdfKeyword).v
+                    val type = (lx.readObject() as? PdfKeyword)?.v ?: throw PdfException("bad xref entry type")
                     val num = start + k
-                    if (type == "n" && num !in xref && o > 0) xref[num] = XEntry.Offset(o.toInt())
+                    if (type == "n" && num !in xref && o > 0 && o < buf.limit()) xref[num] = XEntry.Offset(o.toInt())
                 }
             }
-            return lx.readObject() as PdfDict
+            return lx.readObject() as? PdfDict ?: throw PdfException("trailer dictionary expected")
         }
-        val obj = parseIndirectAt(off).second
-        val st = obj as? PdfStream ?: throw PdfException("xref stream expected at $off")
+        val st = parseIndirectAt(off).second as? PdfStream ?: throw PdfException("xref stream expected at $off")
         if ((st.dict["Type"] as? PdfName)?.v != "XRef") throw PdfException("not an XRef stream")
         val data = decode(st)
-        val w = (st.dict["W"] as PdfArray).items.map { (it as PdfNum).v.toInt() }
-        val size = (st.dict["Size"] as PdfNum).v.toInt()
-        val index = (st.dict["Index"] as? PdfArray)?.items?.map { (it as PdfNum).v.toInt() } ?: listOf(0, size)
+        val wArr = (st.dict["W"] as? PdfArray)?.items ?: throw PdfException("/W missing")
+        if (wArr.size != 3) throw PdfException("/W must have 3 entries, has ${wArr.size}")
+        val w = wArr.map { int(it, "/W") }
+        if (w.any { it !in 0..8 } || w.sum() == 0) throw PdfException("bad /W $w")
+        val entryLen = w.sum()
+        val size = int(st.dict["Size"], "/Size")
+        val index = (st.dict["Index"] as? PdfArray)?.items?.map { int(it, "/Index") } ?: listOf(0, size)
         var p = 0
         fun field(width: Int, def: Long): Long {
             if (width == 0) return def
@@ -349,15 +410,16 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
         }
         var i = 0
         while (i + 1 < index.size) {
-            val start = index[i]; val count = index[i + 1]
+            val start = index[i]
+            val count = minOf(index[i + 1], (data.size - p) / entryLen)
+            if (start < 0 || count < 0) throw PdfException("bad /Index")
             for (k in 0 until count) {
-                if (p + w.sum() > data.size) break
                 val type = field(w[0], 1); val f2 = field(w[1], 0); val f3 = field(w[2], 0)
                 val num = start + k
                 if (num in xref) continue
                 when (type) {
-                    1L -> xref[num] = XEntry.Offset(f2.toInt())
-                    2L -> xref[num] = XEntry.InStream(f2.toInt(), f3.toInt())
+                    1L -> if (f2 in 1 until buf.limit()) xref[num] = XEntry.Offset(f2.toInt())
+                    2L -> if (f2 in 0..Int.MAX_VALUE && f3 in 0..Int.MAX_VALUE) xref[num] = XEntry.InStream(f2.toInt(), f3.toInt())
                 }
             }
             i += 2
@@ -365,19 +427,32 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
         return st.dict
     }
 
-    private fun parseIndirectAt(off: Int, b: ByteBuffer = buf): Pair<Int, PdfObj> {
+    /** Header problems throw [BadOffsetException]; a broken object body throws a plain [PdfException]. */
+    private fun parseIndirectAt(off: Int, b: ByteBuffer = buf, expect: Int? = null): Pair<Int, PdfObj> {
+        if (off !in 0 until b.limit()) throw BadOffsetException("object offset $off outside file")
         val lx = PdfLexer(b, off, this)
-        val num = (lx.readObject() as PdfNum).v.toInt()
-        lx.readObject() // gen
-        val kw = lx.readObject()
-        if (kw != PdfKeyword("obj")) throw PdfException("'obj' expected at $off")
+        val num = try {
+            val n = (lx.readObject() as? PdfNum)?.v
+            val g = lx.readObject() as? PdfNum
+            if (n == null || g == null || n != Math.floor(n) || n < 0 || n > Int.MAX_VALUE || lx.readObject() != PdfKeyword("obj")) null else n.toInt()
+        } catch (_: PdfException) { null } ?: throw BadOffsetException("'num gen obj' expected at $off")
+        if (expect != null && num != expect) throw BadOffsetException("xref says object $expect is at $off, found object $num")
         return num to lx.readObject()
     }
 
-    /** Full-file scan used when the xref is broken. */
+    /** "endstream" search with a one-entry memo, so a full-file scan over many unterminated streams stays linear. */
+    internal fun findEndstream(b: ByteBuffer, from: Int): Int {
+        if (b !== buf) return scanEndstream(b, from)
+        val kw = if (endstreamMemoFrom in 0..from && (endstreamMemoAt == -1 || from <= endstreamMemoAt)) endstreamMemoAt
+        else indexOfEndstream(b, from).also { endstreamMemoFrom = from; endstreamMemoAt = it }
+        return scanEndstream(b, from, kw)
+    }
+
+    /** Full-file scan. Runs at most once per file: when the xref is unusable, or lazily on the first bad offset. */
     private fun reconstruct() {
+        if (reconstructed) throw PdfException("reconstruction already attempted")
         reconstructed = true
-        xref.clear(); cache.clear()
+        xref.clear(); cache.clear(); objStmCache.clear()
         val n = buf.limit()
         var lastTrailer: PdfDict? = null
         var catalog: Int? = null
@@ -405,12 +480,13 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
                     }
                 } catch (_: Exception) { }
             } else if (c == 't'.code && PdfLexer(buf, i, null).peekKeyword("trailer")) {
-                try { lastTrailer = PdfLexer(buf, i + 7, this).readObject() as PdfDict } catch (_: Exception) { }
+                try { lastTrailer = PdfLexer(buf, i + 7, this).readObject() as? PdfDict ?: lastTrailer } catch (_: Exception) { }
             }
             i++
         }
+        cache.clear()
         for (s in objStms) {
-            val (_, idx) = objStm(s)
+            val idx = try { objStm(s).second } catch (_: PdfException) { continue } // a broken ObjStm must not sink the rest
             for (k in 0 until idx.size / 2) {
                 val num = idx[2 * k]
                 if (num !in xref) xref[num] = XEntry.InStream(s, k)
@@ -423,33 +499,66 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
         trailer = PdfDict(t)
     }
 
-    private fun objStm(num: Int): Pair<ByteBuffer, IntArray> = objStmCache.getOrPut(num) {
-        val st = getObject(num) as? PdfStream ?: throw PdfException("object stream $num missing")
-        val data = ByteBuffer.wrap(decode(st))
-        val n = (st.dict["N"] as PdfNum).v.toInt()
-        val first = (st.dict["First"] as PdfNum).v.toInt()
-        val lx = PdfLexer(data, 0, this)
-        val idx = IntArray(2 * n)
-        for (k in 0 until n) {
-            idx[2 * k] = (lx.readObject() as PdfNum).v.toInt()
-            idx[2 * k + 1] = first + (lx.readObject() as PdfNum).v.toInt()
+    private fun objStm(num: Int): Pair<ByteBuffer, IntArray> {
+        objStmCache[num]?.let { return it }
+        if (!objStmLoading.add(num)) throw PdfException("object stream $num refers to itself")
+        try {
+            val st = getObject(num) as? PdfStream ?: throw PdfException("object stream $num missing")
+            val bytes = decode(st)
+            val n = int(st.dict["N"], "ObjStm $num /N")
+            val first = int(st.dict["First"], "ObjStm $num /First")
+            // each header pair needs at least 4 bytes ("1 0 "), so /N is bounded by the data size
+            if (n < 0 || n > bytes.size / 4 + 1 || first !in 0..bytes.size) {
+                throw PdfException("ObjStm $num: bad /N $n or /First $first for ${bytes.size} decoded bytes")
+            }
+            val data = ByteBuffer.wrap(bytes)
+            val lx = PdfLexer(data, 0, this)
+            val idx = IntArray(2 * n)
+            for (k in 0 until n) {
+                idx[2 * k] = int(lx.readObject(), "ObjStm $num header")
+                idx[2 * k + 1] = first + int(lx.readObject(), "ObjStm $num header")
+            }
+            val r = data to idx
+            objStmCache[num] = r
+            return r
+        } finally {
+            objStmLoading.remove(num)
         }
-        data to idx
     }
 
-    fun getObject(num: Int): PdfObj {
-        cache[num]?.let { return it }
-        val obj = when (val e = xref[num]) {
-            null -> PdfNull
-            is XEntry.Offset -> parseIndirectAt(e.off).second
-            is XEntry.InStream -> {
-                val (data, idx) = objStm(e.stm)
-                if (e.idx * 2 + 1 >= idx.size) PdfNull
-                else PdfLexer(data, idx[2 * e.idx + 1], this).readObject()
+    fun getObject(num: Int): PdfObj = guarded("object $num") {
+        val hit = cache[num]
+        if (hit != null) hit else {
+            if (lookupDepth >= MAX_LOOKUP_DEPTH) throw PdfException("indirect object chain deeper than $MAX_LOOKUP_DEPTH")
+            if (!loading.add(num)) throw PdfException("object $num refers to itself while loading")
+            lookupDepth++
+            try {
+                val obj = try {
+                    load(num)
+                } catch (e: BadOffsetException) {
+                    // Offsets can be wrong although the xref itself parsed (junk before %PDF, bad editors):
+                    // rebuild once by scanning the file, then retry. Broken object *bodies* are not retried.
+                    if (reconstructed) throw PdfException(e.message ?: "bad offset", e)
+                    reconstruct()
+                    load(num)
+                }
+                cache[num] = obj
+                obj
+            } finally {
+                lookupDepth--
+                loading.remove(num)
             }
         }
-        cache[num] = obj
-        return obj
+    }
+
+    private fun load(num: Int): PdfObj = when (val e = xref[num]) {
+        null -> PdfNull
+        is XEntry.Offset -> parseIndirectAt(e.off, expect = num).second
+        is XEntry.InStream -> {
+            val (data, idx) = objStm(e.stm)
+            if (e.idx * 2 + 1 >= idx.size || idx[2 * e.idx + 1] !in 0 until data.limit()) PdfNull
+            else PdfLexer(data, idx[2 * e.idx + 1], this).readObject()
+        }
     }
 
     fun resolve(o: PdfObj?): PdfObj? {
@@ -470,7 +579,7 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
         is PdfNum -> r.v
         is PdfStr -> r.text.trim().toDoubleOrNull()
         else -> null
-    }
+    }?.takeIf { !it.isNaN() && !it.isInfinite() }
 
     fun nums(o: PdfObj?): DoubleArray? {
         val a = resolve(o) as? PdfArray ?: return null
@@ -480,11 +589,12 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
     }
 
     fun decode(st: PdfStream): ByteArray {
+        if (st.length < 0 || st.start < 0 || st.start.toLong() + st.length > st.buf.limit()) throw PdfException("stream outside file")
         val raw = ByteArray(st.length)
         for (i in raw.indices) raw[i] = st.buf.get(st.start + i)
         val filters = when (val f = resolve(st.dict["Filter"])) {
             is PdfName -> listOf(f.v)
-            is PdfArray -> f.items.map { (resolve(it) as PdfName).v }
+            is PdfArray -> f.items.map { (resolve(it) as? PdfName)?.v ?: throw PdfException("bad /Filter entry") }
             else -> emptyList()
         }
         val parms = when (val p = resolve(st.dict["DecodeParms"])) {
@@ -500,18 +610,21 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
                 else -> throw PdfException("unsupported filter $f")
             }
         }
+        decodedTotal += data.size
+        if (decodedTotal > maxTotalOut) throw PdfException("decoded stream data exceeds ${maxTotalOut shr 20} MiB for this file")
         return data
     }
 
     private fun inflate(input: ByteArray): ByteArray {
         val inf = Inflater()
         inf.setInput(input)
-        val out = ByteArrayOutputStream(input.size * 4)
+        val out = ByteArrayOutputStream(minOf(input.size.toLong() * 4, maxStreamOut.toLong()).toInt().coerceAtLeast(32))
         val chunk = ByteArray(65536)
         try {
             while (!inf.finished()) {
                 val n = inf.inflate(chunk)
                 if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break
+                if (out.size().toLong() + n > maxStreamOut) throw PdfException("inflated stream exceeds ${maxStreamOut shr 20} MiB (zip bomb?)")
                 out.write(chunk, 0, n)
             }
         } catch (_: DataFormatException) { /* keep what was decoded (truncated streams are common) */ }
@@ -522,11 +635,15 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
     private fun predict(data: ByteArray, p: PdfDict?): ByteArray {
         val pred = num(p?.get("Predictor"))?.toInt() ?: 1
         if (pred < 10) return data // TIFF predictor 2 is never used for xref/objstm in practice
-        val colors = num(p?.get("Colors"))?.toInt() ?: 1
-        val bpc = num(p?.get("BitsPerComponent"))?.toInt() ?: 8
-        val cols = num(p?.get("Columns"))?.toInt() ?: 1
-        val bpp = maxOf(1, colors * bpc / 8)
-        val row = (colors * bpc * cols + 7) / 8
+        val colors = num(p?.get("Colors"))?.toLong() ?: 1L
+        val bpc = num(p?.get("BitsPerComponent"))?.toLong() ?: 8L
+        val cols = num(p?.get("Columns"))?.toLong() ?: 1L
+        val rowL = (colors * bpc * cols + 7) / 8
+        if (colors !in 1..32 || bpc !in 1..16 || rowL < 1 || rowL > data.size) {
+            throw PdfException("bad predictor parameters (Colors $colors, BitsPerComponent $bpc, Columns $cols)")
+        }
+        val row = rowL.toInt()
+        val bpp = maxOf(1, (colors * bpc / 8).toInt())
         val out = ByteArrayOutputStream(data.size)
         val prev = ByteArray(row)
         val cur = ByteArray(row)
@@ -561,22 +678,26 @@ class PdfFile private constructor(private val buf: ByteBuffer, private val onClo
     // ---- page tree ----
     class Page(val dict: PdfDict, val mediaBox: DoubleArray, val cropBox: DoubleArray?, val rotate: Int, val userUnit: Double)
 
-    fun pageCount(): Int = num(dict(dict(trailer["Root"])?.get("Pages"))?.get("Count"))?.toInt() ?: 0
+    fun pageCount(): Int = guarded("page count") { num(dict(dict(trailer["Root"])?.get("Pages"))?.get("Count"))?.toInt() ?: 0 }
 
-    fun page(index: Int): Page {
+    fun page(index: Int): Page = guarded("page $index") { findPage(index) }
+
+    private fun findPage(index: Int): Page {
         val root = dict(trailer["Root"]) ?: throw PdfException("no catalog")
         var node = dict(root["Pages"]) ?: throw PdfException("no page tree")
-        var mb: DoubleArray? = null; var cb: DoubleArray? = null; var rot: Int? = null
+        var mb: DoubleArray? = null
+        var cb: DoubleArray? = null
+        var rot: Int? = null
         var remaining = index
         var guard = 0
         while (guard++ < 64) {
-            nums(node["MediaBox"])?.let { mb = it }
-            nums(node["CropBox"])?.let { cb = it }
+            nums(node["MediaBox"])?.takeIf { it.size == 4 }?.let { mb = it }
+            nums(node["CropBox"])?.takeIf { it.size == 4 }?.let { cb = it }
             num(node["Rotate"])?.let { rot = it.toInt() }
             if ((node["Type"] as? PdfName)?.v == "Page" || node["Kids"] == null) {
                 return Page(node, mb ?: doubleArrayOf(0.0, 0.0, 612.0, 792.0), cb, ((rot ?: 0) % 360 + 360) % 360, num(node["UserUnit"]) ?: 1.0)
             }
-            val kids = resolve(node["Kids"]) as PdfArray
+            val kids = resolve(node["Kids"]) as? PdfArray ?: throw PdfException("/Kids is not an array")
             var next: PdfDict? = null
             for (k in kids.items) {
                 val kd = dict(k) ?: continue
