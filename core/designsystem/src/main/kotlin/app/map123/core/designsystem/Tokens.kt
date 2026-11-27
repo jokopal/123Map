@@ -26,3 +26,7 @@ fun fixColor(fix: FixQuality): Color = Color(
         else -> Tokens.fixNone
     },
 )
+
+/** Label color for text drawn on [fixColor]; dark on the yellow RTK FLOAT badge for WCAG AA contrast. */
+fun onFixColor(fix: FixQuality): Color =
+    if (fix == FixQuality.RTK_FLOAT) Color(Tokens.onSurface) else Color.White

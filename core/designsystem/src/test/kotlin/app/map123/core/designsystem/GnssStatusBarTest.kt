@@ -1,6 +1,8 @@
 package app.map123.core.designsystem
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -38,5 +40,14 @@ class GnssStatusBarTest {
         assertEquals(Color(Tokens.fixRtk), fixColor(FixQuality.RTK_FIX))
         assertEquals(Color(Tokens.fixFloat), fixColor(FixQuality.RTK_FLOAT))
         assertEquals(Color(Tokens.fixNone), fixColor(FixQuality.SIMULATION))
+    }
+
+    @Test fun labelContrastMeetsWcagAa() {
+        for (fix in FixQuality.values()) {
+            val a = fixColor(fix).luminance() + 0.05f
+            val b = onFixColor(fix).luminance() + 0.05f
+            val ratio = maxOf(a, b) / minOf(a, b)
+            assertTrue("$fix contrast $ratio", ratio >= 4.5f)
+        }
     }
 }
