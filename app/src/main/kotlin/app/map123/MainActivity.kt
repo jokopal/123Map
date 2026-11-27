@@ -3,14 +3,18 @@ package app.map123
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
-import androidx.compose.ui.res.stringResource
+import app.map123.core.designsystem.GnssBadgeState
+import app.map123.core.designsystem.MapTheme
+import app.map123.core.model.FixQuality
+import app.map123.feature.map.MapScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            Text(stringResource(R.string.app_name))
+            MapTheme {
+                MainScreen(GnssBadgeState(FixQuality.NONE, null, null, null)) { MapScreen() }
+            }
         }
     }
 }

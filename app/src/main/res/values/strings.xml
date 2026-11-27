@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">123Map</string>
+    <string name="action_add_point">+ POINT</string>
+    <string name="action_average">AVERAGE</string>
+    <string name="action_track">TRACK</string>
+    <string name="no_active_layer">No active layer</string>
 </resources>

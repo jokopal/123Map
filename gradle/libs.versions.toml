@@ -9,6 +9,10 @@ activityCompose = "1.10.1"
 junit = "4.13.2"
 geographiclib = "2.1"
 robolectric = "4.16"
+maplibre = "11.13.5"
+okhttp = "4.12.0"
+orgJson = "20250107"
+lifecycle = "2.9.2"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
@@ -20,6 +24,11 @@ androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-mani
 geographiclib = { module = "net.sf.geographiclib:GeographicLib-Java", version.ref = "geographiclib" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "okhttp" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 
 [plugins]
