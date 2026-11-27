@@ -25,11 +25,12 @@ data class Feature(
     val vertices: List<Vertex>,
     val attributes: List<AttributeValue>,
 ) {
-    fun isGeometryComplete(): Boolean = vertices.size >= when (geometryType) {
+    /** Soft-deleted vertices are ignored. */
+    fun isGeometryComplete(): Boolean = orderedVertices().size >= when (geometryType) {
         GeometryType.POINT -> 1
         GeometryType.LINE -> 2
         GeometryType.POLYGON -> 3
     }
 
-    fun orderedVertices(): List<Vertex> = vertices.sortedBy { it.seq }
+    fun orderedVertices(): List<Vertex> = vertices.filter { !it.meta.deleted }.sortedBy { it.seq }
 }

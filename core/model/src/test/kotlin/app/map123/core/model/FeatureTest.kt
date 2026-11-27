@@ -35,6 +35,16 @@ class FeatureTest {
         val f = featureWithSeqs(GeometryType.LINE, listOf(2, 0, 1))
         assertEquals(listOf(0, 1, 2), f.orderedVertices().map { it.seq })
     }
+    @Test fun deletedVerticesAreIgnored() {
+        val vs = (0..2).map { vertex(it) }
+        val f = Feature(
+            meta = SyncMeta.new("dev", 0L), layerUuid = "l", name = "f", geometryType = GeometryType.POLYGON,
+            vertices = vs.mapIndexed { i, v -> if (i == 1) v.copy(meta = v.meta.copy(deleted = true)) else v },
+            attributes = emptyList(),
+        )
+        assertFalse(f.isGeometryComplete())
+        assertEquals(listOf(0, 2), f.orderedVertices().map { it.seq })
+    }
     @Test fun vertexDefaultsToWgs84Frame() {
         assertEquals("WGS84", vertex(0).frame)
     }

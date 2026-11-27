@@ -12,7 +12,9 @@ data class Vertex(
     val heightSource: HeightSource,
     val speed: Double?,
     val bearing: Double?,
+    /** Epoch milliseconds UTC; for GNSS vertices the GNSS fix time when available, else wall clock. */
     val time: Long,
+    /** Epoch milliseconds UTC (wall clock). */
     val startTime: Long?,
     val accuracyH: Double?,
     val accuracyV: Double?,

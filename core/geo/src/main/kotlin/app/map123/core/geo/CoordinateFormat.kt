@@ -8,10 +8,14 @@ object CoordinateFormat {
 
     /** Format D°MM'SS.ss" H. Rounding is done on total seconds so carries propagate. */
     fun dms(value: Double, isLat: Boolean, secondDigits: Int = 2): String {
-        val hemi = if (isLat) (if (value < 0) "S" else "N") else (if (value < 0) "W" else "E")
+        require(value.isFinite()) { "value must be finite" }
+        require(Math.abs(value) <= if (isLat) 90.0 else 180.0) { "value out of range" }
         var scale = 1L
         repeat(secondDigits) { scale *= 10 }
         val total = Math.round(Math.abs(value) * 3600.0 * scale)
+        // Hemisphere follows the sign of the ROUNDED total, so -1e-9 prints N/E zero.
+        val negative = value < 0 && total > 0
+        val hemi = if (isLat) (if (negative) "S" else "N") else (if (negative) "W" else "E")
         val deg = total / (3600 * scale)
         val rem = total % (3600 * scale)
         val min = rem / (60 * scale)
