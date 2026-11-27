@@ -1,0 +1,57 @@
+Driver: PDF/Geospatial PDF
+Files: /work/spikes/geopdf/data/synthetic/iso_4326.pdf
+Size is 800, 600
+Coordinate System is:
+GEOGCRS["WGS 84",
+    ENSEMBLE["World Geodetic System 1984 ensemble",
+        MEMBER["World Geodetic System 1984 (Transit)"],
+        MEMBER["World Geodetic System 1984 (G730)"],
+        MEMBER["World Geodetic System 1984 (G873)"],
+        MEMBER["World Geodetic System 1984 (G1150)"],
+        MEMBER["World Geodetic System 1984 (G1674)"],
+        MEMBER["World Geodetic System 1984 (G1762)"],
+        MEMBER["World Geodetic System 1984 (G2139)"],
+        MEMBER["World Geodetic System 1984 (G2296)"],
+        ELLIPSOID["WGS 84",6378137,298.257223563,
+            LENGTHUNIT["metre",1]],
+        ENSEMBLEACCURACY[2.0]],
+    PRIMEM["Greenwich",0,
+        ANGLEUNIT["degree",0.0174532925199433]],
+    CS[ellipsoidal,2],
+        AXIS["geodetic latitude (Lat)",north,
+            ORDER[1],
+            ANGLEUNIT["degree",0.0174532925199433]],
+        AXIS["geodetic longitude (Lon)",east,
+            ORDER[2],
+            ANGLEUNIT["degree",0.0174532925199433]],
+    USAGE[
+        SCOPE["Horizontal component of 3D system."],
+        AREA["World."],
+        BBOX[-90,-180,90,180]],
+    ID["EPSG",4326]]
+Data axis to CRS axis mapping: 2,1
+Origin = (107.500000000000000,-6.799999999999999)
+Pixel Size = (0.000250000000000,-0.000250000000000)
+Metadata:
+  DPI=72
+  NEATLINE=POLYGON ((107.5 -6.8,107.5 -6.95,107.7 -6.95,107.7 -6.8,107.5 -6.8))
+Corner Coordinates:
+Upper Left  ( 107.5000000,  -6.8000000) (107d30' 0.00"E,  6d48' 0.00"S)
+Lower Left  ( 107.5000000,  -6.9500000) (107d30' 0.00"E,  6d57' 0.00"S)
+Upper Right ( 107.7000000,  -6.8000000) (107d42' 0.00"E,  6d48' 0.00"S)
+Lower Right ( 107.7000000,  -6.9500000) (107d42' 0.00"E,  6d57' 0.00"S)
+Center      ( 107.6000000,  -6.8750000) (107d36' 0.00"E,  6d52'30.00"S)
+Band 1 Block=800x1 Type=Byte, ColorInterp=Red
+  Overviews: 400x300, 200x150
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 400x300, 200x150
+Band 2 Block=800x1 Type=Byte, ColorInterp=Green
+  Overviews: 400x300, 200x150
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 400x300, 200x150
+Band 3 Block=800x1 Type=Byte, ColorInterp=Blue
+  Overviews: 400x300, 200x150
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 400x300, 200x150
+Band 4 Block=800x1 Type=Byte, ColorInterp=Alpha
+  Overviews: 400x300, 200x150

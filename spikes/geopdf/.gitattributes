@@ -1,0 +1,2 @@
+# PDFs carry byte offsets (xref): never let EOL normalisation touch them.
+*.pdf binary

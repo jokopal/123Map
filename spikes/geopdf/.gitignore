@@ -1,0 +1,9 @@
+# Large / downloaded test data is never committed (URL + SHA-256 are in run.sh and the decision doc).
+data/real/*.pdf
+data/synthetic/*.tif
+data/synthetic/a1_raster.pdf
+data/synthetic/a1_raster.gdalinfo.*
+jvm/build/
+jvm/.gradle/
+jvm/.kotlin/
+out/

@@ -1,0 +1,69 @@
+Driver: PDF/Geospatial PDF
+Files: /work/spikes/geopdf/data/real/CO_Boulder_20220325_TM_geo.pdf
+Size is 3600, 4350
+Coordinate System is:
+PROJCRS["GCS North American 1983 UTM Zone 13N (Calculated)",
+    BASEGEOGCRS["NAD83",
+        DATUM["North American Datum 1983",
+            ELLIPSOID["GRS 1980",6378137,298.257222101,
+                LENGTHUNIT["metre",1]],
+            ID["EPSG",6269]],
+        PRIMEM["Greenwich",0,
+            ANGLEUNIT["Degree",0.0174532925199433]]],
+    CONVERSION["UTM zone 13N",
+        METHOD["Transverse Mercator",
+            ID["EPSG",9807]],
+        PARAMETER["Latitude of natural origin",0,
+            ANGLEUNIT["Degree",0.0174532925199433],
+            ID["EPSG",8801]],
+        PARAMETER["Longitude of natural origin",-105,
+            ANGLEUNIT["Degree",0.0174532925199433],
+            ID["EPSG",8802]],
+        PARAMETER["Scale factor at natural origin",0.9996,
+            SCALEUNIT["unity",1],
+            ID["EPSG",8805]],
+        PARAMETER["False easting",500000,
+            LENGTHUNIT["metre",1],
+            ID["EPSG",8806]],
+        PARAMETER["False northing",0,
+            LENGTHUNIT["metre",1],
+            ID["EPSG",8807]],
+        ID["EPSG",16013]],
+    CS[Cartesian,2],
+        AXIS["(E)",east,
+            ORDER[1],
+            LENGTHUNIT["metre",1,
+                ID["EPSG",9001]]],
+        AXIS["(N)",north,
+            ORDER[2],
+            LENGTHUNIT["metre",1,
+                ID["EPSG",9001]]]]
+Data axis to CRS axis mapping: 1,2
+GeoTransform =
+  466097.1197287592, 4.064122157847278, -0.01445463384509892
+  4443167.607962711, -0.01405937926692237, -4.064344967115024
+Metadata:
+  NEATLINE=POLYGON ((466105.881186 4425900.29868715,466106.186847106 4443167.75168414,480581.560540099 4443167.5987063,480580.992121049 4425900.84751194,466105.881186 4425900.29868715))
+  CREATOR=Esri ArcSOC 10.8.1.14362
+  TITLE=Boulder
+  CREATION_DATE=D:20220325150706Z
+Corner Coordinates:
+Upper Left  (  466097.120, 4443167.608) (105d23'52.73"W, 40d 8'17.37"N)
+Lower Left  (  466034.242, 4425487.707) (105d23'52.04"W, 39d58'43.93"N)
+Upper Right (  480727.959, 4443116.994) (105d13'34.43"W, 40d 8'17.40"N)
+Lower Right (  480665.082, 4425437.094) (105d13'35.19"W, 39d58'43.95"N)
+Center      (  473381.101, 4434302.351) (105d18'43.60"W, 40d 3'30.78"N)
+Band 1 Block=3600x1 Type=Byte, ColorInterp=Red
+  Overviews: 1800x2175, 900x1088, 450x544, 225x272, 113x136
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 1800x2175, 900x1088, 450x544, 225x272, 113x136
+Band 2 Block=3600x1 Type=Byte, ColorInterp=Green
+  Overviews: 1800x2175, 900x1088, 450x544, 225x272, 113x136
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 1800x2175, 900x1088, 450x544, 225x272, 113x136
+Band 3 Block=3600x1 Type=Byte, ColorInterp=Blue
+  Overviews: 1800x2175, 900x1088, 450x544, 225x272, 113x136
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 1800x2175, 900x1088, 450x544, 225x272, 113x136
+Band 4 Block=3600x1 Type=Byte, ColorInterp=Alpha
+  Overviews: 1800x2175, 900x1088, 450x544, 225x272, 113x136

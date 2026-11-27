@@ -1,0 +1,64 @@
+Driver: PDF/Geospatial PDF
+Files: /work/spikes/geopdf/data/synthetic/ogc_margin.pdf
+Size is 1096, 840
+Coordinate System is:
+PROJCRS["WGS 84 / UTM zone 50S",
+    BASEGEOGCRS["WGS 84",
+        DATUM["World Geodetic System 1984",
+            ELLIPSOID["WGS 84",6378137,298.257223563,
+                LENGTHUNIT["metre",1]]],
+        PRIMEM["Greenwich",0,
+            ANGLEUNIT["degree",0.0174532925199433]],
+        ID["EPSG",4326]],
+    CONVERSION["UTM zone 50S",
+        METHOD["Transverse Mercator",
+            ID["EPSG",9807]],
+        PARAMETER["Latitude of natural origin",0,
+            ANGLEUNIT["degree",0.0174532925199433],
+            ID["EPSG",8801]],
+        PARAMETER["Longitude of natural origin",117,
+            ANGLEUNIT["degree",0.0174532925199433],
+            ID["EPSG",8802]],
+        PARAMETER["Scale factor at natural origin",0.9996,
+            SCALEUNIT["unity",1],
+            ID["EPSG",8805]],
+        PARAMETER["False easting",500000,
+            LENGTHUNIT["metre",1],
+            ID["EPSG",8806]],
+        PARAMETER["False northing",10000000,
+            LENGTHUNIT["metre",1],
+            ID["EPSG",8807]]],
+    CS[Cartesian,2],
+        AXIS["easting",east,
+            ORDER[1],
+            LENGTHUNIT["metre",1]],
+        AXIS["northing",north,
+            ORDER[2],
+            LENGTHUNIT["metre",1]],
+    ID["EPSG",32750]]
+Data axis to CRS axis mapping: 1,2
+Origin = (699640.000000000000000,9320360.000000000000000)
+Pixel Size = (10.000000000000000,-10.000000000000000)
+Metadata:
+  DPI=72
+  NEATLINE=POLYGON ((700000 9320000,700000 9312320,710240 9312320,710240 9320000,700000 9320000))
+Corner Coordinates:
+Upper Left  (  699640.000, 9320360.000) (118d48'14.84"E,  6d 8'44.29"S)
+Lower Left  (  699640.000, 9311960.000) (118d48'15.77"E,  6d13'17.71"S)
+Upper Right (  710600.000, 9320360.000) (118d54'11.27"E,  6d 8'43.05"S)
+Lower Right (  710600.000, 9311960.000) (118d54'12.25"E,  6d13'16.46"S)
+Center      (  705120.000, 9316160.000) (118d51'13.53"E,  6d11' 0.38"S)
+Band 1 Block=1096x1 Type=Byte, ColorInterp=Red
+  Overviews: 548x420, 274x210, 137x105
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 548x420, 274x210, 137x105
+Band 2 Block=1096x1 Type=Byte, ColorInterp=Green
+  Overviews: 548x420, 274x210, 137x105
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 548x420, 274x210, 137x105
+Band 3 Block=1096x1 Type=Byte, ColorInterp=Blue
+  Overviews: 548x420, 274x210, 137x105
+  Mask Flags: PER_DATASET ALPHA 
+  Overviews of mask band: 548x420, 274x210, 137x105
+Band 4 Block=1096x1 Type=Byte, ColorInterp=Alpha
+  Overviews: 548x420, 274x210, 137x105
