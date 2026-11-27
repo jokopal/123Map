@@ -1,0 +1,18 @@
+# Never commit build products, tarballs or build trees.
+out/
+dl/
+build/
+app/build/
+app/.gradle/
+app/.kotlin/
+app/libs/
+app/src/main/jniLibs/
+app/src/main/assets/
+app/local.properties
+*.so
+*.jar
+*.apk
+*.tar.gz
+*.tar.xz
+*.zip
+app/src/androidTest/assets/
