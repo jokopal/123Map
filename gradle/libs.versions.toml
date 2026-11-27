@@ -4,12 +4,14 @@ kotlin = "2.2.0"
 composeBom = "2025.07.00"
 activityCompose = "1.10.1"
 junit = "4.13.2"
+geographiclib = "2.1"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+geographiclib = { module = "net.sf.geographiclib:GeographicLib-Java", version.ref = "geographiclib" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 
