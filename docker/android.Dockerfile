@@ -18,7 +18,7 @@ RUN mkdir -p ${ANDROID_HOME}/cmdline-tools \
 ENV PATH=${PATH}:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:/opt/gradle/bin
 
 RUN yes | sdkmanager --licenses > /dev/null \
-    && sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+    && sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
 
 # Gradle standalone: only used to generate the wrapper the first time.
 RUN curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip \
