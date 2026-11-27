@@ -34,6 +34,7 @@ class MainScreenTest {
         rule.onNodeWithTag("map_slot").assertExists()
         rule.onNodeWithText("+ POINT").assertIsNotEnabled()
         rule.onNodeWithText("AVERAGE").assertIsNotEnabled()
+        rule.onNodeWithText("TRACK").assertIsNotEnabled()
         rule.onNodeWithText("No active layer").assertIsDisplayed()
     }
 }

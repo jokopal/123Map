@@ -20,6 +20,15 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Compose test manifest is debugImplementation only; run unit tests on debug only.
+tasks.withType<Test>().configureEach {
+    if (name.contains("Release")) enabled = false
 }
 
 kotlin {
@@ -29,11 +38,16 @@ kotlin {
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     api(libs.maplibre.android)
     implementation(libs.okhttp)
 
+    testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.org.json)
     testImplementation(libs.okhttp.mockwebserver)
 }
