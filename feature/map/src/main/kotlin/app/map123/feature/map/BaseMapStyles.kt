@@ -4,8 +4,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object BaseMapStyles {
+    /** Default camera: Indonesia. Also written into the style so a style load never resets to the world view. */
+    const val DEFAULT_LAT = -2.5
+    const val DEFAULT_LON = 118.0
+    const val DEFAULT_ZOOM = 4.0
+
     fun osmRaster(): String = JSONObject()
         .put("version", 8)
+        .put("center", JSONArray().put(DEFAULT_LON).put(DEFAULT_LAT))
+        .put("zoom", DEFAULT_ZOOM)
         .put(
             "sources",
             JSONObject().put(

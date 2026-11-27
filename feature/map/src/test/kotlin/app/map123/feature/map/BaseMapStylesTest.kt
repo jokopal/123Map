@@ -22,4 +22,12 @@ class BaseMapStylesTest {
         val first = style.getJSONArray("layers").getJSONObject(0)
         assertEquals("background", first.getString("type"))
     }
+
+    @Test
+    fun defaultCameraIsIndonesia() {
+        val c = style.getJSONArray("center")
+        assertEquals(118.0, c.getDouble(0), 0.0)
+        assertEquals(-2.5, c.getDouble(1), 0.0)
+        assertEquals(4.0, style.getDouble("zoom"), 0.0)
+    }
 }
