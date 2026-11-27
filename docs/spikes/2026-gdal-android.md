@@ -7,15 +7,22 @@ Tanggal: 2026-11-27 · Task 7 (T1 fondasi) · Kode spike: `spikes/gdal/` (throwa
 | Area | Jalur yang dipilih | Syarat |
 |---|---|---|
 | Format vektor (SHP, GPKG, KML, GeoJSON, GPX, CSV) dan raster (GTiff, MBTiles, PNG/JPEG) | **GDAL** (OGR/GDAL via binding SWIG Java, satu `.so` per ABI) | Lihat "gerbang pertama T2" di bawah |
-| Proyeksi | **PROJ via NDK** (sudah ditautkan statis di `.so` yang sama, karena GDAL memang wajib memakai PROJ) | proj4j tidak dipakai. Menambahkannya hanya akan menduplikasi fungsi |
+| Proyeksi | **PROJ via NDK** (sudah ditautkan statis di `.so` yang sama, karena GDAL memang wajib memakai PROJ) | proj4j tidak dipakai. Menambahkannya hanya akan menduplikasi fungsi. **Bersyarat**: syarat K-03 di baris berikut juga harus lulus |
+| Geoid / tinggi ortometrik (K-03: EGM96/EGM2008, plus bisa memuat file geoid lokal) | **PROJ dibangun dengan libtiff (`ENABLE_TIFF=ON`)** dan grid GeoTIFF PROJ-data: EGM96 dibundel, EGM2008 diunduh sesuai permintaan (lihat "Data grid geoid") | **Belum dibuktikan dan belum diukur.** Spike ini membangun PROJ dengan `ENABLE_TIFF=OFF`, jadi build saat ini **tidak bisa** membaca grid geoid GeoTIFF dan belum memenuhi K-03 |
+
+**Keputusan bersyarat:** GDAL + PROJ via NDK dipilih **dengan syarat** kedua butir gerbang pertama T2 di bawah lulus, termasuk build PROJ+libtiff untuk Android yang menerapkan grid geoid dengan benar. Sebelum itu lulus, K-03 belum ditutup oleh jalur mana pun.
 
 Alasan singkat:
-- Ukuran masuk anggaran. Kenaikan APK +15,2 MB (arm64-v8a) dan +15,6 MB (x86_64). Perkiraan APK aplikasi per ABI jadi sekitar 39–40 MB, di bawah anggaran 60 MB/ABI (spesifikasi bagian 10). Sisa ruang sekitar 20 MB.
+- Ukuran masuk anggaran. Kenaikan APK +15,2 MB (arm64-v8a) dan +15,6 MB (x86_64). Perkiraan APK aplikasi per ABI jadi sekitar 39–40 MB, di bawah anggaran 60 MB/ABI (spesifikasi bagian 10). Sisa ruang sekitar 20 MB. Dengan grid geoid EGM96 dibundel (+2,71 MB) totalnya sekitar 42–43 MB. Kode libtiff untuk PROJ belum diukur.
 - Build-nya ternyata tidak rumit. Satu skrip bash + CMake, sekitar 105 detik per ABI dari nol (16 core), tanpa patch berarti (hanya satu baris, lihat "Flag dan patch").
 - Semua komponen berlisensi permisif (MIT, public domain, zlib, BSD-like), jadi kompatibel GPL-3.0-or-later dan bisa dibangun dari sumber untuk F-Droid.
-- Pemeriksaan fungsional lulus (shp = 3 fitur, tif 64×48, transformasi selisih ≪ 1 mm dari `gdaltransform`), **tetapi di linux-x86_64, bukan di Android** (lihat bagian "Apa yang dibuktikan di mana").
+- Pemeriksaan fungsional lulus (shp = 3 fitur, tif 64×48, transformasi selisih ≪ 1 mm dari `gdaltransform`), **tetapi di linux-x86_64 (logika GDAL/PROJ saja), bukan di Android** (lihat bagian "Apa yang dibuktikan di mana").
 
-**Gerbang pertama T2 (wajib sebelum membangun fitur di atas GDAL):** jalankan `GdalInstrumentedTest` (sudah ada di `spikes/gdal/app`, sudah dikompilasi) di perangkat arm64 nyata atau emulator x86_64 (misalnya runner CI dengan emulator). Kalau gagal dan tidak bisa diperbaiki dalam 1 hari, pindah ke jalur R-1b: format vektor umum memakai Kotlin/Java murni + proj4j, dan GDAL hanya untuk raster.
+**Gerbang pertama T2 (wajib sebelum membangun fitur di atas GDAL/PROJ):**
+1. Jalankan `GdalInstrumentedTest` (sudah ada di `spikes/gdal/app`, sudah dikompilasi) di perangkat arm64 nyata atau emulator x86_64, misalnya runner CI dengan emulator.
+2. **K-03:** bangun ulang PROJ dengan `ENABLE_TIFF=ON` untuk Android. Pakai satu libtiff eksternal yang dipakai bersama oleh PROJ dan GDAL (`GDAL_USE_TIFF_INTERNAL=OFF`), supaya tidak ada dua salinan simbol libtiff. Lalu ukur kenaikan `.so`, dan buktikan di perangkat/emulator bahwa grid geoid diterapkan dengan benar. Contoh: tinggi elipsoid 0 m di (lat -6,2, lon 106,8), dari EPSG:4979 ke EPSG:4326+5773 (EGM96), harus memberi H = **-18,0758 m**. Dengan `us_nga_egm08_25.tif` (EPSG:4326+3855) hasilnya **-17,8259 m**. Toleransi 1 mm. Nilai acuan dihitung dengan `cs2cs` di `ghcr.io/osgeo/gdal:ubuntu-small-3.11.4` memakai grid yang sama (lihat "Data grid geoid").
+
+Kalau butir 1 gagal dan tidak bisa diperbaiki dalam 1 hari, pindah ke jalur R-1b: format vektor umum memakai Kotlin/Java murni + proj4j, dan GDAL hanya untuk raster. Kalau hanya butir 2 yang gagal, K-03 butuh implementasi geoid tersendiri. Biayanya sama dengan jalur fallback (lihat "Data grid geoid").
 
 ## Apa yang dibuktikan di mana
 
@@ -25,7 +32,7 @@ Host build tidak punya emulator atau adb. Sesuai keputusan controller, "instrume
 |---|---|---|
 | Cross-compile PROJ + GDAL + JNI untuk `arm64-v8a`, `x86_64` (dan bonus `armeabi-v7a`) | Container `123map-gdal-spike` (NDK r27c, API 26) | Lulus. Ditautkan dengan `-Wl,--no-undefined` terhadap stub API 26 (semua simbol terselesaikan saat link). NEEDED hanya `libc.so libm.so libdl.so` (tanpa `libc++_shared`). Hanya 2042 simbol `Java_*` yang diekspor. Segmen LOAD rata 16 KB (siap untuk perangkat dengan page 16 KB) |
 | `.so` + `gdal.jar` + `proj.db` dikemas ke APK, ditambah APK instrumented test | Container, Gradle (AGP 8.11.1) | Lulus (`assembleRelease`, `assembleDebugAndroidTest`) |
-| 3 pemeriksaan fungsional + keberadaan driver | **linux-x86_64 JVM** di container. Konfigurasi GDAL/PROJ sama persis (versi, driver, flag, patch, binding SWIG Java). Kelas Java uji yang sama (`SpikeChecks.java`) dipakai oleh instrumented test Android | **Lulus**, lihat keluaran di bawah |
+| 3 pemeriksaan fungsional + keberadaan driver | **linux-x86_64 JVM** di container. Versi, set driver, opsi CMake GDAL/PROJ, patch, dan binding SWIG Java sama. Kelas Java uji yang sama (`SpikeChecks.java`) dipakai oleh instrumented test Android. **Toolchain dan runtime berbeda**: GCC 11 + glibc + libstdc++ dinamis, bukan NDK clang + bionic + `c++_static`, dan tanpa `--no-undefined` | **Lulus**, tetapi hanya membuktikan **logika GDAL/PROJ** (versi dan driver yang sama). Ini **tidak** membuktikan konfigurasi toolchain/runtime Android |
 | Pemeriksaan yang sama dijalankan di runtime Android (bionic) | — | **Belum dibuktikan** |
 
 Keluaran `spikes/gdal/run.sh host-check`:
@@ -71,6 +78,39 @@ Catatan ukuran di perangkat:
 - Dengan `useLegacyPackaging=true`, `.so` diekstrak saat instal (+13 MB penyimpanan). Rekomendasi: pakai default (tanpa kompresi, di-mmap dari APK). F-Droid menyajikan APK langsung, jadi ukuran unduhan ≈ ukuran APK.
 - `unstripped` sekitar 150 MB karena NDK menambahkan `-g`. Hanya versi stripped yang masuk APK.
 
+## Data grid geoid (K-03)
+
+Grid diambil dari CDN PROJ-data (`https://cdn.proj.org/`) dan diukur di container (`curl` + `ls -l`, 2026-11-27):
+
+| File | Model | Ukuran | gzip -9 | Format | Lisensi (README `us_nga` PROJ-data) | SHA-256 |
+|---|---|---|---|---|---|---|
+| `us_nga_egm96_15.tif` | EGM96, grid 15′ (1440×721) | 2 710 815 B (**2,71 MB**) | 2,71 MB (sudah DEFLATE) | GeoTIFF Float32, DEFLATE | Public Domain (NGA) | `db493027562c9b004d7220fa881f5603adada4e1c5029b933fa7de4547b0e78d` |
+| `us_nga_egm08_25.tif` | EGM2008, grid 2,5′ (8640×4321) | 80 585 622 B (**80,6 MB**) | 80,6 MB (sudah DEFLATE) | GeoTIFF Float32, DEFLATE | Public Domain (NGA, dibangkitkan dengan GeographicLib) | `4191d471eefebf24091b56dbc604353cb3b8cf8cc70e448bb9ae56a272bef17a` |
+
+Rekomendasi:
+- **EGM96 dibundel** di assets. Ukurannya kecil, sehingga tinggi ortometrik tetap jalan offline sejak instal pertama.
+- **EGM2008 diunduh sesuai permintaan** (dari `cdn.proj.org` atau mirror proyek), atau dimuat dari file lokal pengguna. Kemampuan memuat file lokal memang diminta K-03. Kalau dibundel, APK jadi sekitar 120 MB per ABI, jauh melewati anggaran 60 MB.
+- Grid sudah terkompresi DEFLATE, jadi kompresi APK tidak membantu. Ukurannya masuk apa adanya. Grid juga harus berupa file nyata agar terbaca PROJ, jadi perlu disalin ke `filesDir` dengan cara yang sama seperti `proj.db`. Di perangkat, EGM96 menambah 2,7 MB lagi dan EGM2008 (kalau diunduh) 80,6 MB.
+
+Dampak ke proyeksi APK (default / `.so` terkompresi), **belum termasuk** kenaikan kode libtiff yang belum diukur:
+
+| | arm64-v8a | x86_64 |
+|---|---|---|
+| APK + GDAL/PROJ (dari tabel di atas) | 39,27 / 31,42 MB | 39,91 / 31,92 MB |
+| + EGM96 dibundel (+2,71 MB) | **41,98 / 34,13 MB** | **42,62 / 34,63 MB** |
+| Anggaran | < 60 MB | < 60 MB |
+
+Ukuran kode libtiff untuk PROJ belum diukur. GDAL saat ini sudah membawa libtiff internal. Kalau PROJ dan GDAL berbagi satu libtiff eksternal, kenaikannya **diperkirakan** kecil (codec deflate/zlib sudah ada), tetapi itu belum dibuktikan. Pengukurannya masuk butir 2 gerbang T2.
+
+Nilai acuan untuk gerbang T2 dihitung dengan grid yang sama di image GDAL resmi:
+```
+PROJ_DATA=/usr/local/share/proj:/build/geoid
+echo "-6.2 106.8 0" | cs2cs -d 4 EPSG:4979 EPSG:4326+5773   ->  -6.2000 106.8000 -18.0758   (EGM96)
+echo "-6.2 106.8 0" | cs2cs -d 4 EPSG:4979 EPSG:4326+3855   ->  -6.2000 106.8000 -17.8259   (EGM2008)
+```
+
+**Biaya tambahan jalur fallback R-1b.** proj4j hanya menangani transformasi horizontal. proj4j tidak punya dukungan grid vertikal dan tidak bisa menerapkan grid geoid GeoTIFF. GeographicLib-Java, yang sudah menjadi dependensi `core:geo`, hanya berisi geodesik dan tidak punya kelas `Geoid`. Jadi di bawah fallback, K-03 butuh implementasi geoid tersendiri: pembaca grid kecil di Kotlin, lalu interpolasi bilinear. Pembacanya bisa berupa pembaca GeoTIFF Float32 bertile dengan DEFLATE, atau grid yang dikonversi saat build ke format raw/PGM sederhana seperti format geoid GeographicLib. Tambahannya: validasi terhadap nilai acuan di atas dan dukungan file geoid lokal. Biaya ini harus dihitung saat membandingkan jalur GDAL/PROJ dengan R-1b.
+
 ## Waktu build
 
 - Image `123map-gdal-spike` (turunan `123map-android-build` + NDK + alat host): sekitar 8 menit (unduhan NDK). Satu kali saja.
@@ -110,6 +150,7 @@ Android: `-DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDR
 | Kode wrapper hasil SWIG | Ikut lisensi GDAL | Lisensi SWIG (GPL) tidak berlaku untuk keluarannya |
 | PROJ 9.6.1 | MIT | nlohmann/json yang di-bundle: MIT |
 | `proj.db` (data EPSG) | Syarat penggunaan EPSG Dataset (boleh didistribusikan ulang dengan atribusi) | Didistribusikan Debian di main bersama PROJ. Atribusi EPSG perlu dicatat di `NOTICE` saat T2 |
+| Grid geoid PROJ-data `us_nga_egm96_15.tif`, `us_nga_egm08_25.tif` (K-03, belum dikemas) | Public Domain (NGA), menurut README `us_nga` PROJ-data | Data, bukan kode. EGM96 dibundel, EGM2008 diunduh sesuai permintaan |
 | SQLite 3.50.4 | Public domain | |
 | Expat 2.7.1 | MIT | |
 | libc++ NDK (statis) | Apache-2.0 dengan LLVM exception | |
@@ -127,11 +168,12 @@ Semua bisa dibangun dari sumber. Tidak ada Google Play Services dan tidak ada SD
 
 1. **Eksekusi di Android.** Belum ada satu pun panggilan GDAL yang dijalankan di bionic. Yang sudah terbukti: link `--no-undefined` lulus, dependensi minimal, dan logika yang sama lulus di linux-x86_64. Ini gerbang pertama T2.
 2. Akses `proj.db` dari `filesDir` dan `osr.SetPROJSearchPath` di Android (kodenya sudah ada di test, belum dijalankan).
-3. Grid PROJ berformat GeoTIFF (geoid EGM96/EGM2008 dan grid datum) **tidak** didukung karena `ENABLE_TIFF=OFF`. Untuk geoid perlu libtiff eksternal (dipakai bersama oleh PROJ dan GDAL). Perkiraan tambahan kecil (< 1 MB), belum diukur.
-4. Ukuran APK `armeabi-v7a` hanya perkiraan (`.so` sudah dibangun, tetapi belum dikemas).
-5. Kinerja (GeoTIFF besar, 10.000 fitur), memori, dan thread-safety binding Java belum diuji.
-6. GeoPDF di luar cakupan (R-2, terpisah). Driver PDF sengaja tidak dibangun.
-7. Ukuran dasar Task 5 diambil dari APK debug universal. APK rilis dengan R8 akan lebih kecil, jadi angka total di atas konservatif.
+3. **K-03 (geoid) belum terpenuhi.** Grid PROJ berformat GeoTIFF (geoid EGM96/EGM2008 dan grid datum untuk K-05) **tidak** didukung karena `ENABLE_TIFF=OFF`. Untuk mendukungnya, PROJ harus dibangun dengan libtiff (`ENABLE_TIFF=ON`), sebaiknya satu libtiff eksternal yang dipakai bersama GDAL. Ukuran kodenya belum diukur dan penerapan gridnya belum dibuktikan. Ini butir 2 gerbang T2. Data grid: EGM96 2,71 MB (dibundel), EGM2008 80,6 MB (diunduh sesuai permintaan). Lihat "Data grid geoid".
+4. Pemeriksaan di host hanya membuktikan logika GDAL/PROJ (versi dan driver sama). Toolchain dan runtime Android (NDK clang, bionic, `c++_static`) hanya dibuktikan sampai tahap link, belum sampai eksekusi.
+5. Ukuran APK `armeabi-v7a` hanya perkiraan (`.so` sudah dibangun, tetapi belum dikemas).
+6. Kinerja (GeoTIFF besar, 10.000 fitur), memori, dan thread-safety binding Java belum diuji.
+7. GeoPDF di luar cakupan (R-2, terpisah). Driver PDF sengaja tidak dibangun.
+8. Ukuran dasar Task 5 diambil dari APK debug universal. APK rilis dengan R8 akan lebih kecil, jadi angka total di atas konservatif.
 
 ## Cara mengulang
 
