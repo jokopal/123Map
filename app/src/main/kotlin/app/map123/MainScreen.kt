@@ -2,42 +2,170 @@ package app.map123
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SquareFoot
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.ZoomOutMap
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.GnssStatusBar
+import app.map123.core.designsystem.MapControlButton
+import app.map123.core.designsystem.MapTopBar
+import app.map123.core.designsystem.ScaleBarView
+import app.map123.core.designsystem.Tokens
+import app.map123.core.geo.ScaleBarSpec
+import kotlinx.coroutines.launch
+
+/** Map actions that work today; anything else on the screen shows "coming soon". */
+data class MapActions(
+    val zoomIn: () -> Unit = {},
+    val zoomOut: () -> Unit = {},
+    val resetNorth: () -> Unit = {},
+    val zoomToData: () -> Unit = {},
+)
+
+private val Gap = 12.dp
 
 @Composable
-fun MainScreen(gnss: GnssBadgeState, mapContent: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        GnssStatusBar(state = gnss, onClick = {}, modifier = Modifier.fillMaxWidth())
-        Box(Modifier.weight(1f).fillMaxWidth()) { mapContent() }
-        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.no_active_layer), style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {}, enabled = false, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.action_add_point))
-                }
-                Button(onClick = {}, enabled = false, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.action_average))
-                }
-                Button(onClick = {}, enabled = false, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.action_track))
+fun MainScreen(
+    gnss: GnssBadgeState,
+    scale: ScaleBarSpec?,
+    actions: MapActions,
+    mapContent: @Composable () -> Unit,
+) {
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val comingSoonText = stringResource(R.string.coming_soon)
+    // One message at a time: repeated taps do not queue a pile of snackbars.
+    val comingSoon: () -> Unit = {
+        if (snackbar.currentSnackbarData == null) scope.launch { snackbar.showSnackbar(comingSoonText) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            MapTopBar(
+                title = stringResource(R.string.app_name),
+                subtitle = stringResource(R.string.no_project),
+                onLayers = comingSoon,
+                onRecord = comingSoon,
+                onMenu = comingSoon,
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+            ) {
+                GnssStatusBar(state = gnss, onClick = comingSoon, modifier = Modifier.fillMaxWidth())
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    mapContent()
+                    MapOverlay(scale, actions, comingSoon)
                 }
             }
         }
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(bottom = 96.dp),
+        )
+    }
+}
+
+@Composable
+private fun MapOverlay(scale: ScaleBarSpec?, actions: MapActions, comingSoon: () -> Unit) {
+    // Bottom padding leaves the attribution row free.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = Gap, end = Gap, top = Gap, bottom = 28.dp)) {
+        // Short map areas (landscape phones): lay the tool stacks out horizontally so they never collide.
+        val compact = maxHeight < 340.dp
+
+        Stack(vertical = !compact, Modifier.align(Alignment.TopStart)) {
+            MapControlButton(Icons.Outlined.MyLocation, stringResource(R.string.cd_my_location), comingSoon)
+            MapControlButton(Icons.Outlined.Search, stringResource(R.string.cd_search), comingSoon)
+            MapControlButton(Icons.Outlined.AddAPhoto, stringResource(R.string.cd_geo_photo), comingSoon)
+        }
+
+        Row(
+            Modifier.align(Alignment.BottomStart),
+            horizontalArrangement = Arrangement.spacedBy(Gap),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Stack(vertical = !compact) {
+                MapControlButton(Icons.Outlined.Straighten, stringResource(R.string.cd_measure_distance), comingSoon)
+                MapControlButton(Icons.Outlined.SquareFoot, stringResource(R.string.cd_measure_area), comingSoon)
+            }
+            ScaleBarView(scale)
+        }
+
+        Row(
+            Modifier.align(Alignment.BottomEnd),
+            horizontalArrangement = Arrangement.spacedBy(Gap),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (compact) EditFab(comingSoon)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Gap)) {
+                if (!compact) EditFab(comingSoon)
+                MapControlButton(Icons.Outlined.Add, stringResource(R.string.cd_zoom_in), actions.zoomIn)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MapControlButton(Icons.Outlined.Explore, stringResource(R.string.cd_north), actions.resetNorth)
+                    MapControlButton(Icons.Outlined.ZoomOutMap, stringResource(R.string.cd_zoom_data), actions.zoomToData)
+                    MapControlButton(Icons.Outlined.Remove, stringResource(R.string.cd_zoom_out), actions.zoomOut)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditFab(onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        shape = CircleShape,
+        containerColor = Color(Tokens.primary),
+        contentColor = Color(Tokens.onPrimary),
+        modifier = Modifier.size(56.dp),
+    ) {
+        Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.cd_edit))
+    }
+}
+
+@Composable
+private fun Stack(vertical: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (vertical) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(Gap)) { content() }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(Gap)) { content() }
     }
 }

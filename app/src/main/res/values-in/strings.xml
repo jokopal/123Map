@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">123Map</string>
-    <string name="action_add_point">+ TITIK</string>
-    <string name="action_average">RATA-RATA</string>
-    <string name="action_track">TRACK</string>
-    <string name="no_active_layer">Belum ada layer aktif</string>
+    <string name="no_project">Belum ada proyek</string>
+    <string name="cd_my_location">Lokasi saya</string>
+    <string name="cd_search">Cari</string>
+    <string name="cd_geo_photo">Foto berlokasi</string>
+    <string name="cd_measure_distance">Ukur jarak</string>
+    <string name="cd_measure_area">Ukur luas</string>
+    <string name="cd_edit">Rekam / edit</string>
+    <string name="cd_zoom_in">Perbesar</string>
+    <string name="cd_zoom_out">Perkecil</string>
+    <string name="cd_north">Arahkan ke utara</string>
+    <string name="cd_zoom_data">Ke data</string>
+    <string name="coming_soon">Tersedia di tahap berikutnya</string>
 </resources>
