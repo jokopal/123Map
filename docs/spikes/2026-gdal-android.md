@@ -22,7 +22,12 @@ Alasan singkat:
 1. Jalankan `GdalInstrumentedTest` (sudah ada di `spikes/gdal/app`, sudah dikompilasi) di perangkat arm64 nyata atau emulator x86_64, misalnya runner CI dengan emulator.
 2. **K-03:** bangun ulang PROJ dengan `ENABLE_TIFF=ON` untuk Android. Pakai satu libtiff eksternal yang dipakai bersama oleh PROJ dan GDAL (`GDAL_USE_TIFF_INTERNAL=OFF`), supaya tidak ada dua salinan simbol libtiff. Lalu ukur kenaikan `.so`, dan buktikan di perangkat/emulator bahwa grid geoid diterapkan dengan benar. Contoh: tinggi elipsoid 0 m di (lat -6,2, lon 106,8), dari EPSG:4979 ke EPSG:4326+5773 (EGM96), harus memberi H = **-18,0758 m**. Dengan `us_nga_egm08_25.tif` (EPSG:4326+3855) hasilnya **-17,8259 m**. Toleransi 1 mm. Nilai acuan dihitung dengan `cs2cs` di `ghcr.io/osgeo/gdal:ubuntu-small-3.11.4` memakai grid yang sama (lihat "Data grid geoid").
 
-Kalau butir 1 gagal dan tidak bisa diperbaiki dalam 1 hari, pindah ke jalur R-1b: format vektor umum memakai Kotlin/Java murni + proj4j, dan GDAL hanya untuk raster. Kalau hanya butir 2 yang gagal, K-03 butuh implementasi geoid tersendiri. Biayanya sama dengan jalur fallback (lihat "Data grid geoid").
+**Fallback, dipisah menurut mode kegagalan:**
+
+- **(a) Ukuran melewati anggaran (spesifikasi R-1b).** GDAL tetap dipakai untuk raster (GTiff, MBTiles, PNG/JPEG), dan PROJ ikut bersamanya karena GDAL memerlukannya. Format vektor umum dialihkan ke pembaca Kotlin/Java murni (SHP, GeoJSON, GPX, KML, CSV). Ukuran dipangkas lewat konfigurasi driver dan `proj.db`.
+- **(b) Kegagalan runtime di ART/bionic (butir 1 gagal dan tidak bisa diperbaiki dalam 1 hari).** Tidak ada GDAL sama sekali. Penggantinya, semuanya Kotlin/Java: pembaca vektor Kotlin (SHP, GeoJSON, GPX, KML, CSV; GPKG lewat SQLite Android), pembaca MBTiles di atas SQLite, pembaca GeoTIFF, GeoPDF jalur B (render langsung, lihat `2026-geopdf.md`), pemetaan WKT ke proj4j (dengan batasan WKT1 ESRI: nama datum/proyeksi ESRI harus dipetakan manual, dan sebagian tidak didukung), serta geoid kustom (interpolasi bilinear di atas grid, lihat "Data grid geoid"). Dampak GeoPDF: jalur A menjadi tidak tersedia dan G4 berubah (lihat `2026-geopdf.md`).
+
+**Jika hanya butir 2 (K-03) yang gagal:** keputusan GDAL + PROJ tetap berlaku. Geoid diimplementasikan lewat pembaca grid Kotlin (interpolasi bilinear), bukan lewat PROJ. GeographicLib-Java 2.1 tidak punya kelas `Geoid` (sudah diverifikasi: 13 kelas). Biayanya sama dengan fallback (lihat "Data grid geoid").
 
 ## Apa yang dibuktikan di mana
 
@@ -173,7 +178,8 @@ Semua bisa dibangun dari sumber. Tidak ada Google Play Services dan tidak ada SD
 5. Ukuran APK `armeabi-v7a` hanya perkiraan (`.so` sudah dibangun, tetapi belum dikemas).
 6. Kinerja (GeoTIFF besar, 10.000 fitur), memori, dan thread-safety binding Java belum diuji.
 7. GeoPDF di luar cakupan (R-2, terpisah). Driver PDF sengaja tidak dibangun.
-8. Ukuran dasar Task 5 diambil dari APK debug universal. APK rilis dengan R8 akan lebih kecil, jadi angka total di atas konservatif.
+8. **Dua salinan SQLite dalam satu proses.** GDAL menautkan SQLite miliknya sendiri secara statis, sementara Android punya SQLite platform. Dua salinan SQLite dalam satu proses kehilangan kunci advisory POSIX satu sama lain (sqlite.org/howtocorrupt.html bagian 2.2.1), sehingga ada risiko korupsi bila file yang sama dibuka oleh keduanya. **Syarat T2:** GPKG proyek yang aktif dibuka oleh tepat satu pustaka SQLite. Rekomendasi default: SQLite platform Android yang membuka GPKG proyek, dan OGR hanya membaca/menulis salinan atau file ekspor/impor. Alternatif: seluruh penyimpanan memakai SQLite milik GDAL.
+9. Ukuran dasar Task 5 diambil dari APK debug universal. APK rilis dengan R8 akan lebih kecil, jadi angka total di atas konservatif.
 
 ## Cara mengulang
 
