@@ -20,17 +20,26 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      # Robolectric android-all jars (/root/.m2) are cached the same way.
+      - name: Cache Maven (Robolectric jars)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2-ci
+          key: m2-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            m2-${{ runner.os }}-
+
       - name: Build Docker image
         run: docker compose build build
 
       - name: Test, lint, assemble
         run: |
-          mkdir -p "$HOME/.gradle-ci"
-          docker compose run --rm -v "$HOME/.gradle-ci:/root/.gradle" build ./gradlew test lint assembleDebug
+          mkdir -p "$HOME/.gradle-ci" "$HOME/.m2-ci"
+          docker compose run --rm -v "$HOME/.gradle-ci:/root/.gradle" -v "$HOME/.m2-ci:/root/.m2" build ./gradlew test lint assembleDebug
 
       - name: Fix cache ownership
         if: always()
-        run: sudo chown -R "$(id -u):$(id -g)" "$HOME/.gradle-ci" || true
+        run: sudo chown -R "$(id -u):$(id -g)" "$HOME/.gradle-ci" "$HOME/.m2-ci" || true
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
