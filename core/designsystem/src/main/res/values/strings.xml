@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gnss_none">No GNSS</string>
+    <string name="gnss_fix_rtk">RTK FIX</string>
+    <string name="gnss_fix_float">RTK FLOAT</string>
+    <string name="gnss_fix_dgps">DGPS</string>
+    <string name="gnss_fix_single">SINGLE</string>
+    <string name="gnss_acc_h">H %1$s m</string>
+    <string name="gnss_acc_v">V %1$s m</string>
+    <string name="gnss_sats">Sat %1$d</string>
+</resources>
