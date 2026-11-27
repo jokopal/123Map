@@ -1,5 +1,6 @@
 package app.map123.feature.map
 
+import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,36 +8,64 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
 @Composable
-fun MapScreen(modifier: Modifier = Modifier) {
+fun MapScreen(
+    modifier: Modifier = Modifier,
+    onReady: (MapCommands) -> Unit = {},
+    onCameraChanged: (CameraInfo) -> Unit = {},
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentOnReady by rememberUpdatedState(onReady)
+    val currentOnCamera by rememberUpdatedState(onCameraChanged)
     val mapView = remember {
         MapView(context).apply {
             onCreate(null)
             getMapAsync { map ->
-                map.setStyle(Style.Builder().fromJson(BaseMapStyles.osmRaster()))
-                map.cameraPosition = CameraPosition.Builder()
-                    .target(LatLng(-2.5, 118.0))
-                    .zoom(4.0)
-                    .build()
+                val density = resources.displayMetrics.density
+                map.uiSettings.apply {
+                    isLogoEnabled = false
+                    isCompassEnabled = false // the overlay has its own north button
+                    attributionGravity = Gravity.BOTTOM or Gravity.END
+                    setAttributionMargins(0, 0, (4 * density).toInt(), (2 * density).toInt())
+                }
+                fun emitCamera() {
+                    val cp = map.cameraPosition
+                    val lat = cp.target?.latitude ?: return
+                    currentOnCamera(CameraInfo(lat, cp.zoom, cp.bearing, metersPerPixel(lat, cp.zoom)))
+                }
+                map.addOnCameraMoveListener { emitCamera() }
+                map.addOnCameraIdleListener { emitCamera() }
+                map.setStyle(Style.Builder().fromJson(BaseMapStyles.osmRaster())) {
+                    // Set the camera after the style loads; setting it earlier gets reset to the world view.
+                    map.cameraPosition = CameraPosition.Builder()
+                        .target(LatLng(BaseMapStyles.DEFAULT_LAT, BaseMapStyles.DEFAULT_LON))
+                        .zoom(BaseMapStyles.DEFAULT_ZOOM)
+                        .build()
+                    emitCamera()
+                    currentOnReady(MapLibreMapCommands(map))
+                }
             }
         }
     }
@@ -62,8 +91,16 @@ fun MapScreen(modifier: Modifier = Modifier) {
     }
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        MapAttribution(Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp))
+        MapAttribution(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 2.dp))
     }
+}
+
+private class MapLibreMapCommands(private val map: MapLibreMap) : MapCommands {
+    override fun zoomIn() = map.animateCamera(CameraUpdateFactory.zoomIn())
+    override fun zoomOut() = map.animateCamera(CameraUpdateFactory.zoomOut())
+    override fun resetNorth() = map.animateCamera(CameraUpdateFactory.bearingTo(0.0))
+    override fun flyTo(lat: Double, lon: Double, zoom: Double) =
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), zoom), 1200)
 }
 
 /** Always-visible OSM attribution (tile usage policy); MapLibre's own "i" dialog stays too. */
