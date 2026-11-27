@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "123Map"
 include(":app")
+include(":core:model")
