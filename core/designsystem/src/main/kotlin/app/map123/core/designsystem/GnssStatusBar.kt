@@ -4,17 +4,30 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.SatelliteAlt
+import androidx.compose.material.icons.outlined.SettingsInputAntenna
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.map123.core.model.FixQuality
 import java.util.Locale
@@ -24,7 +37,12 @@ data class GnssBadgeState(
     val accuracyH: Double?,
     val accuracyV: Double?,
     val satellites: Int?,
+    val satellitesInView: Int? = null,
+    val receiverConnected: Boolean = false,
+    val ntripConnected: Boolean = false,
 )
+
+private const val DASH = "—"
 
 private fun fixLabelRes(fix: FixQuality): Int = when (fix) {
     FixQuality.RTK_FIX -> R.string.gnss_fix_rtk
@@ -34,32 +52,94 @@ private fun fixLabelRes(fix: FixQuality): Int = when (fix) {
     else -> R.string.gnss_none
 }
 
-private fun fmt(v: Double): String = String.format(Locale.ROOT, "%.3f", v)
+/** Accuracy in metres: centimetre detail below 1 m (RTK), decimetres above. */
+internal fun formatAccuracy(v: Double?): String = when {
+    v == null || !v.isFinite() || v < 0.0 -> DASH
+    v < 1.0 -> String.format(Locale.ROOT, "%.3f m", v)
+    else -> String.format(Locale.ROOT, "%.1f m", v)
+}
 
+/** "inView(used)" like a receiver display; whichever count is known otherwise. */
+internal fun formatSatellites(inView: Int?, used: Int?): String = when {
+    inView != null && used != null -> "$inView($used)"
+    used != null -> "$used"
+    inView != null -> "$inView"
+    else -> DASH
+}
+
+/** GNSS strip under the top bar: receiver · NTRIP · satellites + fix · accuracy. */
 @Composable
 fun GnssStatusBar(state: GnssBadgeState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val muted = Color(Tokens.fixNone)
+    val ink = Color(Tokens.onSurface)
     Row(
         modifier = modifier
             .testTag("gnss_status_bar")
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .background(Color(Tokens.stripSurface))
+            .height(IntrinsicSize.Min)
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .background(fixColor(state.fix), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Text(
-                text = stringResource(fixLabelRes(state.fix)),
-                color = onFixColor(state.fix),
-                style = MaterialTheme.typography.labelLarge,
+        IconCell {
+            Icon(
+                Icons.Outlined.SettingsInputAntenna,
+                contentDescription = stringResource(
+                    if (state.receiverConnected) R.string.gnss_cd_receiver_on else R.string.gnss_cd_receiver_off,
+                ),
+                tint = if (state.receiverConnected) ink else muted,
             )
         }
-        state.accuracyH?.let { Text(stringResource(R.string.gnss_acc_h, fmt(it))) }
-        state.accuracyV?.let { Text(stringResource(R.string.gnss_acc_v, fmt(it))) }
-        state.satellites?.let { Text(stringResource(R.string.gnss_sats, it)) }
+        StripDivider()
+        IconCell {
+            Icon(
+                if (state.ntripConnected) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
+                contentDescription = stringResource(
+                    if (state.ntripConnected) R.string.gnss_cd_ntrip_on else R.string.gnss_cd_ntrip_off,
+                ),
+                tint = if (state.ntripConnected) ink else muted,
+            )
+        }
+        StripDivider()
+        Row(
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(Icons.Outlined.SatelliteAlt, contentDescription = null, tint = fixColor(state.fix))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    formatSatellites(state.satellitesInView, state.satellites),
+                    color = ink,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Box(
+                    Modifier
+                        .background(fixColor(state.fix), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = stringResource(fixLabelRes(state.fix)),
+                        color = onFixColor(state.fix),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+        StripDivider()
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(stringResource(R.string.gnss_dh, formatAccuracy(state.accuracyH)), color = ink, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.gnss_dv, formatAccuracy(state.accuracyV)), color = ink, style = MaterialTheme.typography.bodyMedium)
+        }
     }
+}
+
+@Composable
+private fun IconCell(content: @Composable () -> Unit) {
+    Box(Modifier.width(52.dp).fillMaxHeight(), contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+private fun StripDivider() {
+    Box(Modifier.width(1.dp).fillMaxHeight().background(Color(Tokens.stripDivider)))
 }

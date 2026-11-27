@@ -5,7 +5,14 @@
     <string name="gnss_fix_float">RTK FLOAT</string>
     <string name="gnss_fix_dgps">DGPS</string>
     <string name="gnss_fix_single">TUNGGAL</string>
-    <string name="gnss_acc_h">H %1$s m</string>
-    <string name="gnss_acc_v">V %1$s m</string>
-    <string name="gnss_sats">Sat %1$d</string>
+    <string name="gnss_dh">ΔH: %1$s</string>
+    <string name="gnss_dv">ΔV: %1$s</string>
+    <string name="gnss_cd_receiver_on">Receiver tersambung</string>
+    <string name="gnss_cd_receiver_off">Receiver tidak tersambung</string>
+    <string name="gnss_cd_ntrip_on">NTRIP tersambung</string>
+    <string name="gnss_cd_ntrip_off">NTRIP mati</string>
+    <string name="cd_layers">Layer</string>
+    <string name="cd_record_track">Rekam track</string>
+    <string name="cd_menu">Menu</string>
+    <string name="rec_label">REC</string>
 </resources>
