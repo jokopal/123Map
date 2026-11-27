@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Gradle cache lives on the runner and is mounted over the compose
+      # named volume (gradle-cache) with -v below.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle-ci
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Build Docker image
+        run: docker compose build build
+
+      - name: Test, lint, assemble
+        run: |
+          mkdir -p "$HOME/.gradle-ci"
+          docker compose run --rm -v "$HOME/.gradle-ci:/root/.gradle" build ./gradlew test lint assembleDebug
+
+      - name: Fix cache ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$HOME/.gradle-ci" || true
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: '**/build/reports/lint-results-*.html'
+          if-no-files-found: ignore

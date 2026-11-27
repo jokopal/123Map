@@ -35,6 +35,12 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Compose test manifest is debugImplementation only, so release unit tests cannot
+// resolve ComponentActivity; run unit tests on the debug variant only.
+tasks.withType<Test>().configureEach {
+    if (name.contains("Release")) enabled = false
+}
+
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:map"))
