@@ -1,0 +1,2 @@
+# Sourced by bash inside Linux containers: keep LF on Windows checkouts.
+*.env text eol=lf
