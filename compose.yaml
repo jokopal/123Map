@@ -1,0 +1,15 @@
+services:
+  build:
+    build:
+      context: .
+      dockerfile: docker/android.Dockerfile
+    image: 123map-android-build
+    working_dir: /work
+    volumes:
+      - .:/work
+      - gradle-cache:/root/.gradle
+    environment:
+      - GRADLE_OPTS=-Dorg.gradle.daemon=false
+
+volumes:
+  gradle-cache:
