@@ -25,6 +25,14 @@ object Tokens {
     const val onSurfaceVariant: Long = 0xFF5C5463
     const val outline: Long = 0xFF7A7182
     const val mapControlOutline: Long = 0xFFD4CCDA
+
+    /** Hairline: 1 physical pixel of ink at ~30%, the edge of every floating element. */
+    const val hairline: Long = 0x4D1E1A22
+    const val hairlineOnDark: Long = 0x40FFFFFF
+
+    /** Floating surfaces over the map: near-opaque so text stays readable in sunlight. */
+    const val glass: Long = 0xF5FFFFFF
+    const val glassStrip: Long = 0xF5F7F4F9
     const val trackLine: Long = 0xFF4A1F5E
     const val trackCasing: Long = 0xFFFFFFFF
     const val stationFill: Long = 0xFFFFFFFF

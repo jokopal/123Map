@@ -47,6 +47,8 @@ import kotlin.math.max
 fun MapScreen(
     modifier: Modifier = Modifier,
     layers: MapLayers = MapLayers(),
+    /** False when the host shows the credits itself (the main screen does, on its baseline strip). */
+    showAttribution: Boolean = true,
     onReady: (MapCommands) -> Unit = {},
     onCameraChanged: (CameraInfo) -> Unit = {},
 ) {
@@ -63,6 +65,8 @@ fun MapScreen(
                 val density = resources.displayMetrics.density
                 map.uiSettings.apply {
                     isLogoEnabled = false
+                    // Credits are always printed as text (ours or the host's), so the "i" button is redundant.
+                    isAttributionEnabled = showAttribution
                     isCompassEnabled = false // the overlay has its own north button
                     attributionGravity = Gravity.BOTTOM or Gravity.END
                     setAttributionMargins(0, 0, (4 * density).toInt(), (2 * density).toInt())
@@ -104,7 +108,7 @@ fun MapScreen(
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         val attribution = LayerStyle.attribution(layers)
-        if (attribution.isNotEmpty()) {
+        if (showAttribution && attribution.isNotEmpty()) {
             MapAttribution(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 2.dp), attribution)
         }
     }
