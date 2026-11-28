@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,12 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Top bar: app icon, title + active project, then Layers · Record track · Menu ([menu] hosts its dropdown). Paints behind the status bar. */
+/** Top bar: 123Map mark, title + active project, then Layers · Record track · Menu ([menu] hosts its dropdown). Paints behind the status bar. */
 @Composable
 fun MapTopBar(
     title: String,
@@ -43,18 +43,18 @@ fun MapTopBar(
     modifier: Modifier = Modifier,
     menu: @Composable () -> Unit = {},
 ) {
-    val fg = Color(Tokens.onPrimary)
+    val fg = Color(Tokens.onTopBar)
     Row(
         modifier = modifier
             .testTag("map_top_bar")
             .fillMaxWidth()
-            .background(Color(Tokens.primary))
+            .background(Color(Tokens.topBar))
             .windowInsetsPadding(WindowInsets.statusBars)
             .heightIn(min = 64.dp)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Map, contentDescription = null, tint = fg, modifier = Modifier.size(36.dp))
+        Icon(painterResource(R.drawable.ic_123map_mark), contentDescription = null, tint = fg, modifier = Modifier.size(32.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = fg, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

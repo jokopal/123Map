@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from docs/brand/assets/ic_stat_123map.svg. Edit the SVG, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4.76 18.21L11.31 5.45"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M11.31 5.45L19.59 15.45"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M19.59 15.45L4.76 18.21"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M2.01,18.21a2.75,2.75 0 1,0 5.5,0a2.75,2.75 0 1,0 -5.5,0"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M8.56,5.45a2.75,2.75 0 1,0 5.5,0a2.75,2.75 0 1,0 -5.5,0"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M16.99,12.85h5.2v5.2h-5.2z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

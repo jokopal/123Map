@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
@@ -47,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.map123.core.designsystem.NumberType
+import app.map123.core.designsystem.PolygonLoader
 import app.map123.core.designsystem.Tokens
 import app.map123.core.designsystem.fixColor
 import app.map123.core.designsystem.onFixColor
@@ -102,7 +103,7 @@ fun GnssDetailScreen(session: GnssSessionState, sourceLabel: String, onClose: ()
         Surface(Modifier.fillMaxSize().testTag("gnss_detail"), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().background(Color(Tokens.primary)).statusBarsPadding().height(56.dp),
+                    Modifier.fillMaxWidth().background(Color(Tokens.topBar)).statusBarsPadding().height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onClose) {
@@ -168,7 +169,11 @@ private fun PositionSection(p: PositionState) {
 private fun SkySection(sats: List<SatelliteInfo>) {
     Section(stringResource(R.string.gnss_detail_sky)) {
         if (sats.isEmpty()) {
-            Text(stringResource(R.string.gnss_detail_no_sats), color = Color(Tokens.fixNone))
+            val waiting = stringResource(R.string.gnss_detail_no_sats)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                PolygonLoader(contentDescription = waiting)
+                Text(waiting, color = Color(Tokens.onSurfaceVariant))
+            }
             return@Section
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -275,7 +280,7 @@ private fun Field(label: Int, value: String, mono: Boolean = false) {
         Text(
             value,
             Modifier.weight(0.58f),
-            style = MaterialTheme.typography.bodyMedium.let { if (mono) it.copy(fontFamily = FontFamily.Monospace) else it },
+            style = if (mono) NumberType.coordMedium else MaterialTheme.typography.bodyMedium,
         )
     }
 }

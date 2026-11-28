@@ -1,6 +1,7 @@
 package app.map123.core.designsystem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -134,11 +135,16 @@ fun GnssStatusBar(state: GnssBadgeState, onClick: () -> Unit, modifier: Modifier
                 Text(
                     formatSatellites(state.satellitesInView, state.satellites),
                     color = ink,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = NumberType.coordMedium,
                 )
+                val badge = RoundedCornerShape(6.dp)
                 Box(
                     Modifier
-                        .background(fixColor(state.fix), RoundedCornerShape(6.dp))
+                        .background(fixColor(state.fix), badge)
+                        .then(
+                            // Amber alone is 2.1:1 on the light strip; the outline keeps the badge edge visible.
+                            if (state.fix == FixQuality.RTK_FLOAT) Modifier.border(1.dp, Color(Tokens.fixFloatOutline), badge) else Modifier,
+                        )
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {
                     Text(
@@ -151,8 +157,8 @@ fun GnssStatusBar(state: GnssBadgeState, onClick: () -> Unit, modifier: Modifier
         }
         StripDivider()
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(stringResource(R.string.gnss_dh, formatAccuracy(state.accuracyH)), color = ink, style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.gnss_dv, formatAccuracy(state.accuracyV)), color = ink, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.gnss_dh, formatAccuracy(state.accuracyH)), color = ink, style = NumberType.coordMedium)
+            Text(stringResource(R.string.gnss_dv, formatAccuracy(state.accuracyV)), color = ink, style = NumberType.coordMedium)
         }
     }
 }

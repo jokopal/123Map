@@ -1,5 +1,6 @@
 package app.map123.core.designsystem
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ fun MapControlButton(
         color = Color(Tokens.mapControlSurface),
         contentColor = Color(Tokens.onSurface),
         shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, Color(Tokens.mapControlOutline)),
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = contentDescription) }
     }
