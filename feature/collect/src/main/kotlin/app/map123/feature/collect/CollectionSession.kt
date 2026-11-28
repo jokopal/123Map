@@ -31,7 +31,10 @@ class CollectionSession(
     private var open: Pair<String, String>? = null // layer uuid, feature uuid
     private var openCache: Feature? = null
 
-    /** The line/polygon being collected, with its current vertices; null when none is open. */
+    /**
+     * The line/polygon being collected, with its current vertices (name and attributes as when it was opened);
+     * null when none is open.
+     */
     val openFeature: Feature?
         get() {
             val (layer, feature) = open ?: return null
