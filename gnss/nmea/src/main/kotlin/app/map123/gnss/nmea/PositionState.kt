@@ -20,6 +20,7 @@ data class PositionState(
     val speedMps: Double? = null,
     val courseDeg: Double? = null,
     val correctionAgeS: Double? = null,
+    val satellites: List<SatelliteInfo> = emptyList(),
 ) {
     val hasPosition: Boolean get() = fix != FixQuality.NONE && lat != null && lon != null
 }

@@ -40,6 +40,8 @@ data class GnssBadgeState(
     val satellitesInView: Int? = null,
     val receiverConnected: Boolean = false,
     val ntripConnected: Boolean = false,
+    /** Age of the last RTK correction the receiver applied (GGA field 13). */
+    val correctionAgeS: Double? = null,
 )
 
 private const val DASH = "—"
@@ -57,6 +59,16 @@ internal fun formatAccuracy(v: Double?): String = when {
     v == null || !v.isFinite() || v < 0.0 -> DASH
     v < 1.0 -> String.format(Locale.ROOT, "%.3f m", v)
     else -> String.format(Locale.ROOT, "%.1f m", v)
+}
+
+/** Corrections older than this are stale: an RTK FIX will soon degrade. */
+const val CORRECTION_STALE_S = 30.0
+
+/** Whole seconds, "—" when unknown. */
+internal fun formatAge(age: Double?): String? = when {
+    age == null || !age.isFinite() || age < 0.0 -> null
+    age < 100 -> String.format(Locale.ROOT, "%.0f s", age)
+    else -> "99+ s"
 }
 
 /** "inView(used)" like a receiver display; whichever count is known otherwise. */
@@ -92,13 +104,24 @@ fun GnssStatusBar(state: GnssBadgeState, onClick: () -> Unit, modifier: Modifier
         }
         StripDivider()
         IconCell {
-            Icon(
-                if (state.ntripConnected) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
-                contentDescription = stringResource(
-                    if (state.ntripConnected) R.string.gnss_cd_ntrip_on else R.string.gnss_cd_ntrip_off,
-                ),
-                tint = if (state.ntripConnected) ink else muted,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    if (state.ntripConnected) Icons.Outlined.Cloud else Icons.Outlined.CloudOff,
+                    contentDescription = stringResource(
+                        if (state.ntripConnected) R.string.gnss_cd_ntrip_on else R.string.gnss_cd_ntrip_off,
+                    ),
+                    tint = if (state.ntripConnected) ink else muted,
+                )
+                formatAge(state.correctionAgeS)?.let { age ->
+                    val stale = (state.correctionAgeS ?: 0.0) > CORRECTION_STALE_S
+                    Text(
+                        age,
+                        Modifier.testTag("gnss_correction_age"),
+                        color = if (stale) MaterialTheme.colorScheme.error else ink,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
         }
         StripDivider()
         Row(

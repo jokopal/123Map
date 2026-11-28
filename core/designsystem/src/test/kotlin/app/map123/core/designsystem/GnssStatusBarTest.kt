@@ -24,6 +24,25 @@ class GnssStatusBarTest {
     private fun set(state: GnssBadgeState, onClick: () -> Unit = {}) =
         rule.setContent { MapTheme { GnssStatusBar(state, onClick) } }
 
+    @Test fun correctionAgeShownWhenKnown() {
+        set(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 20, ntripConnected = true, correctionAgeS = 2.4))
+        rule.onNodeWithTag("gnss_correction_age", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("2 s").assertIsDisplayed()
+    }
+
+    @Test fun correctionAgeHiddenWhenUnknown() {
+        set(GnssBadgeState(FixQuality.SINGLE, 3.0, 5.0, 8))
+        rule.onNodeWithTag("gnss_correction_age", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun ageFormat() {
+        assertEquals(null, formatAge(null))
+        assertEquals(null, formatAge(-1.0))
+        assertEquals("0 s", formatAge(0.2))
+        assertEquals("45 s", formatAge(45.0))
+        assertEquals("99+ s", formatAge(250.0))
+    }
+
     @Test fun noGnssShowsDashes() {
         set(GnssBadgeState(FixQuality.NONE, null, null, null))
         rule.onNodeWithText("No GNSS").assertIsDisplayed()

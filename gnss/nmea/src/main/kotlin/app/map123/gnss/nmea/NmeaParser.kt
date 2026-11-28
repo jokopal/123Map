@@ -27,9 +27,20 @@ data class Rmc(
     val courseDeg: Double?,
 ) : NmeaSentence
 
-data class Gsa(override val talker: String, val fixType: Int?, val pdop: Double?, val hdop: Double?, val vdop: Double?) : NmeaSentence
+data class Gsa(
+    override val talker: String,
+    val fixType: Int?,
+    val pdop: Double?,
+    val hdop: Double?,
+    val vdop: Double?,
+    val usedIds: List<Int> = emptyList(),
+    /** NMEA 4.10 system ID (field 18), null on older receivers. */
+    val systemId: Int? = null,
+) : NmeaSentence
 
-data class Gsv(override val talker: String, val satellitesInView: Int?) : NmeaSentence
+data class Gsv(override val talker: String, val satellitesInView: Int?, val satellites: List<GsvSat> = emptyList()) : NmeaSentence
+
+data class GsvSat(val id: Int, val elevationDeg: Int?, val azimuthDeg: Int?, val snrDbHz: Int?)
 
 data class Gst(override val talker: String, val latSigma: Double?, val lonSigma: Double?, val altSigma: Double?) : NmeaSentence
 
@@ -70,10 +81,19 @@ object NmeaParser {
                 speedKnots = f.double(7),
                 courseDeg = f.double(8),
             )
-            "GSA" -> Gsa(talker, f.int(2), f.double(15), f.double(16), f.double(17))
-            "GSV" -> Gsv(talker, f.int(3))
+            "GSA" -> Gsa(talker, f.int(2), f.double(15), f.double(16), f.double(17), (3..14).mapNotNull { f.int(it) }, f.int(18))
+            "GSV" -> Gsv(talker, f.int(3), gsvSatellites(f))
             "GST" -> Gst(talker, f.double(6), f.double(7), f.double(8))
             else -> null
+        }
+    }
+
+    /** Satellite blocks of 4 fields after field 3; a trailing odd field is the NMEA 4.10 signal ID. */
+    private fun gsvSatellites(f: List<String>): List<GsvSat> {
+        val rest = f.drop(4).let { if (it.size % 4 == 1) it.dropLast(1) else it }
+        return rest.chunked(4).mapNotNull { b ->
+            val id = b.int(0) ?: return@mapNotNull null
+            GsvSat(id, b.int(1)?.takeIf { it in -90..90 }, b.int(2)?.takeIf { it in 0..359 }, b.int(3)?.takeIf { it in 0..99 })
         }
     }
 

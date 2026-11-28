@@ -89,6 +89,7 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
 
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
+    var showDetail by rememberSaveable { mutableStateOf(false) }
 
     fun message(text: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) }
 
@@ -182,11 +183,24 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
             if (vm.source.value == GnssSourceKind.INTERNAL) message(needsReceiverText)
             showNtrip = true
         },
+        onGnssClick = { showDetail = true },
         snackbar = snackbar,
     ) {
         MapScreen(onReady = { commands = it }, onCameraChanged = { camera = it })
     }
 
+    if (showDetail) {
+        val label = stringResource(
+            when (sourceKind) {
+                GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
+                GnssSourceKind.BLUETOOTH -> R.string.gnss_source_bluetooth
+                GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
+            },
+        )
+        GnssDetailScreen(session, if (sourceKind == GnssSourceKind.BLUETOOTH && device != null) "$label: ${device?.name}" else label) {
+            showDetail = false
+        }
+    }
     if (showBtPicker) {
         BluetoothPickerDialog(
             devices = remember { BluetoothGnssSource.pairedDevices(context) },
@@ -234,4 +248,5 @@ internal fun GnssSessionState.toBadge() = GnssBadgeState(
     satellitesInView = position.satellitesInView,
     receiverConnected = receiverConnected,
     ntripConnected = ntrip is NtripStatus.Connected,
+    correctionAgeS = position.correctionAgeS,
 )

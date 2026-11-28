@@ -12,10 +12,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import app.map123.core.model.FixQuality
+import app.map123.gnss.nmea.Constellation
 import app.map123.gnss.nmea.PositionState
+import app.map123.gnss.nmea.SatelliteInfo
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlin.math.roundToInt
 
 private const val UPDATE_MS = 1000L
 private const val STALE_MS = 5000L
@@ -53,7 +56,7 @@ class InternalGnssSource(private val context: Context) : GnssSource {
             override fun onSatelliteStatusChanged(status: GnssStatus) {
                 var used = 0
                 for (i in 0 until status.satelliteCount) if (status.usedInFix(i)) used++
-                state = state.copy(satellitesInView = status.satelliteCount, satellitesUsed = used)
+                state = state.copy(satellitesInView = status.satelliteCount, satellitesUsed = used, satellites = status.toSatellites())
                 if (SystemClock.elapsedRealtime() - lastFixElapsedMs > STALE_MS) state = state.withoutFix()
                 trySend(state)
             }
@@ -99,3 +102,35 @@ internal fun PositionState.withLocation(loc: Location): PositionState = copy(
 
 internal fun PositionState.withoutFix(): PositionState =
     copy(fix = FixQuality.NONE, lat = null, lon = null, accuracyH = null, accuracyV = null, speedMps = null, courseDeg = null)
+
+/** Android reports one entry per signal (L1/L5); merge them per satellite, keeping the strongest. */
+internal fun GnssStatus.toSatellites(): List<SatelliteInfo> {
+    val bySat = LinkedHashMap<Pair<Constellation, Int>, SatelliteInfo>()
+    for (i in 0 until satelliteCount) {
+        val c = when (getConstellationType(i)) {
+            GnssStatus.CONSTELLATION_GPS -> Constellation.GPS
+            GnssStatus.CONSTELLATION_GLONASS -> Constellation.GLONASS
+            GnssStatus.CONSTELLATION_GALILEO -> Constellation.GALILEO
+            GnssStatus.CONSTELLATION_BEIDOU -> Constellation.BEIDOU
+            GnssStatus.CONSTELLATION_QZSS -> Constellation.QZSS
+            GnssStatus.CONSTELLATION_IRNSS -> Constellation.NAVIC
+            GnssStatus.CONSTELLATION_SBAS -> Constellation.SBAS
+            else -> Constellation.UNKNOWN
+        }
+        val sat = SatelliteInfo(
+            constellation = c,
+            id = getSvid(i),
+            elevationDeg = if (hasAlmanacData(i) || hasEphemerisData(i) || getElevationDegrees(i) != 0f) getElevationDegrees(i).roundToInt() else null,
+            azimuthDeg = if (hasAlmanacData(i) || hasEphemerisData(i) || getAzimuthDegrees(i) != 0f) getAzimuthDegrees(i).roundToInt().mod(360) else null,
+            snrDbHz = getCn0DbHz(i).takeIf { it > 0f }?.roundToInt(),
+            usedInFix = usedInFix(i),
+        )
+        val key = c to sat.id
+        val old = bySat[key]
+        bySat[key] = if (old == null) sat else old.copy(
+            snrDbHz = maxOf(old.snrDbHz ?: -1, sat.snrDbHz ?: -1).takeIf { it >= 0 },
+            usedInFix = old.usedInFix || sat.usedInFix,
+        )
+    }
+    return bySat.values.toList()
+}

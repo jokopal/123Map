@@ -38,7 +38,18 @@ class SimulatedReceiver(
                 "GNGGA,$time,${latField(lat)},${lonField(lon)},${p.quality},%02d,%.1f,712.345,M,-0.512,M,${p.age},0001".format(Locale.ROOT, p.used, p.hdop),
             )
         }
-        lines += sentence("GNGSA,A,${if (p.quality == 0) 1 else 3},,,,,,,,,,,,,%.2f,%.2f,%.2f".format(Locale.ROOT, p.hdop * 1.6, p.hdop, p.hdop * 1.3))
+        val dops = ",%.2f,%.2f,%.2f".format(Locale.ROOT, p.hdop * 1.6, p.hdop, p.hdop * 1.3)
+        if (p.quality == 0) {
+            lines += sentence("GNGSA,A,1,,,,,,,,,,,,$dops")
+        } else {
+            // One GSA per constellation, spreading the used satellites in order.
+            var remaining = p.used
+            for ((talker, n) in constellations) {
+                val ids = (1..minOf(n, remaining)).map { "%02d".format(Locale.ROOT, it) }
+                remaining -= ids.size
+                lines += sentence("${talker}GSA,A,3," + (ids + List(12 - ids.size) { "" }).joinToString(",") + dops)
+            }
+        }
         for ((talker, n) in constellations) lines += gsv(talker, n)
         if (p.quality != 0) {
             lines += sentence(
@@ -55,9 +66,10 @@ class SimulatedReceiver(
 
     private fun gsv(talker: String, n: Int): List<String> {
         val total = (n + 3) / 4
+        val azOffset = constellations.indexOfFirst { it.first == talker } * 90
         return (0 until total).map { msg ->
             val sats = (msg * 4 until minOf(n, msg * 4 + 4)).joinToString(",") { i ->
-                "%02d,%02d,%03d,%02d".format(Locale.ROOT, i + 1, 20 + i * 7 % 60, i * 47 % 360, 30 + i * 3 % 18)
+                "%02d,%02d,%03d,%02d".format(Locale.ROOT, i + 1, 20 + i * 7 % 60, (i * 47 + azOffset) % 360, 30 + i * 3 % 18)
             }
             sentence("${talker}GSV,$total,${msg + 1},$n,$sats")
         }

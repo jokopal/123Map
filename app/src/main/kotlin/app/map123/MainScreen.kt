@@ -77,6 +77,7 @@ fun MainScreen(
     onGnssSourceChange: (GnssSourceKind) -> Unit = {},
     bluetoothName: String? = null,
     onNtrip: () -> Unit = {},
+    onGnssClick: (() -> Unit)? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     mapContent: @Composable () -> Unit,
 ) {
@@ -113,7 +114,7 @@ fun MainScreen(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             ) {
-                GnssStatusBar(state = gnss, onClick = comingSoon, modifier = Modifier.fillMaxWidth())
+                GnssStatusBar(state = gnss, onClick = onGnssClick ?: comingSoon, modifier = Modifier.fillMaxWidth())
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     mapContent()
                     MapOverlay(scale, actions, comingSoon)
