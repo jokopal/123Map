@@ -1,0 +1,438 @@
+package app.map123.core.storage
+
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import app.map123.core.model.AttributeField
+import app.map123.core.model.AttributeType
+import app.map123.core.model.AttributeValue
+import app.map123.core.model.CoordinateSource
+import app.map123.core.model.Feature
+import app.map123.core.model.FixQuality
+import app.map123.core.model.GeometryType
+import app.map123.core.model.HeightSource
+import app.map123.core.model.Layer
+import app.map123.core.model.PointShape
+import app.map123.core.model.Project
+import app.map123.core.model.SyncMeta
+import app.map123.core.model.Track
+import app.map123.core.model.Vertex
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.Closeable
+import java.io.File
+import java.util.UUID
+
+private const val OWNER_FEATURE = "feature"
+private const val OWNER_TRACK = "track"
+
+/**
+ * One open project (a GeoPackage file). Every write is its own SQLite transaction, so a vertex is on disk
+ * the moment [appendVertex] returns. Geometries are rebuilt from m123_vertices inside the same transaction.
+ * Thread-safe: SQLiteDatabase serialises access.
+ */
+class ProjectDb internal constructor(
+    internal val db: SQLiteDatabase,
+    val file: File,
+    private val deviceId: String,
+    private val clock: () -> Long,
+) : Closeable {
+
+    // ---- project ----
+
+    val project: Project
+        get() = db.rawQuery("SELECT * FROM m123_project LIMIT 1", null).use { c ->
+            check(c.moveToFirst()) { "project row missing" }
+            Project(
+                meta = c.meta(),
+                name = c.str("name"),
+                description = c.str("description"),
+                templateName = c.str("template_name"),
+                templateAuthor = c.str("template_author"),
+                displayCrs = c.str("display_crs"),
+                info = JSONObject(c.str("info_json")).let { o -> o.keys().asSequence().associateWith { o.getString(it) } },
+            )
+        }
+
+    val schemaVersion: Int
+        get() = db.rawQuery("SELECT schema_version FROM m123_project LIMIT 1", null).use { c -> c.moveToFirst(); c.getInt(0) }
+
+    fun updateProject(name: String, description: String, info: Map<String, String> = project.info) = tx {
+        val cv = ContentValues().apply {
+            put("name", name)
+            put("description", description)
+            put("info_json", JSONObject(info).toString())
+            put("updated_at", clock())
+        }
+        db.update("m123_project", cv, null, null)
+    }
+
+    // ---- layers ----
+
+    fun layers(): List<Layer> =
+        db.rawQuery("SELECT * FROM m123_layers WHERE deleted = 0 ORDER BY z_index, fid", null).use { c -> c.map { toLayer() } }
+
+    fun addLayer(
+        name: String,
+        type: GeometryType,
+        color: Int,
+        fillColor: Int = color,
+        group: String = "",
+    ): Layer = tx {
+        val taken = db.rawQuery("SELECT table_name FROM gpkg_contents", null).use { c -> c.map { getString(0) } }.toSet()
+        val table = uniqueName(sanitizeIdentifier(name, "layer"), taken, ::isReservedTableName)
+        featureTable(db, table, uniqueIdentifier(name), GpkgGeometry.typeName(type))
+        val layer = Layer(newMeta(), name, group, type, color, fillColor)
+        db.insertOrThrow("m123_layers", null, layer.toValues(table))
+        layer
+    }
+
+    fun updateLayer(layer: Layer) = tx {
+        val cv = layer.toValues(tableOf(layer.meta.uuid)).apply {
+            remove("uuid"); remove("table_name"); remove("created_at"); put("updated_at", clock())
+        }
+        db.update("m123_layers", cv, "uuid = ?", arrayOf(layer.meta.uuid))
+        db.execSQL("UPDATE gpkg_contents SET identifier = ? WHERE table_name = ?", arrayOf(uniqueIdentifier(layer.name, tableOf(layer.meta.uuid)), tableOf(layer.meta.uuid)))
+    }
+
+    /** Soft delete: the layer and its table stay for sync, hidden from [layers]. */
+    fun deleteLayer(layerUuid: String) = tx {
+        db.execSQL("UPDATE m123_layers SET deleted = 1, updated_at = ? WHERE uuid = ?", arrayOf<Any>(clock(), layerUuid))
+    }
+
+    // ---- attribute fields ----
+
+    fun fields(layerUuid: String): List<AttributeField> =
+        db.rawQuery("SELECT * FROM m123_fields WHERE layer_uuid = ? AND deleted = 0 ORDER BY ord, fid", arrayOf(layerUuid)).use { c ->
+            c.map { toField() }
+        }
+
+    fun addField(layerUuid: String, name: String, type: AttributeType, choices: List<String> = emptyList()): AttributeField = tx {
+        val table = tableOf(layerUuid)
+        val existing = db.rawQuery("PRAGMA table_info(${quote(table)})", null).use { c -> c.map { getString(1) } }.toSet()
+        val column = uniqueName(sanitizeIdentifier(name, "field"), existing + CORE_FEATURE_COLUMNS)
+        val sqlType = if (type == AttributeType.NUMERIC) "DOUBLE" else "TEXT"
+        db.execSQL("ALTER TABLE ${quote(table)} ADD COLUMN ${quote(column)} $sqlType")
+        val order = db.rawQuery("SELECT COALESCE(MAX(ord), -1) + 1 FROM m123_fields WHERE layer_uuid = ?", arrayOf(layerUuid)).use { c ->
+            c.moveToFirst(); c.getInt(0)
+        }
+        val field = AttributeField(newMeta(), layerUuid, name, type, choices, order)
+        db.insertOrThrow("m123_fields", null, ContentValues().apply {
+            put("uuid", field.meta.uuid); put("layer_uuid", layerUuid); put("name", name); put("column_name", column)
+            put("type", type.name); put("choices_json", JSONArray(choices).toString()); put("ord", order); putMeta(field.meta)
+        })
+        field
+    }
+
+    // ---- features ----
+
+    fun newFeature(layerUuid: String, name: String = "", remarks: String = ""): Feature = tx {
+        val layer = layer(layerUuid)
+        val meta = newMeta()
+        db.insertOrThrow(quote(tableOf(layerUuid)), null, ContentValues().apply {
+            put("uuid", meta.uuid); put("name", name); put("remarks", remarks); putMeta(meta)
+        })
+        touch(tableOf(layerUuid))
+        Feature(meta, layerUuid, name, remarks, layer.geometryType, emptyList(), emptyList())
+    }
+
+    fun features(layerUuid: String): List<Feature> {
+        val layer = layer(layerUuid)
+        val table = tableOf(layerUuid)
+        val vertices = db.rawQuery(
+            """SELECT v.* FROM m123_vertices v JOIN ${quote(table)} f ON f.uuid = v.owner_uuid
+               WHERE v.owner_kind = ? AND v.deleted = 0 AND f.deleted = 0 ORDER BY v.owner_uuid, v.seq""",
+            arrayOf(OWNER_FEATURE),
+        ).use { c -> c.map { toVertex() } }.groupBy { it.featureUuid }
+        val values = db.rawQuery(
+            """SELECT a.* FROM m123_attribute_values a JOIN ${quote(table)} f ON f.uuid = a.feature_uuid
+               WHERE a.deleted = 0 AND f.deleted = 0""",
+            null,
+        ).use { c -> c.map { toAttributeValue() } }.groupBy { it.featureUuid }
+        return db.rawQuery("SELECT * FROM ${quote(table)} WHERE deleted = 0 ORDER BY fid", null).use { c ->
+            c.map {
+                val meta = meta()
+                Feature(meta, layerUuid, str("name"), str("remarks"), layer.geometryType, vertices[meta.uuid].orEmpty(), values[meta.uuid].orEmpty())
+            }
+        }
+    }
+
+    fun feature(layerUuid: String, featureUuid: String): Feature? = features(layerUuid).firstOrNull { it.meta.uuid == featureUuid }
+
+    fun updateFeature(layerUuid: String, featureUuid: String, name: String, remarks: String) = tx {
+        db.update(quote(tableOf(layerUuid)), ContentValues().apply {
+            put("name", name); put("remarks", remarks); put("updated_at", clock())
+        }, "uuid = ?", arrayOf(featureUuid))
+        touch(tableOf(layerUuid))
+    }
+
+    fun deleteFeature(layerUuid: String, featureUuid: String) = tx {
+        db.execSQL("UPDATE ${quote(tableOf(layerUuid))} SET deleted = 1, updated_at = ? WHERE uuid = ?", arrayOf<Any>(clock(), featureUuid))
+        touch(tableOf(layerUuid))
+    }
+
+    /**
+     * Appends a vertex and rewrites the feature geometry, in one transaction. [vertex] supplies the position and
+     * GNSS metadata; its meta, owner and seq are assigned here. Returns the stored vertex.
+     */
+    fun appendVertex(layerUuid: String, featureUuid: String, vertex: Vertex): Vertex = tx {
+        val stored = insertVertex(featureUuid, OWNER_FEATURE, vertex)
+        rewriteFeatureGeometry(layerUuid, featureUuid)
+        stored
+    }
+
+    /** Soft-deletes one vertex (e.g. undo last point) and rewrites the geometry. */
+    fun deleteVertex(layerUuid: String, featureUuid: String, vertexUuid: String) = tx {
+        db.execSQL("UPDATE m123_vertices SET deleted = 1, updated_at = ? WHERE uuid = ?", arrayOf<Any>(clock(), vertexUuid))
+        rewriteFeatureGeometry(layerUuid, featureUuid)
+    }
+
+    /** Sets an attribute value and mirrors it into the layer table column, in one transaction. */
+    fun setAttribute(layerUuid: String, featureUuid: String, fieldUuid: String, value: String) = tx {
+        val now = clock()
+        val updated = db.update("m123_attribute_values", ContentValues().apply {
+            put("value", value); put("updated_at", now); put("device_id", deviceId); put("deleted", 0)
+        }, "feature_uuid = ? AND field_uuid = ?", arrayOf(featureUuid, fieldUuid))
+        if (updated == 0) {
+            db.insertOrThrow("m123_attribute_values", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString()); put("feature_uuid", featureUuid); put("field_uuid", fieldUuid)
+                put("value", value); putMeta(SyncMeta(UUID.randomUUID().toString(), now, now, deviceId))
+            })
+        }
+        val (column, type) = db.rawQuery("SELECT column_name, type FROM m123_fields WHERE uuid = ?", arrayOf(fieldUuid)).use { c ->
+            require(c.moveToFirst()) { "unknown field $fieldUuid" }
+            c.getString(0) to AttributeType.valueOf(c.getString(1))
+        }
+        val cv = ContentValues().apply {
+            if (type == AttributeType.NUMERIC) {
+                val n = value.trim().replace(',', '.').toDoubleOrNull()
+                if (n != null) put(column, n) else putNull(column)
+            } else {
+                put(column, value)
+            }
+            put("updated_at", now)
+        }
+        db.update(quote(tableOf(layerUuid)), cv, "uuid = ?", arrayOf(featureUuid))
+        touch(tableOf(layerUuid))
+    }
+
+    // ---- tracks ----
+
+    fun startTrack(name: String, color: Int, remarks: String = ""): Track = tx {
+        val meta = newMeta()
+        db.insertOrThrow(TRACKS_TABLE, null, ContentValues().apply {
+            put("uuid", meta.uuid); put("name", name); put("remarks", remarks); put("color", color); putMeta(meta)
+        })
+        touch(TRACKS_TABLE)
+        Track(meta, name, color, remarks, emptyList())
+    }
+
+    fun appendTrackVertex(trackUuid: String, vertex: Vertex): Vertex = tx {
+        val stored = insertVertex(trackUuid, OWNER_TRACK, vertex)
+        val points = ownerVertices(trackUuid, OWNER_TRACK).map { it.toLatLon() }
+        db.update(TRACKS_TABLE, ContentValues().apply {
+            val g = GpkgGeometry.encode(GeometryType.LINE, points)
+            if (g != null) put("geom", g) else putNull("geom")
+            put("updated_at", clock())
+        }, "uuid = ?", arrayOf(trackUuid))
+        touch(TRACKS_TABLE)
+        stored
+    }
+
+    fun tracks(): List<Track> {
+        val vertices = db.rawQuery(
+            "SELECT * FROM m123_vertices WHERE owner_kind = ? AND deleted = 0 ORDER BY owner_uuid, seq",
+            arrayOf(OWNER_TRACK),
+        ).use { c -> c.map { toVertex() } }.groupBy { it.featureUuid }
+        return db.rawQuery("SELECT * FROM $TRACKS_TABLE WHERE deleted = 0 ORDER BY fid", null).use { c ->
+            c.map { val m = meta(); Track(m, str("name"), int("color"), str("remarks"), vertices[m.uuid].orEmpty()) }
+        }
+    }
+
+    fun deleteTrack(trackUuid: String) = tx {
+        db.execSQL("UPDATE $TRACKS_TABLE SET deleted = 1, updated_at = ? WHERE uuid = ?", arrayOf<Any>(clock(), trackUuid))
+    }
+
+    // ---- maintenance ----
+
+    /** Folds the WAL into the main file so the .gpkg alone is complete. */
+    fun checkpoint() {
+        db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+    }
+
+    /** Runs [block] holding the write lock: other writers wait, readers continue. */
+    internal fun <T> withWriteLock(block: () -> T): T = tx(block)
+
+    override fun close() {
+        if (db.isOpen) {
+            runCatching { checkpoint() }
+            db.close()
+        }
+    }
+
+    // ---- internals ----
+
+    private fun <T> tx(block: () -> T): T {
+        db.beginTransaction()
+        try {
+            val r = block()
+            db.setTransactionSuccessful()
+            return r
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun newMeta() = SyncMeta.new(deviceId, clock())
+
+    private fun layer(layerUuid: String): Layer =
+        db.rawQuery("SELECT * FROM m123_layers WHERE uuid = ?", arrayOf(layerUuid)).use { c ->
+            require(c.moveToFirst()) { "unknown layer $layerUuid" }
+            c.toLayer()
+        }
+
+    private fun tableOf(layerUuid: String): String =
+        db.rawQuery("SELECT table_name FROM m123_layers WHERE uuid = ?", arrayOf(layerUuid)).use { c ->
+            require(c.moveToFirst()) { "unknown layer $layerUuid" }
+            c.getString(0)
+        }
+
+    /** gpkg_contents.identifier is UNIQUE: suffix duplicates of the human name. */
+    private fun uniqueIdentifier(name: String, ownTable: String? = null): String {
+        // rawQuery cannot bind null, so the "exclude own table" filter is only added when there is one.
+        val (sql, args) = if (ownTable == null) {
+            "SELECT identifier FROM gpkg_contents WHERE identifier IS NOT NULL" to null
+        } else {
+            "SELECT identifier FROM gpkg_contents WHERE identifier IS NOT NULL AND table_name <> ?" to arrayOf(ownTable)
+        }
+        val taken = db.rawQuery(sql, args).use { c -> c.map { getString(0) } }.toSet()
+        return uniqueName(name.ifBlank { "Layer" }, taken)
+    }
+
+    private fun touch(table: String) {
+        db.execSQL("UPDATE gpkg_contents SET last_change = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE table_name = ?", arrayOf(table))
+    }
+
+    private fun insertVertex(owner: String, kind: String, v: Vertex): Vertex {
+        val seq = db.rawQuery("SELECT COALESCE(MAX(seq), -1) + 1 FROM m123_vertices WHERE owner_uuid = ?", arrayOf(owner)).use { c ->
+            c.moveToFirst(); c.getInt(0)
+        }
+        val stored = v.copy(meta = newMeta(), featureUuid = owner, seq = seq)
+        db.insertOrThrow("m123_vertices", null, stored.toValues(kind))
+        return stored
+    }
+
+    private fun ownerVertices(owner: String, kind: String): List<Vertex> =
+        db.rawQuery(
+            "SELECT * FROM m123_vertices WHERE owner_uuid = ? AND owner_kind = ? AND deleted = 0 ORDER BY seq",
+            arrayOf(owner, kind),
+        ).use { c -> c.map { toVertex() } }
+
+    private fun rewriteFeatureGeometry(layerUuid: String, featureUuid: String) {
+        val type = layer(layerUuid).geometryType
+        val geom = GpkgGeometry.encode(type, ownerVertices(featureUuid, OWNER_FEATURE).map { it.toLatLon() })
+        db.update(quote(tableOf(layerUuid)), ContentValues().apply {
+            if (geom != null) put("geom", geom) else putNull("geom")
+            put("updated_at", clock())
+        }, "uuid = ?", arrayOf(featureUuid))
+        touch(tableOf(layerUuid))
+    }
+}
+
+// ---- row mapping ----
+
+private inline fun <T> Cursor.map(row: Cursor.() -> T): List<T> {
+    val out = ArrayList<T>(count)
+    while (moveToNext()) out += row()
+    return out
+}
+
+private fun Cursor.idx(col: String) = getColumnIndexOrThrow(col)
+private fun Cursor.str(col: String): String = getString(idx(col)) ?: ""
+private fun Cursor.strOrNull(col: String): String? = idx(col).let { if (isNull(it)) null else getString(it) }
+private fun Cursor.int(col: String): Int = getInt(idx(col))
+private fun Cursor.intOrNull(col: String): Int? = idx(col).let { if (isNull(it)) null else getInt(it) }
+private fun Cursor.long(col: String): Long = getLong(idx(col))
+private fun Cursor.longOrNull(col: String): Long? = idx(col).let { if (isNull(it)) null else getLong(it) }
+private fun Cursor.double(col: String): Double = getDouble(idx(col))
+private fun Cursor.doubleOrNull(col: String): Double? = idx(col).let { if (isNull(it)) null else getDouble(it) }
+private fun Cursor.bool(col: String): Boolean = getInt(idx(col)) != 0
+
+private fun Cursor.meta() = SyncMeta(str("uuid"), long("created_at"), long("updated_at"), str("device_id"), bool("deleted"))
+
+private fun ContentValues.putMeta(m: SyncMeta) {
+    put("created_at", m.createdAt); put("updated_at", m.updatedAt); put("device_id", m.deviceId); put("deleted", if (m.deleted) 1 else 0)
+}
+
+private fun Cursor.toLayer() = Layer(
+    meta = meta(),
+    name = str("name"),
+    group = str("grp"),
+    geometryType = GeometryType.valueOf(str("geometry_type")),
+    color = int("color"),
+    fillColor = int("fill_color"),
+    lineWidth = double("line_width").toFloat(),
+    pointShape = PointShape.valueOf(str("point_shape")),
+    pngSymbol = idx("png_symbol").let { if (isNull(it)) null else getBlob(it) },
+    zIndex = int("z_index"),
+    labelFieldUuid = strOrNull("label_field_uuid"),
+    active = bool("active"),
+    visible = bool("visible"),
+)
+
+private fun Layer.toValues(table: String) = ContentValues().apply {
+    put("uuid", meta.uuid); put("table_name", table); put("name", name); put("grp", group); put("geometry_type", geometryType.name)
+    put("color", color); put("fill_color", fillColor); put("line_width", lineWidth.toDouble()); put("point_shape", pointShape.name)
+    if (pngSymbol != null) put("png_symbol", pngSymbol) else putNull("png_symbol")
+    put("z_index", zIndex); put("label_field_uuid", labelFieldUuid); put("active", if (active) 1 else 0); put("visible", if (visible) 1 else 0)
+    putMeta(meta)
+}
+
+private fun Cursor.toField() = AttributeField(
+    meta = meta(),
+    layerUuid = str("layer_uuid"),
+    name = str("name"),
+    type = AttributeType.valueOf(str("type")),
+    choices = JSONArray(str("choices_json")).let { a -> List(a.length()) { a.getString(it) } },
+    order = int("ord"),
+)
+
+private fun Cursor.toAttributeValue() = AttributeValue(meta(), str("feature_uuid"), str("field_uuid"), str("value"))
+
+private fun Cursor.toVertex() = Vertex(
+    meta = meta(),
+    featureUuid = str("owner_uuid"),
+    seq = int("seq"),
+    lat = double("lat"),
+    lon = double("lon"),
+    ellipsoidHeight = doubleOrNull("ellipsoid_height"),
+    geoidSeparation = doubleOrNull("geoid_separation"),
+    orthoHeight = doubleOrNull("ortho_height"),
+    heightSource = HeightSource.valueOf(str("height_source")),
+    speed = doubleOrNull("speed"),
+    bearing = doubleOrNull("bearing"),
+    time = long("time"),
+    startTime = longOrNull("start_time"),
+    accuracyH = doubleOrNull("accuracy_h"),
+    accuracyV = doubleOrNull("accuracy_v"),
+    fixQuality = FixQuality.valueOf(str("fix_quality")),
+    antennaHeight = double("antenna_height"),
+    satellites = intOrNull("satellites"),
+    hdop = doubleOrNull("hdop"),
+    pdop = doubleOrNull("pdop"),
+    source = CoordinateSource.valueOf(str("source")),
+    frame = str("frame"),
+    epoch = doubleOrNull("epoch"),
+    rawPosition = strOrNull("raw_position"),
+)
+
+private fun Vertex.toValues(kind: String) = ContentValues().apply {
+    put("uuid", meta.uuid); put("owner_uuid", featureUuid); put("owner_kind", kind); put("seq", seq)
+    put("lat", lat); put("lon", lon); put("ellipsoid_height", ellipsoidHeight); put("geoid_separation", geoidSeparation)
+    put("ortho_height", orthoHeight); put("height_source", heightSource.name); put("speed", speed); put("bearing", bearing)
+    put("time", time); put("start_time", startTime); put("accuracy_h", accuracyH); put("accuracy_v", accuracyV)
+    put("fix_quality", fixQuality.name); put("antenna_height", antennaHeight); put("satellites", satellites)
+    put("hdop", hdop); put("pdop", pdop); put("source", source.name); put("frame", frame); put("epoch", epoch)
+    put("raw_position", rawPosition)
+    putMeta(meta)
+}
