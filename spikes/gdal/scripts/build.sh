@@ -57,9 +57,19 @@ cmake --build "$B/expat" -j "$JOBS" && cmake --install "$B/expat"
 
 SQLITE_ARGS=(-DSQLite3_INCLUDE_DIR="$P/include" -DSQLite3_LIBRARY="$P/lib/libsqlite3.a")
 
+step tiff
+# ONE libtiff shared by PROJ (geoid grids, gate K-03) and GDAL (GTiff). Only DEFLATE is needed:
+# PROJ-data grids are DEFLATE; zlib comes from the system (Android: libz.so, a stable NDK API).
+cmake -S "$SRC/tiff-$TIFF_VERSION" -B "$B/tiff" "${COMMON[@]}" \
+  -DBUILD_SHARED_LIBS=OFF -Dtiff-tools=OFF -Dtiff-tests=OFF -Dtiff-contrib=OFF -Dtiff-docs=OFF \
+  -Dzlib=ON -Dlibdeflate=OFF -Djpeg=OFF -Dold-jpeg=OFF -Djbig=OFF -Dlerc=OFF -Dlzma=OFF -Dzstd=OFF -Dwebp=OFF \
+  -Dpixarlog=OFF -Dcxx=OFF
+cmake --build "$B/tiff" -j "$JOBS" && cmake --install "$B/tiff"
+TIFF_ARGS=(-DTIFF_INCLUDE_DIR="$P/include" -DTIFF_LIBRARY="$P/lib/libtiff.a")
+
 step proj
-cmake -S "$SRC/proj-$PROJ_VERSION" -B "$B/proj" "${COMMON[@]}" "${SQLITE_ARGS[@]}" \
-  -DBUILD_SHARED_LIBS=OFF -DENABLE_CURL=OFF -DENABLE_TIFF=OFF -DBUILD_APPS=OFF \
+cmake -S "$SRC/proj-$PROJ_VERSION" -B "$B/proj" "${COMMON[@]}" "${SQLITE_ARGS[@]}" "${TIFF_ARGS[@]}" \
+  -DBUILD_SHARED_LIBS=OFF -DENABLE_CURL=OFF -DENABLE_TIFF=ON -DBUILD_APPS=OFF \
   -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DEMBED_RESOURCE_FILES=OFF \
   -DEXE_SQLITE3=/usr/bin/sqlite3
 cmake --build "$B/proj" -j "$JOBS" && cmake --install "$B/proj"
@@ -74,14 +84,15 @@ perl -0pi -e 's/if \(BUILD_SHARED_LIBS\)\n  add_subdirectory\(swig\)/if (TRUE) #
 grep -q "spike R-1: bindings also for static libgdal" "$SRC/gdal-$GDAL_VERSION/gdal.cmake"
 # Everything static, linked into one JNI library. --exclude-libs hides the static archives'
 # symbols so --gc-sections can drop what the SWIG wrappers do not reach.
-cmake -S "$SRC/gdal-$GDAL_VERSION" -B "$B/gdal" "${COMMON[@]}" "${SQLITE_ARGS[@]}" "${JNI_ARGS[@]}" \
+cmake -S "$SRC/gdal-$GDAL_VERSION" -B "$B/gdal" "${COMMON[@]}" "${SQLITE_ARGS[@]}" "${TIFF_ARGS[@]}" "${JNI_ARGS[@]}" \
   -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--gc-sections -Wl,--exclude-libs,ALL" \
-  -DCMAKE_CXX_STANDARD_LIBRARIES="$P/lib/libsqlite3.a -lm" \
-  -DCMAKE_C_STANDARD_LIBRARIES="$P/lib/libsqlite3.a -lm" \
+  -DCMAKE_CXX_STANDARD_LIBRARIES="$P/lib/libtiff.a $P/lib/libsqlite3.a -lz -lm" \
+  -DCMAKE_C_STANDARD_LIBRARIES="$P/lib/libtiff.a $P/lib/libsqlite3.a -lz -lm" \
   -DBUILD_SHARED_LIBS=OFF -DGDAL_OBJECT_LIBRARIES_POSITION_INDEPENDENT_CODE=ON \
   -DPROJ_DIR="$P/lib/cmake/proj" \
   -DGDAL_USE_EXTERNAL_LIBS=OFF -DGDAL_USE_INTERNAL_LIBS=ON \
   -DGDAL_USE_SQLITE3=ON -DGDAL_USE_EXPAT=ON \
+  -DGDAL_USE_TIFF=ON -DGDAL_USE_TIFF_INTERNAL=OFF -DGDAL_USE_ZLIB=ON -DGDAL_USE_ZLIB_INTERNAL=OFF \
   -DEXPAT_INCLUDE_DIR="$P/include" -DEXPAT_LIBRARY="$P/lib/libexpat.a" \
   -DGDAL_USE_LERC_INTERNAL=OFF -DGDAL_USE_QHULL_INTERNAL=OFF -DGDAL_USE_OPENCAD_INTERNAL=OFF \
   -DGDAL_BUILD_OPTIONAL_DRIVERS=OFF -DOGR_BUILD_OPTIONAL_DRIVERS=OFF \
@@ -112,6 +123,8 @@ grep -E "^(GDAL_ENABLE_DRIVER|OGR_ENABLE_DRIVER)_[A-Z0-9_]+:BOOL=ON" "$B/gdal/CM
   echo "libgdalalljni_unstripped_bytes=$(stat -c %s "$OUT/libgdalalljni.unstripped.so")"
   echo "libgdalalljni_stripped_bytes=$(stat -c %s "$OUT/libgdalalljni.so")"
   echo "libgdalalljni_stripped_gzip9_bytes=$(gzip -9c "$OUT/libgdalalljni.so" | wc -c)"
+  echo "libtiff_a_bytes=$(stat -c %s "$P/lib/libtiff.a")"
+  echo "tiff_symbols_in_so=$(nm -D --defined-only "$JNI" 2>/dev/null | grep -c ' TIFF' || true)"
   echo "proj_db_bytes=$(stat -c %s "$OUT/proj.db")"
   echo "proj_db_gzip9_bytes=$(gzip -9c "$OUT/proj.db" | wc -c)"
   echo "gdal_jar_bytes=$(stat -c %s "$OUT/gdal.jar")"

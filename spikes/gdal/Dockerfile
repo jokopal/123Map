@@ -10,7 +10,7 @@ FROM ${BASE_IMAGE}
 # build-essential for the native linux-x86_64 proof build.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       build-essential cmake ninja-build swig ant sqlite3 python3 file xz-utils pkg-config \
+       build-essential cmake ninja-build swig ant sqlite3 python3 file xz-utils pkg-config zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
 ENV ANDROID_NDK_VERSION=27.2.12479018

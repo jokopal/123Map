@@ -18,6 +18,8 @@ mkdir -p "$APP/libs" "$APP/src/main/assets/proj" "$APP/src/androidTest/assets/te
 cp "$OUT/android-arm64-v8a/gdal.jar" "$APP/libs/gdal.jar"
 cp "$OUT/android-arm64-v8a/proj.db" "$APP/src/main/assets/proj/proj.db"
 cp "$OUT/testdata/"test.* "$APP/src/androidTest/assets/testdata/"
+# EGM96 (2.7 MB) rides along so the device test proves the geoid gate; EGM2008 (80 MB) stays out.
+cp "${BUILD_ROOT:-/build}/grids/us_nga_egm96_15.tif" "$APP/src/androidTest/assets/testdata/"
 
 gw() { "$REPO/gradlew" --no-daemon -q -p "$APP" "$@"; }
 collect() { # variant-name

@@ -7,6 +7,7 @@ SPIKE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SPIKE/../.." && pwd)"
 # Docker Desktop on Windows needs a native path for bind mounts.
 REPO_MNT="$( (cd "$REPO" && pwd -W) 2>/dev/null || echo "$REPO")"
+SPIKE_MNT="$( (cd "$SPIKE" && pwd -W) 2>/dev/null || echo "$SPIKE")"
 source "$SPIKE/versions.env"
 IMG=123map-gdal-spike
 GDAL_IMG="ghcr.io/osgeo/gdal:ubuntu-small-$GDAL_VERSION"
@@ -21,8 +22,8 @@ in_spike() {
 case "${1:-all}" in
   image)
     docker image inspect 123map-android-build >/dev/null 2>&1 ||
-      docker build -t 123map-android-build -f "$REPO/docker/android.Dockerfile" "$REPO"
-    docker build -t "$IMG" -f "$SPIKE/Dockerfile" "$SPIKE" ;;
+      docker build -t 123map-android-build -f "$REPO_MNT/docker/android.Dockerfile" "$REPO_MNT"
+    docker build -t "$IMG" -f "$SPIKE_MNT/Dockerfile" "$SPIKE_MNT" ;;
   fetch) in_spike bash /work/spikes/gdal/scripts/fetch.sh ;;
   testdata)
     docker run --rm -v "$REPO_MNT:/work" "$GDAL_IMG" \

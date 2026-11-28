@@ -190,3 +190,27 @@ bash spikes/gdal/run.sh all      # image, fetch, testdata, build 4 target, host-
 ```
 
 Hasil (biner, APK, ukuran) masuk ke `spikes/gdal/out/` dan pohon build ke volume Docker `gdal-spike-work`. Keduanya tidak di-commit.
+
+## Gerbang T2: hasil 2026-11-28
+
+| Butir | Hasil |
+|---|---|
+| **K-03 (PROJ + libtiff, geoid)** | **Lulus di linux-x86_64** dengan konfigurasi identik. Tinggi elipsoid 0 m di (lat −6,2; lon 106,8): EGM96 **H = −18,0758 m** (selisih 6,8·10⁻⁶ m), EGM2008 **H = −17,8259 m** (selisih 1,6·10⁻⁵ m). Toleransi 1 mm. |
+| Satu libtiff untuk PROJ dan GDAL | Lulus. libtiff 4.7.0 dibangun statis (hanya DEFLATE, zlib sistem). PROJ `ENABLE_TIFF=ON`. GDAL `GDAL_USE_TIFF_INTERNAL=OFF`, `GDAL_USE_ZLIB_INTERNAL=OFF`. `build.ninja` tidak merujuk objek libtiff internal sama sekali. |
+| Cross-compile Android | Lulus untuk `arm64-v8a` dan `x86_64`. NEEDED: `libz.so libdl.so libm.so libc.so`. Semuanya API NDK stabil; `libz.so` baru masuk karena zlib kini dari sistem. |
+| Ukuran | `libgdalalljni.so` stripped: arm64 **13,26 MB** (sebelumnya 13,32), x86_64 **13,64 MB** (sebelumnya 13,71). Kenaikan APK +15,16 MB / +15,54 MB, sedikit **lebih kecil** daripada build tanpa libtiff eksternal, karena libtiff+zlib internal GDAL ikut terganti. Biaya libtiff untuk PROJ praktis nol. |
+| APK uji instrumented | Dibangun ulang dan membawa `us_nga_egm96_15.tif`. `SpikeChecks` kini juga menjalankan uji geoid. |
+| **Butir 1: `GdalInstrumentedTest` di perangkat** | **Belum dijalankan**, karena HP pemilik tidak tersambung saat build. Perintah ada di bawah. |
+
+**Status keputusan:** GDAL + PROJ via NDK tetap dipilih. Logika K-03 tertutup, dan grid geoid dipakai lewat PROJ, bukan pembaca grid Kotlin. Satu-satunya yang tersisa sebelum GDAL masuk modul produksi adalah bukti di ART/bionic (butir 1).
+
+Menjalankan butir 1 saat HP tersambung (dari root repo):
+
+```
+bash spikes/gdal/run.sh apk          # menyiapkan jniLibs/assets + APK androidTest
+docker compose run --rm build ./gradlew --no-daemon -p spikes/gdal/app assembleDebug -PwithGdal=true
+adb install -r spikes/gdal/app/build/outputs/apk/debug/gdal-spike-arm64-v8a-debug.apk
+adb install -r spikes/gdal/out/apk/androidTest/gdal-spike-debug-androidTest.apk
+adb shell am instrument -w app.map123.spike.gdal.test/androidx.test.runner.AndroidJUnitRunner
+adb logcat -d -s GdalSpike
+```

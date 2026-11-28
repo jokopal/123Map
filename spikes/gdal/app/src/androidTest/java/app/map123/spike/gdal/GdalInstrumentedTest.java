@@ -26,6 +26,8 @@ public class GdalInstrumentedTest {
         for (String f : files) {
             copyAsset(test.getAssets(), "testdata/" + f, new File(data, f));
         }
+        // Geoid grid sits next to proj.db, on PROJ's search path.
+        copyAsset(test.getAssets(), "testdata/us_nga_egm96_15.tif", new File(proj, "us_nga_egm96_15.tif"));
         System.loadLibrary("gdalalljni");
         Log.i("GdalSpike", SpikeChecks.run(proj.getAbsolutePath(), data.getAbsolutePath()));
     }
