@@ -42,6 +42,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     api(libs.maplibre.android)
     implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)

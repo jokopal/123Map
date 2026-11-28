@@ -80,6 +80,7 @@ fun MainScreen(
     usbName: String? = null,
     onNtrip: () -> Unit = {},
     onGnssClick: (() -> Unit)? = null,
+    onLayers: (() -> Unit)? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     mapContent: @Composable () -> Unit,
 ) {
@@ -96,7 +97,7 @@ fun MainScreen(
             MapTopBar(
                 title = stringResource(R.string.app_name),
                 subtitle = stringResource(R.string.no_project),
-                onLayers = comingSoon,
+                onLayers = onLayers ?: comingSoon,
                 onRecord = comingSoon,
                 onMenu = { menuOpen = true },
                 menu = {

@@ -64,6 +64,7 @@ dependencies {
     implementation(project(":core:geo"))
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)

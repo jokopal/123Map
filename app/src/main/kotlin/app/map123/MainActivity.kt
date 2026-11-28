@@ -7,8 +7,10 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -41,6 +43,12 @@ import app.map123.core.designsystem.MapTheme
 import app.map123.core.designsystem.fixColor
 import app.map123.core.geo.ScaleBar
 import app.map123.feature.map.BaseMapStyles
+import app.map123.feature.map.Bounds
+import app.map123.feature.map.DownloadForbiddenException
+import app.map123.feature.map.DownloadStatus
+import app.map123.feature.map.ImportError
+import app.map123.feature.map.ImportException
+import app.map123.feature.map.MapSource
 import app.map123.feature.map.CameraInfo
 import app.map123.feature.map.MapCommands
 import app.map123.feature.map.MapScreen
@@ -53,6 +61,8 @@ import app.map123.gnss.transport.GnssSourceKind
 import app.map123.gnss.transport.UsbGnssSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val MY_LOCATION_ZOOM = 17.0
 private const val FIRST_FIX_ZOOM = 16.0
@@ -114,6 +124,17 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
     var showTcp by remember { mutableStateOf(false) }
     var showUsb by remember { mutableStateOf(false) }
     var showDetail by rememberSaveable { mutableStateOf(false) }
+
+    val layersRepo = remember { (context.applicationContext as App).mapLayers }
+    val layers by layersRepo.layers.collectAsStateWithLifecycle()
+    val download by layersRepo.download.collectAsStateWithLifecycle()
+    var showLayers by rememberSaveable { mutableStateOf(false) }
+    var showOnline by remember { mutableStateOf(false) }
+    var pendingImport by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    var downloadTarget by remember { mutableStateOf<DownloadTarget?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingImport = uri to displayName(context, uri)
+    }
 
     fun message(text: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) }
 
@@ -218,9 +239,96 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
             showNtrip = true
         },
         onGnssClick = { showDetail = true },
+        onLayers = { showLayers = true },
         snackbar = snackbar,
     ) {
-        MapScreen(onReady = { commands = it }, onCameraChanged = { camera = it })
+        MapScreen(layers = layers, onReady = { commands = it }, onCameraChanged = { camera = it })
+    }
+
+    if (showLayers) {
+        val notReady = stringResource(R.string.msg_map_not_ready)
+        val busy = stringResource(R.string.download_busy)
+        LayerPanel(
+            layers = layers,
+            download = download,
+            actions = LayerPanelActions(
+                onClose = { showLayers = false },
+                onSelectBasemap = layersRepo::selectBasemap,
+                onRemoveSource = layersRepo::removeSource,
+                onDownload = { source ->
+                    val c = commands
+                    val area = c?.visibleBounds()
+                    when {
+                        c == null || area == null -> message(notReady)
+                        download?.status == DownloadStatus.RUNNING -> message(busy)
+                        else -> downloadTarget = DownloadTarget(source, area, c.zoom().toInt())
+                    }
+                },
+                onZoomTo = { s -> s.bounds?.let { b -> commands?.fitBounds(b); showLayers = false } },
+                onOverlayVisible = layersRepo::setVisible,
+                onOverlayOpacity = layersRepo::setOpacity,
+                onMoveOverlay = layersRepo::moveOverlay,
+                onRemoveOverlay = layersRepo::removeOverlay,
+                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                onAddOnline = { showOnline = true },
+                onCancelDownload = layersRepo::cancelDownload,
+                onResumeDownload = { download?.let { layersRepo.startDownload(it.request) } },
+                onDismissDownload = layersRepo::dismissDownload,
+            ),
+        )
+    }
+    if (showOnline) {
+        OnlineSourceDialog(onAdd = { s, overlay -> layersRepo.addSource(s, overlay); showOnline = false }, onDismiss = { showOnline = false })
+    }
+    pendingImport?.let { (uri, name) ->
+        val imported = stringResource(R.string.msg_imported)
+        val notArchive = stringResource(R.string.msg_import_not_archive)
+        val vector = stringResource(R.string.msg_import_vector)
+        val ioError = stringResource(R.string.msg_import_io)
+        ImportTargetDialog(
+            fileName = name,
+            onPick = { asOverlay ->
+                pendingImport = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val input = context.contentResolver.openInputStream(uri) ?: throw ImportException(ImportError.IO)
+                            layersRepo.importArchive(input, name, asOverlay)
+                        }
+                    }
+                    result.onSuccess { s ->
+                        message(imported.format(s.name))
+                        s.bounds?.let { commands?.fitBounds(it) }
+                    }.onFailure { e ->
+                        message(
+                            when ((e as? ImportException)?.reason) {
+                                ImportError.NOT_AN_ARCHIVE -> notArchive
+                                ImportError.VECTOR_TILES -> vector
+                                else -> ioError
+                            },
+                        )
+                    }
+                }
+            },
+            onDismiss = { pendingImport = null },
+        )
+    }
+    downloadTarget?.let { t ->
+        val forbidden = stringResource(R.string.download_forbidden)
+        DownloadAreaDialog(
+            source = t.source,
+            area = t.area,
+            currentZoom = t.zoom,
+            onStart = { request ->
+                downloadTarget = null
+                try {
+                    layersRepo.startDownload(request)
+                } catch (e: DownloadForbiddenException) {
+                    message(forbidden)
+                }
+            },
+            onDismiss = { downloadTarget = null },
+        )
     }
 
     if (showDetail) {
@@ -310,3 +418,12 @@ internal fun GnssSessionState.toBadge() = GnssBadgeState(
     ntripConnected = ntrip is NtripStatus.Connected,
     correctionAgeS = position.correctionAgeS,
 )
+
+private data class DownloadTarget(val source: MapSource, val area: Bounds, val zoom: Int)
+
+private fun displayName(context: Context, uri: Uri): String =
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment ?: "map"

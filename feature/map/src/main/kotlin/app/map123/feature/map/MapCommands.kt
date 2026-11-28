@@ -18,6 +18,14 @@ interface MapCommands {
     fun showPosition(lat: Double, lon: Double, colorArgb: Int)
 
     fun hidePosition()
+
+    /** Frames [bounds] (zoom to layer). */
+    fun fitBounds(bounds: Bounds)
+
+    /** What the screen shows now, for "download this area". */
+    fun visibleBounds(): Bounds?
+
+    fun zoom(): Double
 }
 
 /** Camera snapshot for overlays. [metersPerDp] is ground metres per density-independent pixel. */
