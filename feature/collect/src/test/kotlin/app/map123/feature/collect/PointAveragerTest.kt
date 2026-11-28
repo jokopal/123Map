@@ -61,6 +61,21 @@ class PointAveragerTest {
         assertEquals(3, avg.result()!!.averagedEpochs)
     }
 
+    /** A receiver epoch arrives as several state updates (GGA, GST, GSV...); only the first one counts. */
+    @Test fun updatesWithinOneReceiverEpochCountOnce() {
+        val avg = PointAverager(AveragingTarget.Epochs(2), GnssContext())
+        assertTrue(avg.add(epoch(-6.0, 107.0, 100.0).copy(epoch = 7), 0))
+        assertFalse(avg.add(epoch(-6.0, 107.0, 100.0, sats = 19).copy(epoch = 7), 100))
+        assertEquals(1, avg.progress().accepted)
+        assertEquals(0, avg.progress().rejected)
+        assertFalse(avg.progress().done)
+        assertFalse(avg.add(epoch(-6.0, 107.0, 100.0, FixQuality.NONE).copy(epoch = 8), 1000))
+        assertFalse(avg.add(epoch(-6.0, 107.0, 100.0, FixQuality.NONE).copy(epoch = 8, pdop = 2.0), 1100))
+        assertEquals(1, avg.progress().rejected)
+        assertTrue(avg.add(epoch(-6.0, 107.0, 100.0).copy(epoch = 9), 2000))
+        assertTrue(avg.progress().done)
+    }
+
     @Test fun noEpochsNoResult() {
         val avg = PointAverager(AveragingTarget.Epochs(3), GnssContext(), minFix = FixQuality.RTK_FIX)
         avg.add(epoch(-6.0, 107.0, 100.0, FixQuality.SINGLE), 0)

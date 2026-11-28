@@ -44,7 +44,7 @@ data class AveragingProgress(
 
 /**
  * Point averaging (C-02). Feed every receiver epoch with [add]; epochs without a position or below [minFix] are
- * counted as rejected. [result] gives one vertex flagged with the number of averaged epochs; it may be called
+ * counted as rejected; further updates of the same receiver epoch are ignored. [result] gives one vertex flagged with the number of averaged epochs; it may be called
  * before the target is reached (user stops early). Not thread-safe.
  */
 class PointAverager(
@@ -55,6 +55,7 @@ class PointAverager(
     private val epochs = ArrayList<PositionState>()
     private val times = ArrayList<Long>()
     private var rejected = 0
+    private var lastEpoch = 0L
 
     val done: Boolean
         get() = when (target) {
@@ -65,6 +66,8 @@ class PointAverager(
     /** Adds one epoch taken at [timeMs]; returns true when it was used. Ignored once [done]. */
     fun add(state: PositionState, timeMs: Long): Boolean {
         if (done) return false
+        if (state.epoch != 0L && state.epoch == lastEpoch) return false // another sentence of an epoch already seen
+        lastEpoch = state.epoch
         if (!state.hasPosition || !state.fix.isAtLeast(minFix)) {
             rejected++
             return false

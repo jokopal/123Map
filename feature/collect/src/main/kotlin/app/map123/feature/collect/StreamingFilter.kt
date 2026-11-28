@@ -23,9 +23,11 @@ class StreamingFilter(
 
     private var last: LatLon? = null
     private var lastTime = 0L
+    private var lastEpoch = 0L
 
     fun offer(state: PositionState, timeMs: Long): Boolean {
         if (!state.hasPosition || !state.fix.isAtLeast(minFix)) return false
+        if (state.epoch != 0L && state.epoch == lastEpoch) return false
         val here = LatLon(state.lat!!, state.lon!!)
         val prev = last
         val accept = prev == null ||
@@ -34,6 +36,7 @@ class StreamingFilter(
         if (accept) {
             last = here
             lastTime = timeMs
+            lastEpoch = state.epoch
         }
         return accept
     }
@@ -47,5 +50,6 @@ class StreamingFilter(
     fun reset() {
         last = null
         lastTime = 0L
+        lastEpoch = 0L
     }
 }

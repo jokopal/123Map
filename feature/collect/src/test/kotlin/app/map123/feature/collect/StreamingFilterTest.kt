@@ -40,6 +40,13 @@ class StreamingFilterTest {
         assertEquals(true, f.offer(at(5.0), 3))
     }
 
+    @Test fun sameReceiverEpochIsNotOfferedTwice() {
+        val f = StreamingFilter(minIntervalMs = 0)
+        assertEquals(true, f.offer(at(0.0).copy(epoch = 3), 0))
+        assertEquals(false, f.offer(at(0.0).copy(epoch = 3, pdop = 1.5), 50))
+        assertEquals(true, f.offer(at(0.0).copy(epoch = 4), 1000))
+    }
+
     @Test fun needsARule() {
         assertThrows(IllegalArgumentException::class.java) { StreamingFilter() }
     }
