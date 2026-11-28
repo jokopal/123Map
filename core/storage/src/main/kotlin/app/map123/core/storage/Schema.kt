@@ -3,7 +3,7 @@ package app.map123.core.storage
 import android.database.sqlite.SQLiteDatabase
 
 /** Current app schema version, stored in m123_project.schema_version. */
-const val SCHEMA_VERSION = 1
+const val SCHEMA_VERSION = 2
 
 /** GeoPackage 1.4: application_id "GPKG" and user_version 10400. */
 internal const val GPKG_APPLICATION_ID = 0x47504B47
@@ -85,7 +85,8 @@ internal fun createSchema(db: SQLiteDatabase) {
            lat DOUBLE NOT NULL, lon DOUBLE NOT NULL, ellipsoid_height DOUBLE, geoid_separation DOUBLE, ortho_height DOUBLE,
            height_source TEXT NOT NULL, speed DOUBLE, bearing DOUBLE, time INTEGER NOT NULL, start_time INTEGER,
            accuracy_h DOUBLE, accuracy_v DOUBLE, fix_quality TEXT NOT NULL, antenna_height DOUBLE NOT NULL, satellites INTEGER,
-           hdop DOUBLE, pdop DOUBLE, source TEXT NOT NULL, frame TEXT NOT NULL, epoch DOUBLE, raw_position TEXT, $META_COLUMNS""",
+           hdop DOUBLE, pdop DOUBLE, source TEXT NOT NULL, frame TEXT NOT NULL, epoch DOUBLE, raw_position TEXT, averaged_epochs INTEGER,
+           $META_COLUMNS""",
     )
     db.execSQL("CREATE INDEX m123_vertices_owner ON m123_vertices (owner_uuid, seq)")
     attributesTable(
@@ -121,8 +122,11 @@ internal fun featureTable(db: SQLiteDatabase, table: String, identifier: String,
     )
 }
 
-/** Ordered migrations: index i upgrades version i+1 to i+2. Empty until the first schema change. */
-internal val MIGRATIONS: List<(SQLiteDatabase) -> Unit> = emptyList()
+/** Ordered migrations: index i upgrades version i+1 to i+2. */
+internal val MIGRATIONS: List<(SQLiteDatabase) -> Unit> = listOf(
+    // 1 -> 2: averaged epoch count per vertex (C-02).
+    { db -> db.execSQL("ALTER TABLE m123_vertices ADD COLUMN averaged_epochs INTEGER") },
+)
 
 /**
  * SQL identifier from free text: letters, digits, underscore; never empty, never starting with a digit.

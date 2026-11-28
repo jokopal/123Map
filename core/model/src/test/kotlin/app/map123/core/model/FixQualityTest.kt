@@ -11,6 +11,14 @@ class FixQualityTest {
         assertEquals(FixQuality.NONE, FixQuality.fromGga(0))
     }
 
+    @Test fun rankOrdersQuality() {
+        assertEquals(true, FixQuality.RTK_FIX.isAtLeast(FixQuality.RTK_FIX))
+        assertEquals(false, FixQuality.RTK_FLOAT.isAtLeast(FixQuality.RTK_FIX))
+        assertEquals(true, FixQuality.DGPS.isAtLeast(FixQuality.SINGLE))
+        assertEquals(false, FixQuality.NONE.isAtLeast(FixQuality.SINGLE))
+        assertEquals(true, FixQuality.NONE.isAtLeast(FixQuality.NONE))
+    }
+
     @Test fun unknownCodeIsNone() {
         assertEquals(FixQuality.NONE, FixQuality.fromGga(99))
         assertEquals(FixQuality.NONE, FixQuality.fromGga(-1))

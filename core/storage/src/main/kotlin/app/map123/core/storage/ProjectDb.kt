@@ -187,6 +187,66 @@ class ProjectDb internal constructor(
         rewriteFeatureGeometry(layerUuid, featureUuid)
     }
 
+    /** Live vertices of one feature, in order. */
+    fun vertices(featureUuid: String): List<Vertex> = ownerVertices(featureUuid, OWNER_FEATURE)
+
+    /**
+     * Inserts a vertex so it becomes live vertex number [index] (0-based; index == count appends), then rewrites the
+     * geometry. Later vertices, soft-deleted ones included, move up one seq so every seq stays unique.
+     */
+    fun insertVertex(layerUuid: String, featureUuid: String, index: Int, vertex: Vertex): Vertex = tx {
+        val live = ownerVertices(featureUuid, OWNER_FEATURE)
+        require(index in 0..live.size) { "index $index outside 0..${live.size}" }
+        val stored = if (index == live.size) {
+            insertVertex(featureUuid, OWNER_FEATURE, vertex)
+        } else {
+            val seq = live[index].seq
+            db.execSQL(
+                "UPDATE m123_vertices SET seq = seq + 1, updated_at = ?, device_id = ? WHERE owner_uuid = ? AND seq >= ?",
+                arrayOf<Any>(clock(), deviceId, featureUuid, seq),
+            )
+            vertex.copy(meta = newMeta(), featureUuid = featureUuid, seq = seq).also {
+                db.insertOrThrow("m123_vertices", null, it.toValues(OWNER_FEATURE))
+            }
+        }
+        rewriteFeatureGeometry(layerUuid, featureUuid)
+        stored
+    }
+
+    /**
+     * Replaces the position and metadata of a vertex (e.g. moved on the map), keeping its uuid, owner and order,
+     * then rewrites the geometry. Returns the stored vertex.
+     */
+    fun updateVertex(layerUuid: String, featureUuid: String, vertexUuid: String, vertex: Vertex): Vertex = tx {
+        val old = db.rawQuery("SELECT * FROM m123_vertices WHERE uuid = ?", arrayOf(vertexUuid)).use { c ->
+            require(c.moveToFirst()) { "unknown vertex $vertexUuid" }
+            c.toVertex()
+        }
+        require(old.featureUuid == featureUuid) { "vertex $vertexUuid does not belong to $featureUuid" }
+        val stored = vertex.copy(meta = old.meta.copy(updatedAt = clock(), deviceId = deviceId), featureUuid = featureUuid, seq = old.seq)
+        db.update("m123_vertices", stored.toValues(OWNER_FEATURE).apply { remove("uuid"); remove("created_at") }, "uuid = ?", arrayOf(vertexUuid))
+        rewriteFeatureGeometry(layerUuid, featureUuid)
+        stored
+    }
+
+    /** Undoes [deleteVertex]: the vertex is live again at its old position in the order. */
+    fun restoreVertex(layerUuid: String, featureUuid: String, vertexUuid: String) = tx {
+        db.execSQL(
+            "UPDATE m123_vertices SET deleted = 0, updated_at = ?, device_id = ? WHERE uuid = ? AND owner_uuid = ?",
+            arrayOf<Any>(clock(), deviceId, vertexUuid, featureUuid),
+        )
+        rewriteFeatureGeometry(layerUuid, featureUuid)
+    }
+
+    /** Undoes [deleteFeature]. */
+    fun restoreFeature(layerUuid: String, featureUuid: String) = tx {
+        db.execSQL(
+            "UPDATE ${quote(tableOf(layerUuid))} SET deleted = 0, updated_at = ?, device_id = ? WHERE uuid = ?",
+            arrayOf<Any>(clock(), deviceId, featureUuid),
+        )
+        touch(tableOf(layerUuid))
+    }
+
     /** Sets an attribute value and mirrors it into the layer table column, in one transaction. */
     fun setAttribute(layerUuid: String, featureUuid: String, fieldUuid: String, value: String) = tx {
         val now = clock()
@@ -262,6 +322,75 @@ class ProjectDb internal constructor(
 
     /** Runs [block] holding the write lock: other writers wait, readers continue. */
     internal fun <T> withWriteLock(block: () -> T): T = tx(block)
+
+    /**
+     * Copies the file to [dest] as a self-contained GeoPackage (WAL folded in, journal_mode=DELETE).
+     * This project keeps working during and after the copy.
+     */
+    internal fun snapshotTo(dest: File) {
+        checkpoint()
+        // Writers wait while we copy; whatever reached the WAL after the checkpoint is copied alongside.
+        withWriteLock {
+            file.copyTo(dest, overwrite = true)
+            val wal = File(file.path + "-wal")
+            if (wal.exists() && wal.length() > 0) wal.copyTo(File(dest.path + "-wal"), overwrite = true)
+        }
+        SQLiteDatabase.openDatabase(dest.path, null, SQLiteDatabase.OPEN_READWRITE).use { copy ->
+            copy.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
+        }
+    }
+
+    /**
+     * Writes a clean GeoPackage copy for export (E-01): soft-deleted rows are removed, as are layers not in
+     * [layerUuids] (null keeps every live layer) and, unless [includeTracks], all tracks. The file is vacuumed.
+     */
+    fun writeCleanCopy(dest: File, layerUuids: Set<String>? = null, includeTracks: Boolean = true) {
+        dest.delete()
+        snapshotTo(dest)
+        try {
+            SQLiteDatabase.openDatabase(dest.path, null, SQLiteDatabase.OPEN_READWRITE).use { copy ->
+                copy.beginTransaction()
+                try {
+                    pruneCopy(copy, layerUuids, includeTracks)
+                    copy.setTransactionSuccessful()
+                } finally {
+                    copy.endTransaction()
+                }
+                copy.execSQL("VACUUM")
+            }
+        } catch (e: Exception) {
+            dest.delete()
+            throw e
+        } finally {
+            for (suffix in listOf("-journal", "-wal", "-shm")) File(dest.path + suffix).delete()
+        }
+    }
+
+    private fun pruneCopy(copy: SQLiteDatabase, layerUuids: Set<String>?, includeTracks: Boolean) {
+        val layers = copy.rawQuery("SELECT uuid, table_name, deleted FROM m123_layers", null).use { c ->
+            c.map { Triple(getString(0), getString(1), getInt(2) != 0) }
+        }
+        for ((uuid, table, deleted) in layers) {
+            val t = quote(table)
+            if (deleted || (layerUuids != null && uuid !in layerUuids)) {
+                copy.execSQL("DELETE FROM m123_vertices WHERE owner_kind = ? AND owner_uuid IN (SELECT uuid FROM $t)", arrayOf(OWNER_FEATURE))
+                copy.execSQL("DELETE FROM m123_attribute_values WHERE feature_uuid IN (SELECT uuid FROM $t)")
+                copy.execSQL("DROP TABLE $t")
+                copy.execSQL("DELETE FROM gpkg_geometry_columns WHERE table_name = ?", arrayOf(table))
+                copy.execSQL("DELETE FROM gpkg_contents WHERE table_name = ?", arrayOf(table))
+                copy.execSQL("DELETE FROM m123_fields WHERE layer_uuid = ?", arrayOf(uuid))
+                copy.execSQL("DELETE FROM m123_layers WHERE uuid = ?", arrayOf(uuid))
+            } else {
+                copy.execSQL("DELETE FROM m123_vertices WHERE owner_kind = ? AND owner_uuid IN (SELECT uuid FROM $t WHERE deleted = 1)", arrayOf(OWNER_FEATURE))
+                copy.execSQL("DELETE FROM m123_attribute_values WHERE feature_uuid IN (SELECT uuid FROM $t WHERE deleted = 1)")
+                copy.execSQL("DELETE FROM $t WHERE deleted = 1")
+            }
+        }
+        val trackFilter = if (includeTracks) " WHERE deleted = 1" else ""
+        copy.execSQL("DELETE FROM m123_vertices WHERE owner_kind = ? AND owner_uuid IN (SELECT uuid FROM $TRACKS_TABLE$trackFilter)", arrayOf(OWNER_TRACK))
+        copy.execSQL("DELETE FROM $TRACKS_TABLE$trackFilter")
+        for (table in listOf("m123_vertices", "m123_attribute_values", "m123_fields")) copy.execSQL("DELETE FROM $table WHERE deleted = 1")
+    }
 
     override fun close() {
         if (db.isOpen) {
@@ -424,6 +553,7 @@ private fun Cursor.toVertex() = Vertex(
     frame = str("frame"),
     epoch = doubleOrNull("epoch"),
     rawPosition = strOrNull("raw_position"),
+    averagedEpochs = intOrNull("averaged_epochs"),
 )
 
 private fun Vertex.toValues(kind: String) = ContentValues().apply {
@@ -433,6 +563,6 @@ private fun Vertex.toValues(kind: String) = ContentValues().apply {
     put("time", time); put("start_time", startTime); put("accuracy_h", accuracyH); put("accuracy_v", accuracyV)
     put("fix_quality", fixQuality.name); put("antenna_height", antennaHeight); put("satellites", satellites)
     put("hdop", hdop); put("pdop", pdop); put("source", source.name); put("frame", frame); put("epoch", epoch)
-    put("raw_position", rawPosition)
+    put("raw_position", rawPosition); put("averaged_epochs", averagedEpochs)
     putMeta(meta)
 }

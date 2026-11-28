@@ -92,16 +92,7 @@ class ProjectStore(private val root: File, private val deviceId: String, private
         val dir = project.file.parentFile!!
         val tmp = File.createTempFile("backup", ".gpkg", dest.absoluteFile.parentFile)
         try {
-            project.checkpoint()
-            // Writers wait while we copy; whatever reached the WAL after the checkpoint is copied alongside.
-            project.withWriteLock {
-                project.file.copyTo(tmp, overwrite = true)
-                val wal = File(project.file.path + "-wal")
-                if (wal.exists() && wal.length() > 0) wal.copyTo(File(tmp.path + "-wal"), overwrite = true)
-            }
-            SQLiteDatabase.openDatabase(tmp.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-                db.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
-            }
+            project.snapshotTo(tmp)
             ZipOutputStream(dest.outputStream().buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry(PROJECT_FILE))
                 tmp.inputStream().use { it.copyTo(zip) }
