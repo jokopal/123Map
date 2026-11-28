@@ -88,7 +88,7 @@ fun GnssStatusBar(state: GnssBadgeState, onClick: () -> Unit, modifier: Modifier
     Row(
         modifier = modifier
             .testTag("gnss_status_bar")
-            .background(Color(Tokens.stripSurface))
+            .background(Color(Tokens.glassStrip))
             .height(IntrinsicSize.Min)
             .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onClick),
@@ -170,5 +170,6 @@ private fun IconCell(content: @Composable () -> Unit) {
 
 @Composable
 private fun StripDivider() {
-    Box(Modifier.width(1.dp).fillMaxHeight().background(Color(Tokens.stripDivider)))
+    // Hairline that stops short of the edges, so the cells read as one instrument panel.
+    Box(Modifier.width(hairline()).fillMaxHeight().padding(vertical = 10.dp).background(Color(Tokens.hairline)))
 }

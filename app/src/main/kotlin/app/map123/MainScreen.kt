@@ -14,7 +14,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.min
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddAPhoto
@@ -28,7 +39,6 @@ import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +59,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.GnssStatusBar
+import app.map123.core.designsystem.ControlAction
+import app.map123.core.designsystem.HairlineBorder
 import app.map123.core.designsystem.MapControlButton
+import app.map123.core.designsystem.MapControlGroup
+import app.map123.core.designsystem.ToolWheel
+import app.map123.core.designsystem.WheelItem
 import app.map123.core.designsystem.MapTopBar
 import app.map123.core.designsystem.ScaleBarView
 import app.map123.core.designsystem.Tokens
@@ -81,6 +96,8 @@ fun MainScreen(
     onNtrip: () -> Unit = {},
     onGnssClick: (() -> Unit)? = null,
     onLayers: (() -> Unit)? = null,
+    /** Credits of the visible map sources; shown on the baseline strip. Null = OSM default. */
+    attribution: String? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     mapContent: @Composable () -> Unit,
 ) {
@@ -119,10 +136,16 @@ fun MainScreen(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             ) {
-                GnssStatusBar(state = gnss, onClick = onGnssClick ?: comingSoon, modifier = Modifier.fillMaxWidth())
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     mapContent()
-                    MapOverlay(scale, actions, comingSoon)
+                    MapOverlay(
+                        gnss = gnss,
+                        onGnssClick = onGnssClick ?: comingSoon,
+                        scale = scale,
+                        attribution = attribution ?: stringResource(app.map123.feature.map.R.string.osm_attribution),
+                        actions = actions,
+                        comingSoon = comingSoon,
+                    )
                 }
             }
         }
@@ -131,52 +154,117 @@ fun MainScreen(
             Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(bottom = 96.dp),
+                .padding(bottom = 140.dp),
         )
     }
 }
 
+private val BaselineHeight = 24.dp
+private val SideColumn = 48.dp
+
+/**
+ * Floating layer over the map:
+ *  - GNSS status card on top,
+ *  - baseline strip at the bottom (attribution left, scale right),
+ *  - half tool wheel standing on the baseline, primary record/edit in its hub,
+ *  - my location bottom-left, navigation cards bottom-right.
+ */
 @Composable
-private fun MapOverlay(scale: ScaleBarSpec?, actions: MapActions, comingSoon: () -> Unit) {
-    // Bottom padding leaves the attribution row free.
-    BoxWithConstraints(Modifier.fillMaxSize().padding(start = Gap, end = Gap, top = Gap, bottom = 28.dp)) {
-        // Short map areas (landscape phones): lay the tool stacks out horizontally so they never collide.
+private fun MapOverlay(
+    gnss: GnssBadgeState,
+    onGnssClick: () -> Unit,
+    scale: ScaleBarSpec?,
+    attribution: String,
+    actions: MapActions,
+    comingSoon: () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Short map areas (landscape phones): navigation cards go side by side.
         val compact = maxHeight < 340.dp
+        val cardShape = RoundedCornerShape(14.dp)
+        GnssStatusBar(
+            state = gnss,
+            onClick = onGnssClick,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .widthIn(max = 560.dp) // landscape/tablet: an instrument card, not a banner
+                .fillMaxWidth()
+                .clip(cardShape)
+                .border(HairlineBorder, cardShape),
+        )
 
-        Stack(vertical = !compact, Modifier.align(Alignment.TopStart)) {
-            MapControlButton(Icons.Outlined.MyLocation, stringResource(R.string.cd_my_location), actions.myLocation)
-            MapControlButton(Icons.Outlined.Search, stringResource(R.string.cd_search), comingSoon)
-            MapControlButton(Icons.Outlined.AddAPhoto, stringResource(R.string.cd_geo_photo), comingSoon)
-        }
+        val sideRoom = (if (compact) SideColumn * 2 + 8.dp else SideColumn) + Gap * 2
+        val radius = min(min(112.dp, (maxWidth - sideRoom * 2) / 2), maxHeight * 0.42f)
+        ToolWheel(
+            items = listOf(
+                WheelItem(Icons.Outlined.Straighten, stringResource(R.string.cd_measure_distance), comingSoon),
+                WheelItem(Icons.Outlined.SquareFoot, stringResource(R.string.cd_measure_area), comingSoon),
+                WheelItem(Icons.Outlined.AddAPhoto, stringResource(R.string.cd_geo_photo), comingSoon),
+                WheelItem(Icons.Outlined.Search, stringResource(R.string.cd_search), comingSoon),
+            ),
+            hubIcon = Icons.Outlined.Edit,
+            hubContentDescription = stringResource(R.string.cd_edit),
+            onHub = comingSoon,
+            radius = radius,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = BaselineHeight),
+        )
 
-        Row(
-            Modifier.align(Alignment.BottomStart),
-            horizontalArrangement = Arrangement.spacedBy(Gap),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Stack(vertical = !compact) {
-                MapControlButton(Icons.Outlined.Straighten, stringResource(R.string.cd_measure_distance), comingSoon)
-                MapControlButton(Icons.Outlined.SquareFoot, stringResource(R.string.cd_measure_area), comingSoon)
+        MapControlButton(
+            Icons.Outlined.MyLocation,
+            stringResource(R.string.cd_my_location),
+            actions.myLocation,
+            Modifier.align(Alignment.BottomStart).padding(start = Gap, bottom = BaselineHeight + Gap),
+        )
+
+        val navigation = listOf(
+            ControlAction(Icons.Outlined.Explore, stringResource(R.string.cd_north), actions.resetNorth),
+            ControlAction(Icons.Outlined.ZoomOutMap, stringResource(R.string.cd_zoom_data), actions.zoomToData),
+        )
+        val zoom = listOf(
+            ControlAction(Icons.Outlined.Add, stringResource(R.string.cd_zoom_in), actions.zoomIn),
+            ControlAction(Icons.Outlined.Remove, stringResource(R.string.cd_zoom_out), actions.zoomOut),
+        )
+        val navModifier = Modifier.align(Alignment.BottomEnd).padding(end = Gap, bottom = BaselineHeight + Gap)
+        if (compact) {
+            Row(navModifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                MapControlGroup(navigation)
+                MapControlGroup(zoom)
             }
-            ScaleBarView(scale)
-        }
-
-        Row(
-            Modifier.align(Alignment.BottomEnd),
-            horizontalArrangement = Arrangement.spacedBy(Gap),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            if (compact) EditFab(comingSoon)
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Gap)) {
-                if (!compact) EditFab(comingSoon)
-                MapControlButton(Icons.Outlined.Add, stringResource(R.string.cd_zoom_in), actions.zoomIn)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MapControlButton(Icons.Outlined.Explore, stringResource(R.string.cd_north), actions.resetNorth)
-                    MapControlButton(Icons.Outlined.ZoomOutMap, stringResource(R.string.cd_zoom_data), actions.zoomToData)
-                    MapControlButton(Icons.Outlined.Remove, stringResource(R.string.cd_zoom_out), actions.zoomOut)
-                }
+        } else {
+            Column(navModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MapControlGroup(navigation)
+                MapControlGroup(zoom)
             }
         }
+
+        BaselineStrip(attribution, scale, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** Thin strip closing the map: source credits (tile policy) and the scale bar. */
+@Composable
+private fun BaselineStrip(attribution: String, scale: ScaleBarSpec?, modifier: Modifier = Modifier) {
+    val line = Color(Tokens.hairline)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(BaselineHeight)
+            .background(Color(Tokens.glass))
+            .drawBehind { drawLine(line, Offset(0f, 0f), Offset(size.width, 0f), 1f) }
+            .padding(horizontal = 8.dp)
+            .testTag("baseline_strip"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            attribution,
+            modifier = Modifier.weight(1f),
+            color = Color(Tokens.onSurfaceVariant),
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        ScaleBarView(scale, Modifier.padding(start = 8.dp))
     }
 }
 
@@ -223,27 +311,5 @@ private fun GnssSourceMenu(
         }
         HorizontalDivider()
         DropdownMenuItem(text = { Text(stringResource(R.string.menu_ntrip)) }, onClick = onNtrip)
-    }
-}
-
-@Composable
-private fun EditFab(onClick: () -> Unit) {
-    FloatingActionButton(
-        onClick = onClick,
-        shape = CircleShape,
-        containerColor = Color(Tokens.primary),
-        contentColor = Color(Tokens.onPrimary),
-        modifier = Modifier.size(56.dp),
-    ) {
-        Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.cd_edit))
-    }
-}
-
-@Composable
-private fun Stack(vertical: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (vertical) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(Gap)) { content() }
-    } else {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(Gap)) { content() }
     }
 }
