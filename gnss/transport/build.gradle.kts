@@ -31,6 +31,7 @@ kotlin {
 
 dependencies {
     api(project(":gnss:nmea"))
+    api(project(":gnss:ntrip"))
     api(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

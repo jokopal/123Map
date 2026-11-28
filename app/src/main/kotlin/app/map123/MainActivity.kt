@@ -2,9 +2,12 @@ package app.map123
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,6 +15,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -26,7 +30,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
 import app.map123.core.designsystem.fixColor
@@ -36,113 +42,196 @@ import app.map123.feature.map.CameraInfo
 import app.map123.feature.map.MapCommands
 import app.map123.feature.map.MapScreen
 import app.map123.gnss.nmea.PositionState
+import app.map123.gnss.ntrip.NtripFailure
+import app.map123.gnss.ntrip.NtripStatus
+import app.map123.gnss.transport.BluetoothGnssSource
+import app.map123.gnss.transport.GnssSessionState
 import app.map123.gnss.transport.GnssSourceKind
-import app.map123.gnss.transport.InternalGnssSource
-import app.map123.gnss.transport.SimulatorSource
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private const val MY_LOCATION_ZOOM = 17.0
+private const val FIRST_FIX_ZOOM = 16.0
 
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
-private fun hasLocationPermission(context: Context) = LOCATION_PERMISSIONS.any {
-    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-}
+private fun granted(context: Context, permission: String) =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun hasLocationPermission(context: Context) = LOCATION_PERMISSIONS.any { granted(context, it) }
+
+/** Android 12+ needs BLUETOOTH_CONNECT at runtime; older versions grant Bluetooth at install. */
+private fun hasBluetoothPermission(context: Context) =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S || granted(context, Manifest.permission.BLUETOOTH_CONNECT)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The top bar is dark teal, so the status bar needs light icons.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
-        setContent {
-            MapTheme {
-                val context = LocalContext.current
-                val scope = rememberCoroutineScope()
-                val snackbar = remember { SnackbarHostState() }
-                var commands by remember { mutableStateOf<MapCommands?>(null) }
-                var camera by remember { mutableStateOf<CameraInfo?>(null) }
+        setContent { MapTheme { MainRoute() } }
+    }
+}
 
-                // GNSS: source choice survives rotation; the phone source exists only with permission.
-                var sourceKind by rememberSaveable { mutableStateOf(GnssSourceKind.INTERNAL) }
-                var permitted by remember { mutableStateOf(hasLocationPermission(context)) }
-                val permissionLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestMultiplePermissions(),
-                ) { result -> permitted = result.values.any { it } }
-                LaunchedEffect(Unit) { if (!permitted) permissionLauncher.launch(LOCATION_PERMISSIONS) }
-                val source = remember(sourceKind, permitted) {
-                    when (sourceKind) {
-                        GnssSourceKind.SIMULATOR -> SimulatorSource()
-                        GnssSourceKind.INTERNAL -> if (permitted) InternalGnssSource(context.applicationContext) else null
+@Composable
+private fun MainRoute(vm: GnssViewModel = viewModel()) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var commands by remember { mutableStateOf<MapCommands?>(null) }
+    var camera by remember { mutableStateOf<CameraInfo?>(null) }
+
+    val session by vm.session.collectAsStateWithLifecycle() // lifecycle-aware: GNSS stops in background
+    val sourceKind by vm.source.collectAsStateWithLifecycle()
+    val device by vm.device.collectAsStateWithLifecycle()
+    val ntripProfile by vm.ntripProfile.collectAsStateWithLifecycle()
+    val ntripEnabled by vm.ntripEnabled.collectAsStateWithLifecycle()
+    val position = session.position
+
+    var showBtPicker by remember { mutableStateOf(false) }
+    var showNtrip by remember { mutableStateOf(false) }
+
+    fun message(text: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) }
+
+    val btPermissionText = stringResource(R.string.msg_bluetooth_permission)
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        vm.setPermissions(hasLocationPermission(context), hasBluetoothPermission(context))
+    }
+    val bluetoothLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        vm.setPermissions(hasLocationPermission(context), hasBluetoothPermission(context))
+        if (ok) showBtPicker = true else message(btPermissionText)
+    }
+    // Re-check on every resume: the user may change permissions in system settings.
+    LifecycleResumeEffect(Unit) {
+        vm.setPermissions(hasLocationPermission(context), hasBluetoothPermission(context))
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(Unit) { if (!hasLocationPermission(context)) locationLauncher.launch(LOCATION_PERMISSIONS) }
+
+    // Position dot follows the fix colour.
+    LaunchedEffect(position, commands) {
+        val lat = position.lat
+        val lon = position.lon
+        if (position.hasPosition && lat != null && lon != null) {
+            commands?.showPosition(lat, lon, fixColor(position.fix).toArgb())
+        } else {
+            commands?.hidePosition()
+        }
+    }
+    // Centre once on the first fix of each source, so the user is not left looking at the whole country.
+    var centeredFor by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(position.hasPosition, sourceKind, commands) {
+        val lat = position.lat
+        val lon = position.lon
+        if (position.hasPosition && lat != null && lon != null && centeredFor != sourceKind.name) {
+            commands?.let { it.centerOn(lat, lon, FIRST_FIX_ZOOM); centeredFor = sourceKind.name }
+        }
+    }
+
+    // NTRIP problems surface once per new error.
+    val ntripMessages = ntripMessageTexts()
+    LaunchedEffect(session.ntrip) {
+        (session.ntrip as? NtripStatus.Error)?.let { message(ntripMessages(it)) }
+    }
+
+    val density = LocalDensity.current
+    val maxScalePx = with(density) { 100.dp.roundToPx() }
+    // derivedStateOf: camera moves every frame, but the scale bar only recomposes when its spec changes.
+    val scale by remember(density) {
+        derivedStateOf { camera?.let { ScaleBar.compute(it.metersPerDp / density.density, maxScalePx) } }
+    }
+    val waitingText = stringResource(R.string.msg_waiting_position)
+    val permissionText = stringResource(R.string.msg_location_permission)
+    val needsReceiverText = stringResource(R.string.msg_ntrip_needs_receiver)
+    // Lambdas read state when tapped; taps before the map is ready (commands == null) are ignored.
+    val actions = remember {
+        MapActions(
+            zoomIn = { commands?.zoomIn() },
+            zoomOut = { commands?.zoomOut() },
+            resetNorth = { commands?.resetNorth() },
+            zoomToData = { commands?.flyTo(BaseMapStyles.DEFAULT_LAT, BaseMapStyles.DEFAULT_LON, BaseMapStyles.DEFAULT_ZOOM) },
+            myLocation = {
+                val p = vm.session.value.position
+                val lat = p.lat
+                val lon = p.lon
+                when {
+                    p.hasPosition && lat != null && lon != null -> commands?.centerOn(lat, lon, MY_LOCATION_ZOOM)
+                    vm.source.value == GnssSourceKind.INTERNAL && !hasLocationPermission(context) -> {
+                        locationLauncher.launch(LOCATION_PERMISSIONS)
+                        message(permissionText)
                     }
+                    else -> message(waitingText)
                 }
-                // Lifecycle-aware: the GPS stops while the app is in the background.
-                val position by remember(source) { source?.states ?: flowOf(PositionState()) }
-                    .collectAsStateWithLifecycle(PositionState())
+            },
+        )
+    }
 
-                LaunchedEffect(position, commands) {
-                    val lat = position.lat
-                    val lon = position.lon
-                    if (position.hasPosition && lat != null && lon != null) {
-                        commands?.showPosition(lat, lon, fixColor(position.fix).toArgb())
-                    } else {
-                        commands?.hidePosition()
-                    }
-                }
-
-                val density = LocalDensity.current
-                val maxScalePx = with(density) { 100.dp.roundToPx() }
-                // derivedStateOf: camera moves every frame, but the scale bar only recomposes when its spec changes.
-                val scale by remember(density) {
-                    derivedStateOf { camera?.let { ScaleBar.compute(it.metersPerDp / density.density, maxScalePx) } }
-                }
-                val waitingText = stringResource(R.string.msg_waiting_position)
-                val permissionText = stringResource(R.string.msg_location_permission)
-                // Lambdas read state when tapped; taps before the map is ready (commands == null) are ignored.
-                val actions = remember {
-                    MapActions(
-                        zoomIn = { commands?.zoomIn() },
-                        zoomOut = { commands?.zoomOut() },
-                        resetNorth = { commands?.resetNorth() },
-                        zoomToData = {
-                            commands?.flyTo(BaseMapStyles.DEFAULT_LAT, BaseMapStyles.DEFAULT_LON, BaseMapStyles.DEFAULT_ZOOM)
-                        },
-                        myLocation = {
-                            val p = position
-                            val lat = p.lat
-                            val lon = p.lon
-                            when {
-                                p.hasPosition && lat != null && lon != null -> commands?.centerOn(lat, lon, MY_LOCATION_ZOOM)
-                                sourceKind == GnssSourceKind.INTERNAL && !permitted -> {
-                                    permissionLauncher.launch(LOCATION_PERMISSIONS)
-                                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(permissionText) }
-                                }
-                                else -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(waitingText) }
-                            }
-                        },
-                    )
-                }
-                MainScreen(
-                    gnss = position.toBadge(external = source?.isExternalReceiver == true),
-                    scale = scale,
-                    actions = actions,
-                    gnssSource = sourceKind,
-                    onGnssSourceChange = { sourceKind = it },
-                    snackbar = snackbar,
-                ) {
-                    MapScreen(onReady = { commands = it }, onCameraChanged = { camera = it })
-                }
+    MainScreen(
+        gnss = session.toBadge(),
+        scale = scale,
+        actions = actions,
+        gnssSource = sourceKind,
+        onGnssSourceChange = { kind ->
+            when {
+                kind != GnssSourceKind.BLUETOOTH -> vm.selectSource(kind)
+                hasBluetoothPermission(context) -> showBtPicker = true
+                else -> bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
             }
+        },
+        bluetoothName = device?.name,
+        onNtrip = {
+            if (vm.source.value == GnssSourceKind.INTERNAL) message(needsReceiverText)
+            showNtrip = true
+        },
+        snackbar = snackbar,
+    ) {
+        MapScreen(onReady = { commands = it }, onCameraChanged = { camera = it })
+    }
+
+    if (showBtPicker) {
+        BluetoothPickerDialog(
+            devices = remember { BluetoothGnssSource.pairedDevices(context) },
+            selected = device?.address,
+            onPick = { vm.selectDevice(it); showBtPicker = false },
+            onOpenSettings = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); showBtPicker = false },
+            onDismiss = { showBtPicker = false },
+        )
+    }
+    if (showNtrip) {
+        NtripDialog(
+            initial = ntripProfile,
+            connected = ntripEnabled,
+            onConnect = { vm.connectNtrip(it); showNtrip = false },
+            onDisconnect = { vm.disconnectNtrip(); showNtrip = false },
+            onDismiss = { showNtrip = false },
+            fetchMountpoints = vm::fetchMountpoints,
+        )
+    }
+}
+
+@Composable
+private fun ntripMessageTexts(): (NtripStatus.Error) -> String {
+    val unauthorized = stringResource(R.string.msg_ntrip_unauthorized)
+    val mount = stringResource(R.string.msg_ntrip_mount)
+    val network = stringResource(R.string.msg_ntrip_network)
+    val dropped = stringResource(R.string.msg_ntrip_dropped)
+    return { e ->
+        when (e.reason) {
+            NtripFailure.UNAUTHORIZED -> unauthorized
+            NtripFailure.MOUNTPOINT_NOT_FOUND -> mount
+            NtripFailure.NETWORK -> network.format(e.retryInS)
+            NtripFailure.STREAM_ENDED, NtripFailure.PROTOCOL -> dropped.format(e.retryInS)
         }
     }
 }
 
-internal fun PositionState.toBadge(external: Boolean) = GnssBadgeState(
-    fix = fix,
-    accuracyH = accuracyH,
-    accuracyV = accuracyV,
-    satellites = satellitesUsed,
-    satellitesInView = satellitesInView,
-    receiverConnected = external,
-    ntripConnected = false,
+internal fun PositionState.toBadge(external: Boolean) = GnssSessionState(this, receiverConnected = external).toBadge()
+
+internal fun GnssSessionState.toBadge() = GnssBadgeState(
+    fix = position.fix,
+    accuracyH = position.accuracyH,
+    accuracyV = position.accuracyV,
+    satellites = position.satellitesUsed,
+    satellitesInView = position.satellitesInView,
+    receiverConnected = receiverConnected,
+    ntripConnected = ntrip is NtripStatus.Connected,
 )

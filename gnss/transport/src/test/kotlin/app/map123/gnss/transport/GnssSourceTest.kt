@@ -4,7 +4,13 @@ import android.location.Location
 import android.location.LocationManager
 import app.map123.core.model.FixQuality
 import app.map123.gnss.nmea.PositionState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.withTimeout
+import app.map123.gnss.ntrip.NtripConfig
+import app.map123.gnss.ntrip.NtripFailure
+import app.map123.gnss.ntrip.NtripStatus
+import java.net.ServerSocket
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -51,5 +57,32 @@ class GnssSourceTest {
         assertFalse(s.hasPosition)
         assertEquals(12, s.satellitesInView)
         assertNull(s.accuracyH)
+    }
+
+    @Test fun sessionWithoutSourceIsEmpty() = runBlocking {
+        assertEquals(GnssSessionState(), gnssSession(null, null).first())
+    }
+
+    @Test fun simulatorSessionReportsReceiverConnected() = runBlocking {
+        val s = withTimeout(5000) { gnssSession(SimulatorSource(periodMs = 1), null).first { it.position.fix == FixQuality.RTK_FIX } }
+        assertTrue(s.receiverConnected)
+        assertEquals(NtripStatus.Idle, s.ntrip)
+    }
+
+    @Test fun ntripRunsAlongsideAndReportsErrors() = runBlocking {
+        val port = ServerSocket(0).use { it.localPort } // nothing listens: network error expected
+        val cfg = NtripConfig("127.0.0.1", port, "M")
+        val s = withTimeout(10_000) { gnssSession(SimulatorSource(periodMs = 50), cfg).first { it.ntrip is NtripStatus.Error } }
+        assertEquals(NtripFailure.NETWORK, (s.ntrip as NtripStatus.Error).reason)
+    }
+
+    @Test fun ntripIgnoredForPhoneGps() = runBlocking {
+        val phone = object : GnssSource {
+            override val states = kotlinx.coroutines.flow.flowOf(PositionState(FixQuality.SINGLE, 1.0, 2.0))
+            override val isExternalReceiver = false
+        }
+        val s = withTimeout(5000) { gnssSession(phone, NtripConfig("127.0.0.1", 1, "M")).first { it.position.hasPosition } }
+        assertEquals(NtripStatus.Idle, s.ntrip)
+        assertFalse(s.receiverConnected)
     }
 }

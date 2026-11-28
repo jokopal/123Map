@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -74,6 +75,8 @@ fun MainScreen(
     actions: MapActions,
     gnssSource: GnssSourceKind = GnssSourceKind.INTERNAL,
     onGnssSourceChange: (GnssSourceKind) -> Unit = {},
+    bluetoothName: String? = null,
+    onNtrip: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     mapContent: @Composable () -> Unit,
 ) {
@@ -97,7 +100,9 @@ fun MainScreen(
                     GnssSourceMenu(
                         expanded = menuOpen,
                         selected = gnssSource,
+                        bluetoothName = bluetoothName,
                         onSelect = { menuOpen = false; onGnssSourceChange(it) },
+                        onNtrip = { menuOpen = false; onNtrip() },
                         onDismiss = { menuOpen = false },
                     )
                 },
@@ -173,7 +178,9 @@ private fun MapOverlay(scale: ScaleBarSpec?, actions: MapActions, comingSoon: ()
 private fun GnssSourceMenu(
     expanded: Boolean,
     selected: GnssSourceKind,
+    bluetoothName: String?,
     onSelect: (GnssSourceKind) -> Unit,
+    onNtrip: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -185,19 +192,21 @@ private fun GnssSourceMenu(
         GnssSourceKind.entries.forEach { kind ->
             DropdownMenuItem(
                 text = {
-                    Text(
-                        stringResource(
-                            when (kind) {
-                                GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
-                                GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
-                            },
-                        ),
+                    val label = stringResource(
+                        when (kind) {
+                            GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
+                            GnssSourceKind.BLUETOOTH -> R.string.gnss_source_bluetooth
+                            GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
+                        },
                     )
+                    Text(if (kind == GnssSourceKind.BLUETOOTH && bluetoothName != null) "$label: $bluetoothName" else label)
                 },
                 leadingIcon = { RadioButton(selected = kind == selected, onClick = null) },
                 onClick = { onSelect(kind) },
             )
         }
+        HorizontalDivider()
+        DropdownMenuItem(text = { Text(stringResource(R.string.menu_ntrip)) }, onClick = onNtrip)
     }
 }
 

@@ -1,0 +1,130 @@
+package app.map123
+
+import android.app.Application
+import android.content.Context
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.map123.gnss.ntrip.NtripClient
+import app.map123.gnss.ntrip.NtripConfig
+import app.map123.gnss.ntrip.NtripVersion
+import app.map123.gnss.ntrip.SourcetableEntry
+import app.map123.gnss.transport.BluetoothGnssSource
+import app.map123.gnss.transport.GnssSessionState
+import app.map123.gnss.transport.GnssSourceKind
+import app.map123.gnss.transport.InternalGnssSource
+import app.map123.gnss.transport.PairedDevice
+import app.map123.gnss.transport.SimulatorSource
+import app.map123.gnss.transport.gnssSession
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+
+private const val PREFS = "gnss"
+private const val KEY_SOURCE = "source"
+private const val KEY_BT_ADDRESS = "bt_address"
+private const val KEY_BT_NAME = "bt_name"
+private const val KEY_NTRIP_HOST = "ntrip_host"
+private const val KEY_NTRIP_PORT = "ntrip_port"
+private const val KEY_NTRIP_MOUNT = "ntrip_mount"
+private const val KEY_NTRIP_USER = "ntrip_user"
+private const val KEY_NTRIP_PASS = "ntrip_pass" // private app storage; Keystore encryption is a T4 follow-up
+private const val KEY_NTRIP_VERSION = "ntrip_version"
+
+/**
+ * Owns the GNSS connection so it survives rotation. The session stops 5 s after the UI stops collecting
+ * (app in background); background recording arrives with the foreground service (C-08).
+ * Remembers the last source, receiver and NTRIP profile (G-09).
+ */
+class GnssViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private val _source = MutableStateFlow(
+        prefs.getString(KEY_SOURCE, null)?.let { runCatching { GnssSourceKind.valueOf(it) }.getOrNull() }
+            ?: GnssSourceKind.INTERNAL,
+    )
+    val source: StateFlow<GnssSourceKind> = _source.asStateFlow()
+
+    private val _device = MutableStateFlow(
+        prefs.getString(KEY_BT_ADDRESS, null)?.let { PairedDevice(prefs.getString(KEY_BT_NAME, null) ?: it, it) },
+    )
+    val device: StateFlow<PairedDevice?> = _device.asStateFlow()
+
+    private val _ntripProfile = MutableStateFlow(loadNtrip())
+    val ntripProfile: StateFlow<NtripConfig?> = _ntripProfile.asStateFlow()
+
+    private val _ntripEnabled = MutableStateFlow(false)
+    val ntripEnabled: StateFlow<Boolean> = _ntripEnabled.asStateFlow()
+
+    private val locationPermitted = MutableStateFlow(false)
+    private val bluetoothPermitted = MutableStateFlow(false)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val session: StateFlow<GnssSessionState> = combine(
+        _source,
+        _device,
+        locationPermitted,
+        bluetoothPermitted,
+        combine(_ntripEnabled, _ntripProfile) { on, profile -> if (on) profile else null },
+    ) { kind, device, location, bluetooth, ntrip ->
+        val source = when (kind) {
+            GnssSourceKind.INTERNAL -> if (location) InternalGnssSource(getApplication()) else null
+            GnssSourceKind.BLUETOOTH -> if (bluetooth && device != null) BluetoothGnssSource(getApplication(), device.address) else null
+            GnssSourceKind.SIMULATOR -> SimulatorSource()
+        }
+        source to ntrip
+    }.flatMapLatest { (source, ntrip) -> gnssSession(source, ntrip) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GnssSessionState())
+
+    fun setPermissions(location: Boolean, bluetooth: Boolean) {
+        locationPermitted.value = location
+        bluetoothPermitted.value = bluetooth
+    }
+
+    fun selectSource(kind: GnssSourceKind) {
+        _source.value = kind
+        prefs.edit { putString(KEY_SOURCE, kind.name) }
+    }
+
+    fun selectDevice(device: PairedDevice) {
+        _device.value = device
+        prefs.edit { putString(KEY_BT_ADDRESS, device.address); putString(KEY_BT_NAME, device.name) }
+        selectSource(GnssSourceKind.BLUETOOTH)
+    }
+
+    fun connectNtrip(config: NtripConfig) {
+        _ntripProfile.value = config
+        prefs.edit {
+            putString(KEY_NTRIP_HOST, config.host)
+            putInt(KEY_NTRIP_PORT, config.port)
+            putString(KEY_NTRIP_MOUNT, config.mountpoint)
+            putString(KEY_NTRIP_USER, config.username)
+            putString(KEY_NTRIP_PASS, config.password)
+            putString(KEY_NTRIP_VERSION, config.version.name)
+        }
+        _ntripEnabled.value = true
+    }
+
+    fun disconnectNtrip() {
+        _ntripEnabled.value = false
+    }
+
+    suspend fun fetchMountpoints(config: NtripConfig): List<SourcetableEntry> = NtripClient(config).fetchSourcetable()
+
+    private fun loadNtrip(): NtripConfig? {
+        val host = prefs.getString(KEY_NTRIP_HOST, null) ?: return null
+        return NtripConfig(
+            host = host,
+            port = prefs.getInt(KEY_NTRIP_PORT, 2101),
+            mountpoint = prefs.getString(KEY_NTRIP_MOUNT, "") ?: "",
+            username = prefs.getString(KEY_NTRIP_USER, "") ?: "",
+            password = prefs.getString(KEY_NTRIP_PASS, "") ?: "",
+            version = runCatching { NtripVersion.valueOf(prefs.getString(KEY_NTRIP_VERSION, "V2")!!) }.getOrDefault(NtripVersion.V2),
+        )
+    }
+}

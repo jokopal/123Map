@@ -7,7 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-enum class GnssSourceKind { INTERNAL, SIMULATOR }
+enum class GnssSourceKind { INTERNAL, BLUETOOTH, SIMULATOR }
 
 /** A position stream. Collecting starts the source; cancelling the collector stops it and frees the hardware. */
 interface GnssSource {
@@ -17,12 +17,19 @@ interface GnssSource {
     val isExternalReceiver: Boolean
 }
 
-/** Simulated RTK receiver fed through the real NMEA parser, one epoch per [periodMs]. */
+/** Simulated RTK receiver fed through the real NMEA parser, one epoch per [periodMs]. Accepts (ignores) corrections. */
 class SimulatorSource(
     private val receiver: SimulatedReceiver = SimulatedReceiver(),
     private val periodMs: Long = 1000,
-) : GnssSource {
+) : GnssSource, CorrectionSink {
     override val isExternalReceiver = true
+
+    @Volatile var correctionBytes: Long = 0
+        private set
+
+    override fun sendCorrections(bytes: ByteArray) {
+        correctionBytes += bytes.size
+    }
 
     override val states: Flow<PositionState> = flow {
         val aggregator = NmeaAggregator()
