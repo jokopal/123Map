@@ -28,6 +28,15 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import kotlin.math.max
 
 @Composable
 fun MapScreen(
@@ -57,14 +66,23 @@ fun MapScreen(
                 }
                 map.addOnCameraMoveListener { emitCamera() }
                 map.addOnCameraIdleListener { emitCamera() }
-                map.setStyle(Style.Builder().fromJson(BaseMapStyles.osmRaster())) {
+                map.setStyle(Style.Builder().fromJson(BaseMapStyles.osmRaster())) { style ->
+                    style.addSource(GeoJsonSource(POSITION_SOURCE))
+                    style.addLayer(
+                        CircleLayer(POSITION_LAYER, POSITION_SOURCE).withProperties(
+                            circleRadius(7f),
+                            circleColor(android.graphics.Color.GRAY),
+                            circleStrokeColor(android.graphics.Color.WHITE),
+                            circleStrokeWidth(3f),
+                        ),
+                    )
                     // Set the camera after the style loads; setting it earlier gets reset to the world view.
                     map.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(BaseMapStyles.DEFAULT_LAT, BaseMapStyles.DEFAULT_LON))
                         .zoom(BaseMapStyles.DEFAULT_ZOOM)
                         .build()
                     emitCamera()
-                    currentOnReady(MapLibreMapCommands(map))
+                    currentOnReady(MapLibreMapCommands(map, style))
                 }
             }
         }
@@ -95,12 +113,29 @@ fun MapScreen(
     }
 }
 
-private class MapLibreMapCommands(private val map: MapLibreMap) : MapCommands {
+private const val POSITION_SOURCE = "app-position"
+private const val POSITION_LAYER = "app-position-dot"
+
+private class MapLibreMapCommands(private val map: MapLibreMap, private val style: Style) : MapCommands {
     override fun zoomIn() = map.animateCamera(CameraUpdateFactory.zoomIn())
     override fun zoomOut() = map.animateCamera(CameraUpdateFactory.zoomOut())
     override fun resetNorth() = map.animateCamera(CameraUpdateFactory.bearingTo(0.0))
     override fun flyTo(lat: Double, lon: Double, zoom: Double) =
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), zoom), 1200)
+
+    override fun centerOn(lat: Double, lon: Double, minZoom: Double) =
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), max(map.cameraPosition.zoom, minZoom)), 800)
+
+    override fun showPosition(lat: Double, lon: Double, colorArgb: Int) {
+        if (!style.isFullyLoaded) return
+        style.getSourceAs<GeoJsonSource>(POSITION_SOURCE)?.setGeoJson(Point.fromLngLat(lon, lat))
+        style.getLayerAs<CircleLayer>(POSITION_LAYER)?.setProperties(circleColor(colorArgb))
+    }
+
+    override fun hidePosition() {
+        if (!style.isFullyLoaded) return
+        style.getSourceAs<GeoJsonSource>(POSITION_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+    }
 }
 
 /** Always-visible OSM attribution (tile usage policy); MapLibre's own "i" dialog stays too. */

@@ -10,6 +10,14 @@ interface MapCommands {
     fun zoomOut()
     fun resetNorth()
     fun flyTo(lat: Double, lon: Double, zoom: Double)
+
+    /** Centres on a position, zooming in to at least [minZoom] but never zooming out. */
+    fun centerOn(lat: Double, lon: Double, minZoom: Double)
+
+    /** Shows the user's position dot in [colorArgb] (the fix colour). */
+    fun showPosition(lat: Double, lon: Double, colorArgb: Int)
+
+    fun hidePosition()
 }
 
 /** Camera snapshot for overlays. [metersPerDp] is ground metres per density-independent pixel. */

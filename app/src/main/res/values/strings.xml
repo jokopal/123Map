@@ -13,4 +13,9 @@
     <string name="cd_north">Reset north</string>
     <string name="cd_zoom_data">Zoom to data</string>
     <string name="coming_soon">Coming in a later stage</string>
+    <string name="menu_gnss_source">GNSS source</string>
+    <string name="gnss_source_internal">Phone GPS</string>
+    <string name="gnss_source_simulator">Simulator (RTK demo)</string>
+    <string name="msg_waiting_position">Waiting for a GNSS position…</string>
+    <string name="msg_location_permission">Location permission is needed for GNSS</string>
 </resources>

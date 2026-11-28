@@ -13,4 +13,9 @@
     <string name="cd_north">Arahkan ke utara</string>
     <string name="cd_zoom_data">Ke data</string>
     <string name="coming_soon">Tersedia di tahap berikutnya</string>
+    <string name="menu_gnss_source">Sumber GNSS</string>
+    <string name="gnss_source_internal">GPS internal HP</string>
+    <string name="gnss_source_simulator">Simulator (demo RTK)</string>
+    <string name="msg_waiting_position">Menunggu posisi GNSS…</string>
+    <string name="msg_location_permission">Izin lokasi diperlukan untuk GNSS</string>
 </resources>

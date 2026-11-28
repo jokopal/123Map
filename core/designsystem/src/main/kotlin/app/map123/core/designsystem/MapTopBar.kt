@@ -1,6 +1,7 @@
 package app.map123.core.designsystem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Top bar: app icon, title + active project, then Layers · Record track · Menu. Paints behind the status bar. */
+/** Top bar: app icon, title + active project, then Layers · Record track · Menu ([menu] hosts its dropdown). Paints behind the status bar. */
 @Composable
 fun MapTopBar(
     title: String,
@@ -40,6 +41,7 @@ fun MapTopBar(
     onRecord: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    menu: @Composable () -> Unit = {},
 ) {
     val fg = Color(Tokens.onPrimary)
     Row(
@@ -73,8 +75,12 @@ fun MapTopBar(
                 Text(stringResource(R.string.rec_label), color = fg, fontSize = 9.sp, lineHeight = 9.sp)
             }
         }
-        IconButton(onClick = onMenu) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.cd_menu), tint = fg)
+        // The Box anchors a DropdownMenu passed in [menu] to the menu button.
+        Box {
+            IconButton(onClick = onMenu) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.cd_menu), tint = fg)
+            }
+            menu()
         }
     }
 }

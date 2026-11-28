@@ -26,13 +26,21 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SquareFoot
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.ZoomOutMap
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +53,7 @@ import app.map123.core.designsystem.MapTopBar
 import app.map123.core.designsystem.ScaleBarView
 import app.map123.core.designsystem.Tokens
 import app.map123.core.geo.ScaleBarSpec
+import app.map123.gnss.transport.GnssSourceKind
 import kotlinx.coroutines.launch
 
 /** Map actions that work today; anything else on the screen shows "coming soon". */
@@ -53,6 +62,7 @@ data class MapActions(
     val zoomOut: () -> Unit = {},
     val resetNorth: () -> Unit = {},
     val zoomToData: () -> Unit = {},
+    val myLocation: () -> Unit = {},
 )
 
 private val Gap = 12.dp
@@ -62,9 +72,12 @@ fun MainScreen(
     gnss: GnssBadgeState,
     scale: ScaleBarSpec?,
     actions: MapActions,
+    gnssSource: GnssSourceKind = GnssSourceKind.INTERNAL,
+    onGnssSourceChange: (GnssSourceKind) -> Unit = {},
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
     mapContent: @Composable () -> Unit,
 ) {
-    val snackbar = remember { SnackbarHostState() }
+    var menuOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val comingSoonText = stringResource(R.string.coming_soon)
     // One message at a time: repeated taps do not queue a pile of snackbars.
@@ -79,7 +92,15 @@ fun MainScreen(
                 subtitle = stringResource(R.string.no_project),
                 onLayers = comingSoon,
                 onRecord = comingSoon,
-                onMenu = comingSoon,
+                onMenu = { menuOpen = true },
+                menu = {
+                    GnssSourceMenu(
+                        expanded = menuOpen,
+                        selected = gnssSource,
+                        onSelect = { menuOpen = false; onGnssSourceChange(it) },
+                        onDismiss = { menuOpen = false },
+                    )
+                },
             )
             Column(
                 Modifier
@@ -112,7 +133,7 @@ private fun MapOverlay(scale: ScaleBarSpec?, actions: MapActions, comingSoon: ()
         val compact = maxHeight < 340.dp
 
         Stack(vertical = !compact, Modifier.align(Alignment.TopStart)) {
-            MapControlButton(Icons.Outlined.MyLocation, stringResource(R.string.cd_my_location), comingSoon)
+            MapControlButton(Icons.Outlined.MyLocation, stringResource(R.string.cd_my_location), actions.myLocation)
             MapControlButton(Icons.Outlined.Search, stringResource(R.string.cd_search), comingSoon)
             MapControlButton(Icons.Outlined.AddAPhoto, stringResource(R.string.cd_geo_photo), comingSoon)
         }
@@ -144,6 +165,38 @@ private fun MapOverlay(scale: ScaleBarSpec?, actions: MapActions, comingSoon: ()
                     MapControlButton(Icons.Outlined.Remove, stringResource(R.string.cd_zoom_out), actions.zoomOut)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GnssSourceMenu(
+    expanded: Boolean,
+    selected: GnssSourceKind,
+    onSelect: (GnssSourceKind) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        Text(
+            stringResource(R.string.menu_gnss_source),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        GnssSourceKind.entries.forEach { kind ->
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            when (kind) {
+                                GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
+                                GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
+                            },
+                        ),
+                    )
+                },
+                leadingIcon = { RadioButton(selected = kind == selected, onClick = null) },
+                onClick = { onSelect(kind) },
+            )
         }
     }
 }

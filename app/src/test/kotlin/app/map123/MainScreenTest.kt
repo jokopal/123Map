@@ -17,6 +17,8 @@ import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
 import app.map123.core.geo.ScaleBarSpec
 import app.map123.core.model.FixQuality
+import app.map123.gnss.nmea.PositionState
+import app.map123.gnss.transport.GnssSourceKind
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -84,5 +86,35 @@ class MainScreenTest {
         set()
         rule.onNodeWithText("Belum ada proyek").assertIsDisplayed()
         rule.onNodeWithContentDescription("Perbesar").assertHasClickAction()
+    }
+
+    @Test fun myLocationCallsAction() {
+        var n = 0
+        set(MapActions(myLocation = { n++ }))
+        rule.onNodeWithContentDescription("My location").performClick()
+        assertEquals(1, n)
+    }
+
+    @Test fun menuSelectsSimulator() {
+        var picked: GnssSourceKind? = null
+        rule.setContent {
+            MapTheme {
+                MainScreen(
+                    GnssBadgeState(FixQuality.NONE, null, null, null), null, MapActions(),
+                    gnssSource = GnssSourceKind.INTERNAL, onGnssSourceChange = { picked = it },
+                ) { Box(Modifier.testTag("map_slot")) }
+            }
+        }
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("GNSS source").assertIsDisplayed()
+        rule.onNodeWithText("Simulator (RTK demo)").performClick()
+        assertEquals(GnssSourceKind.SIMULATOR, picked)
+        rule.onNodeWithText("GNSS source").assertDoesNotExist()
+    }
+
+    @Test fun positionMapsToBadge() {
+        val badge = PositionState(FixQuality.RTK_FIX, 1.0, 2.0, accuracyH = 0.01, accuracyV = 0.02, satellitesUsed = 22, satellitesInView = 23)
+            .toBadge(external = true)
+        assertEquals(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 22, 23, receiverConnected = true, ntripConnected = false), badge)
     }
 }
