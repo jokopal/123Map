@@ -16,6 +16,9 @@ import app.map123.gnss.transport.InternalGnssSource
 import app.map123.gnss.transport.PairedDevice
 import app.map123.gnss.transport.SimulatorSource
 import app.map123.gnss.transport.TcpGnssSource
+import app.map123.gnss.transport.USB_DEFAULT_BAUD
+import app.map123.gnss.transport.UsbGnssSource
+import app.map123.gnss.transport.UsbReceiver
 import app.map123.gnss.transport.parseHostPort
 import app.map123.gnss.transport.gnssSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,6 +35,9 @@ private const val KEY_SOURCE = "source"
 private const val KEY_BT_ADDRESS = "bt_address"
 private const val KEY_BT_NAME = "bt_name"
 private const val KEY_TCP = "tcp_host_port"
+private const val KEY_USB = "usb_key"
+private const val KEY_USB_LABEL = "usb_label"
+private const val KEY_USB_BAUD = "usb_baud"
 private const val KEY_NTRIP_HOST = "ntrip_host"
 private const val KEY_NTRIP_PORT = "ntrip_port"
 private const val KEY_NTRIP_MOUNT = "ntrip_mount"
@@ -62,6 +68,12 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
     /** "host:port" of the TCP receiver, as typed. */
     val tcp: StateFlow<String?> = _tcp.asStateFlow()
 
+    private val _usb = MutableStateFlow(prefs.getString(KEY_USB, null)?.let { UsbReceiver.fromKey(it, prefs.getString(KEY_USB_LABEL, null)) })
+    val usb: StateFlow<UsbReceiver?> = _usb.asStateFlow()
+
+    private val _usbBaud = MutableStateFlow(prefs.getInt(KEY_USB_BAUD, USB_DEFAULT_BAUD))
+    val usbBaud: StateFlow<Int> = _usbBaud.asStateFlow()
+
     private val _ntripProfile = MutableStateFlow(loadNtrip())
     val ntripProfile: StateFlow<NtripConfig?> = _ntripProfile.asStateFlow()
 
@@ -71,11 +83,11 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
     private val locationPermitted = MutableStateFlow(false)
     private val bluetoothPermitted = MutableStateFlow(false)
 
-    private data class Selection(val kind: GnssSourceKind, val device: PairedDevice?, val tcp: String?)
+    private data class Selection(val kind: GnssSourceKind, val device: PairedDevice?, val tcp: String?, val usb: UsbReceiver?, val baud: Int)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val session: StateFlow<GnssSessionState> = combine(
-        combine(_source, _device, _tcp, ::Selection),
+        combine(_source, _device, _tcp, _usb, _usbBaud, ::Selection),
         locationPermitted,
         bluetoothPermitted,
         combine(_ntripEnabled, _ntripProfile) { on, profile -> if (on) profile else null },
@@ -83,6 +95,7 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
         val source = when (sel.kind) {
             GnssSourceKind.INTERNAL -> if (location) InternalGnssSource(getApplication()) else null
             GnssSourceKind.BLUETOOTH -> if (bluetooth && sel.device != null) BluetoothGnssSource(getApplication(), sel.device.address) else null
+            GnssSourceKind.USB -> sel.usb?.let { UsbGnssSource(getApplication(), it, sel.baud) }
             GnssSourceKind.TCP -> sel.tcp?.let(::parseHostPort)?.let { (h, p) -> TcpGnssSource(h, p) }
             GnssSourceKind.SIMULATOR -> SimulatorSource()
         }
@@ -104,6 +117,13 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
         _device.value = device
         prefs.edit { putString(KEY_BT_ADDRESS, device.address); putString(KEY_BT_NAME, device.name) }
         selectSource(GnssSourceKind.BLUETOOTH)
+    }
+
+    fun selectUsb(receiver: UsbReceiver, baud: Int) {
+        _usb.value = receiver
+        _usbBaud.value = baud
+        prefs.edit { putString(KEY_USB, receiver.key); putString(KEY_USB_LABEL, receiver.label); putInt(KEY_USB_BAUD, baud) }
+        selectSource(GnssSourceKind.USB)
     }
 
     fun selectTcp(hostPort: String) {

@@ -33,6 +33,7 @@ dependencies {
     api(project(":gnss:nmea"))
     api(project(":gnss:ntrip"))
     api(libs.kotlinx.coroutines.android)
+    implementation(libs.usb.serial)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

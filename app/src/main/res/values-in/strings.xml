@@ -73,4 +73,10 @@
     <string name="tcp_title">Receiver lewat Wi-Fi (TCP)</string>
     <string name="tcp_hint">Sambungkan HP ke Wi-Fi receiver atau jaringan yang sama, lalu isi alamatnya.</string>
     <string name="tcp_host_port">Alamat:port</string>
+    <string name="gnss_source_usb">Receiver USB (OTG)</string>
+    <string name="usb_title">Receiver USB</string>
+    <string name="usb_none">Receiver USB tidak ditemukan. Colok dengan kabel OTG lalu buka lagi menu ini.</string>
+    <string name="usb_baud">Baud rate: %1$d</string>
+    <string name="msg_usb_denied">Akses USB tidak diizinkan</string>
+    <string name="msg_usb_unplugged">Receiver sudah tidak tercolok</string>
 </resources>

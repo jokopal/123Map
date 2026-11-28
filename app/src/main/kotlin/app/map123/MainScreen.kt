@@ -77,6 +77,7 @@ fun MainScreen(
     onGnssSourceChange: (GnssSourceKind) -> Unit = {},
     bluetoothName: String? = null,
     tcpAddress: String? = null,
+    usbName: String? = null,
     onNtrip: () -> Unit = {},
     onGnssClick: (() -> Unit)? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
@@ -104,6 +105,7 @@ fun MainScreen(
                         selected = gnssSource,
                         bluetoothName = bluetoothName,
                         tcpAddress = tcpAddress,
+                        usbName = usbName,
                         onSelect = { menuOpen = false; onGnssSourceChange(it) },
                         onNtrip = { menuOpen = false; onNtrip() },
                         onDismiss = { menuOpen = false },
@@ -183,6 +185,7 @@ private fun GnssSourceMenu(
     selected: GnssSourceKind,
     bluetoothName: String?,
     tcpAddress: String?,
+    usbName: String?,
     onSelect: (GnssSourceKind) -> Unit,
     onNtrip: () -> Unit,
     onDismiss: () -> Unit,
@@ -200,12 +203,14 @@ private fun GnssSourceMenu(
                         when (kind) {
                             GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
                             GnssSourceKind.BLUETOOTH -> R.string.gnss_source_bluetooth
+                            GnssSourceKind.USB -> R.string.gnss_source_usb
                             GnssSourceKind.TCP -> R.string.gnss_source_tcp
                             GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
                         },
                     )
                     val detail = when (kind) {
                         GnssSourceKind.BLUETOOTH -> bluetoothName
+                        GnssSourceKind.USB -> usbName
                         GnssSourceKind.TCP -> tcpAddress
                         else -> null
                     }

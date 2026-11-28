@@ -7,7 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-enum class GnssSourceKind { INTERNAL, BLUETOOTH, TCP, SIMULATOR }
+enum class GnssSourceKind { INTERNAL, BLUETOOTH, USB, TCP, SIMULATOR }
 
 /** A position stream. Collecting starts the source; cancelling the collector stops it and frees the hardware. */
 interface GnssSource {

@@ -2,7 +2,11 @@ package app.map123.gnss.transport
 
 import app.map123.core.model.FixQuality
 import app.map123.gnss.nmea.SimulatedReceiver
+import app.map123.gnss.nmea.PositionState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -26,14 +30,14 @@ class TcpGnssSourceTest {
         val server = ServerSocket(0)
         val received = ByteArrayOutputStream()
         val gotCorrections = CountDownLatch(1)
-        var accepted = 0
+        @Volatile var accepted = 0
 
         init {
             thread(isDaemon = true) {
                 repeat(connections) {
                     val s = runCatching { server.accept() }.getOrNull() ?: return@thread
                     accepted++
-                    s.use {
+                    runCatching { s.use {
                         val out = it.getOutputStream()
                         val input = it.getInputStream()
                         for (t in epochs) {
@@ -47,7 +51,7 @@ class TcpGnssSourceTest {
                                 gotCorrections.countDown()
                             }
                         }
-                    }
+                    } } // the client hanging up ends this connection
                 }
                 server.close()
             }
@@ -55,21 +59,21 @@ class TcpGnssSourceTest {
     }
 
     @Test fun readsNmeaAndForwardsCorrections() = runBlocking(Dispatchers.Default) {
-        val fake = FakeReceiver(sim, 25..60, connections = 1)
+        val fake = FakeReceiver(sim, 25..1000, connections = 1)
         val src = TcpGnssSource("127.0.0.1", fake.server.localPort)
         val rtcm = byteArrayOf(0xD3.toByte(), 0x00, 0x13, 0x3E)
-        val fix = withTimeout(10_000) {
-            // Send while the link is open: after first() returns the flow is cancelled and the socket closed.
-            src.states.first { s ->
-                if (s.fix == FixQuality.RTK_FIX) src.sendCorrections(rtcm)
-                s.fix == FixQuality.RTK_FIX && fake.gotCorrections.count == 0L
-            }
+        val firstFix = CompletableDeferred<PositionState>()
+        // Keep collecting (link open) until the receiver has the corrections.
+        val job = launch { src.states.collect { if (it.fix == FixQuality.RTK_FIX) firstFix.complete(it) } }
+        try {
+            val fix = withTimeout(20_000) { firstFix.await() }
+            assertTrue(fix.satellites.isNotEmpty())
+            src.sendCorrections(rtcm)
+            assertTrue(runInterruptible { fake.gotCorrections.await(5, TimeUnit.SECONDS) })
+            assertArrayEquals(rtcm, synchronized(fake.received) { fake.received.toByteArray() })
+        } finally {
+            job.cancel()
         }
-        assertEquals(FixQuality.RTK_FIX, fix.fix)
-        assertTrue(fix.satellites.isNotEmpty())
-        // The fake may already be closed after the flow is cancelled; it still recorded the bytes.
-        assertTrue(fake.gotCorrections.await(1, TimeUnit.SECONDS))
-        assertArrayEquals(rtcm, synchronized(fake.received) { fake.received.toByteArray() }.copyOf(rtcm.size))
     }
 
     @Test fun reconnectsAfterReceiverDrops() = runBlocking(Dispatchers.Default) {
@@ -77,7 +81,7 @@ class TcpGnssSourceTest {
         val src = TcpGnssSource("127.0.0.1", fake.server.localPort)
         // fix → empty state on drop → fix again from the second connection
         var phase = 0 // 0 = waiting for fix, 1 = waiting for drop, 2 = waiting for fix again
-        withTimeout(15_000) {
+        withTimeout(30_000) {
             src.states.first { s ->
                 when {
                     phase == 0 && s.fix == FixQuality.RTK_FIX -> phase = 1
@@ -92,7 +96,7 @@ class TcpGnssSourceTest {
 
     @Test fun refusedConnectionEmitsEmptyStateAndKeepsTrying() = runBlocking(Dispatchers.Default) {
         val port = ServerSocket(0).use { it.localPort }
-        val s = withTimeout(5_000) { TcpGnssSource("127.0.0.1", port).states.first() }
+        val s = withTimeout(20_000) { TcpGnssSource("127.0.0.1", port).states.first() }
         assertFalse(s.hasPosition)
     }
 

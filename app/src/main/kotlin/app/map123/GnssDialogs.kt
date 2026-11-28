@@ -36,6 +36,8 @@ import app.map123.gnss.ntrip.NtripConfig
 import app.map123.gnss.ntrip.NtripVersion
 import app.map123.gnss.ntrip.SourcetableEntry
 import app.map123.gnss.transport.PairedDevice
+import app.map123.gnss.transport.USB_BAUD_RATES
+import app.map123.gnss.transport.UsbReceiver
 import app.map123.gnss.transport.parseHostPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -72,6 +74,54 @@ fun BluetoothPickerDialog(
             }
         },
         confirmButton = { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.bt_open_settings)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+fun UsbReceiverDialog(
+    receivers: List<UsbReceiver>,
+    selected: UsbReceiver?,
+    baud: Int,
+    onPick: (UsbReceiver, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var chosen by remember { mutableStateOf(receivers.firstOrNull { it.key == selected?.key } ?: receivers.singleOrNull()) }
+    var rate by remember { mutableStateOf(baud) }
+    var rateMenu by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.usb_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (receivers.isEmpty()) Text(stringResource(R.string.usb_none))
+                receivers.forEach { r ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { chosen = r }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = chosen?.key == r.key, onClick = null)
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text(r.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(r.key, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { rateMenu = true }, modifier = Modifier.testTag("usb_baud")) {
+                        Text(stringResource(R.string.usb_baud, rate))
+                    }
+                    DropdownMenu(expanded = rateMenu, onDismissRequest = { rateMenu = false }) {
+                        USB_BAUD_RATES.forEach { b ->
+                            DropdownMenuItem(text = { Text(b.toString()) }, onClick = { rate = b; rateMenu = false })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = chosen != null, onClick = { chosen?.let { onPick(it, rate) } }) { Text(stringResource(R.string.ntrip_connect)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

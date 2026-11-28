@@ -73,4 +73,10 @@
     <string name="tcp_title">Receiver over Wi-Fi (TCP)</string>
     <string name="tcp_hint">Connect the phone to the receiver\'s Wi-Fi or the same network, then enter its address.</string>
     <string name="tcp_host_port">Address:port</string>
+    <string name="gnss_source_usb">USB receiver (OTG)</string>
+    <string name="usb_title">USB receiver</string>
+    <string name="usb_none">No USB receiver found. Plug it in with an OTG cable and open this again.</string>
+    <string name="usb_baud">Baud rate: %1$d</string>
+    <string name="msg_usb_denied">USB access was not allowed</string>
+    <string name="msg_usb_unplugged">The receiver is no longer plugged in</string>
 </resources>

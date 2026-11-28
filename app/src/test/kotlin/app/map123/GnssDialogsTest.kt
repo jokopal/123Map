@@ -100,4 +100,20 @@ class GnssDialogsTest {
         rule.onNodeWithText("Connect").assertIsEnabled().performClick()
         assertEquals("rover.local:2000", picked)
     }
+
+    @Test fun usbDialogPicksReceiverAndBaud() {
+        var picked: Pair<app.map123.gnss.transport.UsbReceiver, Int>? = null
+        val r = app.map123.gnss.transport.UsbReceiver("u-blox GNSS", 0x1546, 0x01A9)
+        rule.setContent { MapTheme { UsbReceiverDialog(listOf(r), null, 115200, { a, b -> picked = a to b }, {}) } }
+        rule.onNodeWithText("Baud rate: 115200").performClick()
+        rule.onNodeWithText("38400").performClick()
+        rule.onNodeWithText("Connect").assertIsEnabled().performClick()
+        assertEquals(r to 38400, picked)
+    }
+
+    @Test fun usbDialogEmpty() {
+        rule.setContent { MapTheme { UsbReceiverDialog(emptyList(), null, 115200, { _, _ -> }, {}) } }
+        rule.onNodeWithText("No USB receiver found. Plug it in with an OTG cable and open this again.").assertIsDisplayed()
+        rule.onNodeWithText("Connect").assertIsNotEnabled()
+    }
 }

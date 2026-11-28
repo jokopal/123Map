@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,6 +50,8 @@ import app.map123.gnss.ntrip.NtripStatus
 import app.map123.gnss.transport.BluetoothGnssSource
 import app.map123.gnss.transport.GnssSessionState
 import app.map123.gnss.transport.GnssSourceKind
+import app.map123.gnss.transport.UsbGnssSource
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 private const val MY_LOCATION_ZOOM = 17.0
@@ -64,16 +69,30 @@ private fun hasBluetoothPermission(context: Context) =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.S || granted(context, Manifest.permission.BLUETOOTH_CONNECT)
 
 class MainActivity : ComponentActivity() {
+    /** A receiver the user just plugged in (Android offered 123Map and granted access). */
+    private val usbAttached = MutableStateFlow<UsbDevice?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The top bar is dark teal, so the status bar needs light icons.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
-        setContent { MapTheme { MainRoute() } }
+        if (savedInstanceState == null) onUsbIntent(intent)
+        setContent { MapTheme { MainRoute(usbAttached) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        onUsbIntent(intent)
+    }
+
+    private fun onUsbIntent(intent: Intent?) {
+        if (intent?.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return
+        usbAttached.value = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
     }
 }
 
 @Composable
-private fun MainRoute(vm: GnssViewModel = viewModel()) {
+private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewModel = viewModel()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -84,6 +103,8 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
     val sourceKind by vm.source.collectAsStateWithLifecycle()
     val device by vm.device.collectAsStateWithLifecycle()
     val tcp by vm.tcp.collectAsStateWithLifecycle()
+    val usb by vm.usb.collectAsStateWithLifecycle()
+    val usbBaud by vm.usbBaud.collectAsStateWithLifecycle()
     val ntripProfile by vm.ntripProfile.collectAsStateWithLifecycle()
     val ntripEnabled by vm.ntripEnabled.collectAsStateWithLifecycle()
     val position = session.position
@@ -91,6 +112,7 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
     var showTcp by remember { mutableStateOf(false) }
+    var showUsb by remember { mutableStateOf(false) }
     var showDetail by rememberSaveable { mutableStateOf(false) }
 
     fun message(text: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) }
@@ -109,6 +131,12 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
         onPauseOrDispose { }
     }
     LaunchedEffect(Unit) { if (!hasLocationPermission(context)) locationLauncher.launch(LOCATION_PERMISSIONS) }
+    // Plugged-in receiver: switch to it right away, keeping the last baud rate.
+    val attached by usbAttached.collectAsStateWithLifecycle()
+    LaunchedEffect(attached) {
+        attached?.let { vm.selectUsb(with(UsbGnssSource) { it.toReceiver() }, vm.usbBaud.value) }
+        usbAttached.value = null
+    }
 
     // Position dot follows the fix colour.
     LaunchedEffect(position, commands) {
@@ -176,6 +204,7 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
         onGnssSourceChange = { kind ->
             when {
                 kind == GnssSourceKind.TCP -> showTcp = true
+                kind == GnssSourceKind.USB -> showUsb = true
                 kind != GnssSourceKind.BLUETOOTH -> vm.selectSource(kind)
                 hasBluetoothPermission(context) -> showBtPicker = true
                 else -> bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
@@ -183,6 +212,7 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
         },
         bluetoothName = device?.name,
         tcpAddress = tcp,
+        usbName = usb?.label,
         onNtrip = {
             if (vm.source.value == GnssSourceKind.INTERNAL) message(needsReceiverText)
             showNtrip = true
@@ -198,18 +228,35 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
             when (sourceKind) {
                 GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
                 GnssSourceKind.BLUETOOTH -> R.string.gnss_source_bluetooth
+                GnssSourceKind.USB -> R.string.gnss_source_usb
                 GnssSourceKind.TCP -> R.string.gnss_source_tcp
                 GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
             },
         )
         val detail = when (sourceKind) {
             GnssSourceKind.BLUETOOTH -> device?.name
+            GnssSourceKind.USB -> usb?.label
             GnssSourceKind.TCP -> tcp
             else -> null
         }
         GnssDetailScreen(session, if (detail != null) "$label: $detail" else label) {
             showDetail = false
         }
+    }
+    if (showUsb) {
+        val denied = stringResource(R.string.msg_usb_denied)
+        val unplugged = stringResource(R.string.msg_usb_unplugged)
+        UsbReceiverDialog(
+            receivers = remember { UsbGnssSource.pluggedReceivers(context) },
+            selected = usb,
+            baud = usbBaud,
+            onPick = { r, baud ->
+                showUsb = false
+                val asked = requestUsbPermission(context, r) { ok -> if (ok) vm.selectUsb(r, baud) else message(denied) }
+                if (!asked) message(unplugged)
+            },
+            onDismiss = { showUsb = false },
+        )
     }
     if (showTcp) {
         TcpReceiverDialog(tcp, onConnect = { vm.selectTcp(it); showTcp = false }, onDismiss = { showTcp = false })
