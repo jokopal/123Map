@@ -15,6 +15,8 @@ import app.map123.gnss.transport.GnssSourceKind
 import app.map123.gnss.transport.InternalGnssSource
 import app.map123.gnss.transport.PairedDevice
 import app.map123.gnss.transport.SimulatorSource
+import app.map123.gnss.transport.TcpGnssSource
+import app.map123.gnss.transport.parseHostPort
 import app.map123.gnss.transport.gnssSession
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,7 @@ private const val PREFS = "gnss"
 private const val KEY_SOURCE = "source"
 private const val KEY_BT_ADDRESS = "bt_address"
 private const val KEY_BT_NAME = "bt_name"
+private const val KEY_TCP = "tcp_host_port"
 private const val KEY_NTRIP_HOST = "ntrip_host"
 private const val KEY_NTRIP_PORT = "ntrip_port"
 private const val KEY_NTRIP_MOUNT = "ntrip_mount"
@@ -55,6 +58,10 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
     )
     val device: StateFlow<PairedDevice?> = _device.asStateFlow()
 
+    private val _tcp = MutableStateFlow(prefs.getString(KEY_TCP, null))
+    /** "host:port" of the TCP receiver, as typed. */
+    val tcp: StateFlow<String?> = _tcp.asStateFlow()
+
     private val _ntripProfile = MutableStateFlow(loadNtrip())
     val ntripProfile: StateFlow<NtripConfig?> = _ntripProfile.asStateFlow()
 
@@ -64,17 +71,19 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
     private val locationPermitted = MutableStateFlow(false)
     private val bluetoothPermitted = MutableStateFlow(false)
 
+    private data class Selection(val kind: GnssSourceKind, val device: PairedDevice?, val tcp: String?)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val session: StateFlow<GnssSessionState> = combine(
-        _source,
-        _device,
+        combine(_source, _device, _tcp, ::Selection),
         locationPermitted,
         bluetoothPermitted,
         combine(_ntripEnabled, _ntripProfile) { on, profile -> if (on) profile else null },
-    ) { kind, device, location, bluetooth, ntrip ->
-        val source = when (kind) {
+    ) { sel, location, bluetooth, ntrip ->
+        val source = when (sel.kind) {
             GnssSourceKind.INTERNAL -> if (location) InternalGnssSource(getApplication()) else null
-            GnssSourceKind.BLUETOOTH -> if (bluetooth && device != null) BluetoothGnssSource(getApplication(), device.address) else null
+            GnssSourceKind.BLUETOOTH -> if (bluetooth && sel.device != null) BluetoothGnssSource(getApplication(), sel.device.address) else null
+            GnssSourceKind.TCP -> sel.tcp?.let(::parseHostPort)?.let { (h, p) -> TcpGnssSource(h, p) }
             GnssSourceKind.SIMULATOR -> SimulatorSource()
         }
         source to ntrip
@@ -95,6 +104,12 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
         _device.value = device
         prefs.edit { putString(KEY_BT_ADDRESS, device.address); putString(KEY_BT_NAME, device.name) }
         selectSource(GnssSourceKind.BLUETOOTH)
+    }
+
+    fun selectTcp(hostPort: String) {
+        _tcp.value = hostPort.trim()
+        prefs.edit { putString(KEY_TCP, hostPort.trim()) }
+        selectSource(GnssSourceKind.TCP)
     }
 
     fun connectNtrip(config: NtripConfig) {

@@ -36,6 +36,7 @@ import app.map123.gnss.ntrip.NtripConfig
 import app.map123.gnss.ntrip.NtripVersion
 import app.map123.gnss.ntrip.SourcetableEntry
 import app.map123.gnss.transport.PairedDevice
+import app.map123.gnss.transport.parseHostPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -71,6 +72,28 @@ fun BluetoothPickerDialog(
             }
         },
         confirmButton = { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.bt_open_settings)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+fun TcpReceiverDialog(initial: String?, onConnect: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial ?: "192.168.4.1:8080") }
+    val valid = parseHostPort(text) != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.tcp_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.tcp_hint), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    text, { text = it }, Modifier.fillMaxWidth().testTag("tcp_host_port"),
+                    label = { Text(stringResource(R.string.tcp_host_port)) }, singleLine = true, isError = !valid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+            }
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = { onConnect(text.trim()) }) { Text(stringResource(R.string.ntrip_connect)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

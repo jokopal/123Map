@@ -83,12 +83,14 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
     val session by vm.session.collectAsStateWithLifecycle() // lifecycle-aware: GNSS stops in background
     val sourceKind by vm.source.collectAsStateWithLifecycle()
     val device by vm.device.collectAsStateWithLifecycle()
+    val tcp by vm.tcp.collectAsStateWithLifecycle()
     val ntripProfile by vm.ntripProfile.collectAsStateWithLifecycle()
     val ntripEnabled by vm.ntripEnabled.collectAsStateWithLifecycle()
     val position = session.position
 
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
+    var showTcp by remember { mutableStateOf(false) }
     var showDetail by rememberSaveable { mutableStateOf(false) }
 
     fun message(text: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) }
@@ -173,12 +175,14 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
         gnssSource = sourceKind,
         onGnssSourceChange = { kind ->
             when {
+                kind == GnssSourceKind.TCP -> showTcp = true
                 kind != GnssSourceKind.BLUETOOTH -> vm.selectSource(kind)
                 hasBluetoothPermission(context) -> showBtPicker = true
                 else -> bluetoothLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
             }
         },
         bluetoothName = device?.name,
+        tcpAddress = tcp,
         onNtrip = {
             if (vm.source.value == GnssSourceKind.INTERNAL) message(needsReceiverText)
             showNtrip = true
@@ -194,12 +198,21 @@ private fun MainRoute(vm: GnssViewModel = viewModel()) {
             when (sourceKind) {
                 GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
                 GnssSourceKind.BLUETOOTH -> R.string.gnss_source_bluetooth
+                GnssSourceKind.TCP -> R.string.gnss_source_tcp
                 GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
             },
         )
-        GnssDetailScreen(session, if (sourceKind == GnssSourceKind.BLUETOOTH && device != null) "$label: ${device?.name}" else label) {
+        val detail = when (sourceKind) {
+            GnssSourceKind.BLUETOOTH -> device?.name
+            GnssSourceKind.TCP -> tcp
+            else -> null
+        }
+        GnssDetailScreen(session, if (detail != null) "$label: $detail" else label) {
             showDetail = false
         }
+    }
+    if (showTcp) {
+        TcpReceiverDialog(tcp, onConnect = { vm.selectTcp(it); showTcp = false }, onDismiss = { showTcp = false })
     }
     if (showBtPicker) {
         BluetoothPickerDialog(

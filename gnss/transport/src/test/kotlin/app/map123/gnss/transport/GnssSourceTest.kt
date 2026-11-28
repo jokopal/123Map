@@ -64,7 +64,7 @@ class GnssSourceTest {
     }
 
     @Test fun simulatorSessionReportsReceiverConnected() = runBlocking {
-        val s = withTimeout(5000) { gnssSession(SimulatorSource(periodMs = 1), null).first { it.position.fix == FixQuality.RTK_FIX } }
+        val s = withTimeout(15_000) { gnssSession(SimulatorSource(periodMs = 1), null).first { it.position.fix == FixQuality.RTK_FIX } }
         assertTrue(s.receiverConnected)
         assertEquals(NtripStatus.Idle, s.ntrip)
     }

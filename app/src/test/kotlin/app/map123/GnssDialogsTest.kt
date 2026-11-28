@@ -90,4 +90,14 @@ class GnssDialogsTest {
         rule.setContent { MapTheme { BluetoothPickerDialog(emptyList(), null, {}, {}, {}) } }
         rule.onNodeWithText("No paired devices. Pair your receiver in the phone's Bluetooth settings first.").assertIsDisplayed()
     }
+
+    @Test fun tcpDialogValidatesAddress() {
+        var picked: String? = null
+        rule.setContent { MapTheme { TcpReceiverDialog(null, { picked = it }, {}) } }
+        rule.onNodeWithTag("tcp_host_port").performTextReplacement("192.168.4.1")
+        rule.onNodeWithText("Connect").assertIsNotEnabled()
+        rule.onNodeWithTag("tcp_host_port").performTextReplacement(" rover.local:2000 ")
+        rule.onNodeWithText("Connect").assertIsEnabled().performClick()
+        assertEquals("rover.local:2000", picked)
+    }
 }

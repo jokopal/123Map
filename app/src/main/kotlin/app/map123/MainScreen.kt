@@ -76,6 +76,7 @@ fun MainScreen(
     gnssSource: GnssSourceKind = GnssSourceKind.INTERNAL,
     onGnssSourceChange: (GnssSourceKind) -> Unit = {},
     bluetoothName: String? = null,
+    tcpAddress: String? = null,
     onNtrip: () -> Unit = {},
     onGnssClick: (() -> Unit)? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
@@ -102,6 +103,7 @@ fun MainScreen(
                         expanded = menuOpen,
                         selected = gnssSource,
                         bluetoothName = bluetoothName,
+                        tcpAddress = tcpAddress,
                         onSelect = { menuOpen = false; onGnssSourceChange(it) },
                         onNtrip = { menuOpen = false; onNtrip() },
                         onDismiss = { menuOpen = false },
@@ -180,6 +182,7 @@ private fun GnssSourceMenu(
     expanded: Boolean,
     selected: GnssSourceKind,
     bluetoothName: String?,
+    tcpAddress: String?,
     onSelect: (GnssSourceKind) -> Unit,
     onNtrip: () -> Unit,
     onDismiss: () -> Unit,
@@ -197,10 +200,16 @@ private fun GnssSourceMenu(
                         when (kind) {
                             GnssSourceKind.INTERNAL -> R.string.gnss_source_internal
                             GnssSourceKind.BLUETOOTH -> R.string.gnss_source_bluetooth
+                            GnssSourceKind.TCP -> R.string.gnss_source_tcp
                             GnssSourceKind.SIMULATOR -> R.string.gnss_source_simulator
                         },
                     )
-                    Text(if (kind == GnssSourceKind.BLUETOOTH && bluetoothName != null) "$label: $bluetoothName" else label)
+                    val detail = when (kind) {
+                        GnssSourceKind.BLUETOOTH -> bluetoothName
+                        GnssSourceKind.TCP -> tcpAddress
+                        else -> null
+                    }
+                    Text(if (detail != null) "$label: $detail" else label)
                 },
                 leadingIcon = { RadioButton(selected = kind == selected, onClick = null) },
                 onClick = { onSelect(kind) },

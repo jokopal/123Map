@@ -69,4 +69,8 @@
     <string name="fix_name_dgps">DGPS</string>
     <string name="fix_name_single">Single</string>
     <string name="fix_name_none">No fix</string>
+    <string name="gnss_source_tcp">Wi-Fi / TCP receiver</string>
+    <string name="tcp_title">Receiver over Wi-Fi (TCP)</string>
+    <string name="tcp_hint">Connect the phone to the receiver\'s Wi-Fi or the same network, then enter its address.</string>
+    <string name="tcp_host_port">Address:port</string>
 </resources>

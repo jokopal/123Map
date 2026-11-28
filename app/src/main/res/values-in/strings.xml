@@ -69,4 +69,8 @@
     <string name="fix_name_dgps">DGPS</string>
     <string name="fix_name_single">Tunggal</string>
     <string name="fix_name_none">Tanpa fix</string>
+    <string name="gnss_source_tcp">Receiver Wi-Fi / TCP</string>
+    <string name="tcp_title">Receiver lewat Wi-Fi (TCP)</string>
+    <string name="tcp_hint">Sambungkan HP ke Wi-Fi receiver atau jaringan yang sama, lalu isi alamatnya.</string>
+    <string name="tcp_host_port">Alamat:port</string>
 </resources>
