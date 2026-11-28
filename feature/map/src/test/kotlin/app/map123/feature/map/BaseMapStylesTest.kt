@@ -10,7 +10,7 @@ class BaseMapStylesTest {
 
     @Test
     fun osmSourceFollowsTilePolicy() {
-        val src = style.getJSONObject("sources").getJSONObject("osm")
+        val src = style.getJSONObject("sources").getJSONObject(LayerStyle.BASEMAP_SOURCE)
         assertEquals("https://tile.openstreetmap.org/{z}/{x}/{y}.png", src.getJSONArray("tiles").getString(0))
         assertEquals(256, src.getInt("tileSize"))
         assertEquals(19, src.getInt("maxzoom"))
