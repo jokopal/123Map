@@ -18,6 +18,10 @@ public final class SpikeChecks {
     public static final double REF_E = -634315.920236183;
     public static final double REF_N = 9303694.46473685;
     public static final double TOL_M = 0.001;
+    /** Orthometric height of h_ell = 0 m at (lat -6.2, lon 106.8), from {@code cs2cs} in the same GDAL image
+     *  with the same PROJ-data grids (gate K-03, docs/spikes/2026-gdal-android.md). */
+    public static final double REF_H_EGM96 = -18.0758;
+    public static final double REF_H_EGM2008 = -17.8259;
     public static final String[] REQUIRED_DRIVERS = {
         "GTiff", "GPKG", "ESRI Shapefile", "KML", "GeoJSON", "GPX", "CSV", "MBTiles", "SQLite", "MVT", "PNG", "JPEG"
     };
@@ -71,8 +75,30 @@ public final class SpikeChecks {
             "EPSG:4326->32750 (lat -6.2, lon 106.8) = E %.6f N %.6f; |dE| %.2e m |dN| %.2e m%n",
             p[0], p[1], de, dn));
         check(de <= TOL_M && dn <= TOL_M, "transform differs from gdaltransform by more than 1 mm");
+        r.append(geoid(projDataDir, "us_nga_egm96_15.tif", "EPSG:4326+5773", "EGM96", REF_H_EGM96));
+        r.append(geoid(projDataDir, "us_nga_egm08_25.tif", "EPSG:4326+3855", "EGM2008", REF_H_EGM2008));
         r.append("ALL CHECKS PASSED\n");
         return r.toString();
+    }
+
+    /**
+     * K-03: PROJ (built with libtiff) applies a GeoTIFF geoid grid from the search path. Skipped, and reported
+     * as such, when the grid file is not there (EGM2008 is 80 MB and downloaded on demand in the app).
+     */
+    public static String geoid(String projDataDir, String grid, String target, String name, double expected) {
+        if (!new java.io.File(projDataDir, grid).isFile()) return "geoid " + name + ": SKIPPED (" + grid + " not present)\n";
+        SpatialReference src = new SpatialReference();
+        src.ImportFromEPSG(4979);
+        src.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER);
+        SpatialReference dst = new SpatialReference();
+        check(dst.SetFromUserInput(target) == 0, "cannot parse " + target);
+        dst.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER);
+        CoordinateTransformation ct = osr.CreateCoordinateTransformation(src, dst);
+        check(ct != null, "cannot create geoid transformation: " + gdal.GetLastErrorMsg());
+        double[] p = ct.TransformPoint(106.8, -6.2, 0.0);
+        double d = Math.abs(p[2] - expected);
+        check(d <= TOL_M, String.format(java.util.Locale.ROOT, "geoid %s: H = %.4f m, expected %.4f m (grid not applied?)", name, p[2], expected));
+        return String.format(java.util.Locale.ROOT, "geoid %s OK: H = %.4f m (expected %.4f, |d| %.1e m)%n", name, p[2], expected, d);
     }
 
     private static void check(boolean ok, String msg) {

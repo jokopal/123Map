@@ -10,6 +10,8 @@ CLS="${BUILD_ROOT:-/build}/hostcheck-classes"
 rm -rf "$CLS" && mkdir -p "$CLS"
 javac -d "$CLS" -cp "$LIB/gdal.jar" \
   "$SPIKE/app/src/main/java/app/map123/spike/gdal/SpikeChecks.java" "$SPIKE/host/HostCheck.java"
+# Geoid grids go next to proj.db so PROJ finds them on its search path (gate K-03).
+cp "${BUILD_ROOT:-/build}/grids/"*.tif "$LIB/"
 # proj.db lives next to the JNI lib in out/host-x86_64; no GDAL_DATA, no system PROJ.
 env -u PROJ_DATA -u PROJ_LIB -u GDAL_DATA \
   java -Djava.library.path="$LIB" -cp "$CLS:$LIB/gdal.jar" HostCheck "$LIB" "$OUT/testdata" \
