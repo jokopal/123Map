@@ -21,6 +21,15 @@ if ($devices.Count -lt 1) {
     exit 1
 }
 
-adb install -r "$Apk"
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$out = (adb install -r "$Apk" 2>&1 | Out-String)
+Write-Host $out
+if ($LASTEXITCODE -ne 0) {
+    if ($out -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
+        Write-Host 'Aplikasi 123Map di HP ditandatangani kunci lain (versi lama), jadi tidak bisa di-update.'
+        Write-Host 'Hapus sekali (data aplikasi di HP ikut terhapus), lalu jalankan skrip ini lagi:'
+        Write-Host '    adb uninstall app.map123'
+    }
+    exit 1
+}
+adb shell am start -n app.map123/.MainActivity | Out-Null
 scrcpy

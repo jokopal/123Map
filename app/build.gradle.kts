@@ -16,6 +16,17 @@ android {
         versionName = "0.1.0"
     }
 
+    // Fixed debug key (public Android debug credentials, not a release key). Docker builds run in throwaway
+    // containers, so without this every build got a new key and could not update the installed app.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("config/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
