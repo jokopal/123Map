@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="track_channel_name">Perekaman track</string>
+    <string name="track_notification_title">Merekam track</string>
+    <plurals name="track_notification_text">
+        <item quantity="other">%1$d titik · %2$s</item>
+    </plurals>
+    <string name="track_stop">Berhenti</string>
+</resources>

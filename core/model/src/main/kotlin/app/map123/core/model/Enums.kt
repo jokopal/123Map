@@ -15,6 +15,22 @@ enum class PointShape { CIRCLE, CIRCLE_FILL, TRIANGLE, SQUARE }
 enum class FixQuality {
     NONE, SINGLE, DGPS, PPS, RTK_FIX, RTK_FLOAT, ESTIMATED, MANUAL, SIMULATION;
 
+    /**
+     * Order for "at least this good" filters (C-02, C-03): NONE < ESTIMATED/MANUAL < SINGLE < DGPS/PPS < RTK_FLOAT < RTK_FIX.
+     * SIMULATION ranks like RTK_FIX so the simulator can drive every workflow.
+     */
+    val rank: Int
+        get() = when (this) {
+            NONE -> 0
+            ESTIMATED, MANUAL -> 1
+            SINGLE -> 2
+            DGPS, PPS -> 3
+            RTK_FLOAT -> 4
+            RTK_FIX, SIMULATION -> 5
+        }
+
+    fun isAtLeast(min: FixQuality): Boolean = rank >= min.rank
+
     companion object {
         /** Maps NMEA GGA quality indicator; unknown values yield NONE. */
         fun fromGga(q: Int): FixQuality = when (q) {

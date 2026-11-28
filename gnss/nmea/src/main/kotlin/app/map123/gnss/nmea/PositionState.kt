@@ -21,6 +21,11 @@ data class PositionState(
     val courseDeg: Double? = null,
     val correctionAgeS: Double? = null,
     val satellites: List<SatelliteInfo> = emptyList(),
+    /**
+     * Counts receiver solutions within one connection (GGA sentences, or Android locations). One epoch reaches the app
+     * as several states, so averaging and streaming use this to count it once. 0 = unknown.
+     */
+    val epoch: Long = 0,
 ) {
     val hasPosition: Boolean get() = fix != FixQuality.NONE && lat != null && lon != null
 }

@@ -98,6 +98,7 @@ internal fun PositionState.withLocation(loc: Location): PositionState = copy(
     speedMps = if (loc.hasSpeed()) loc.speed.toDouble() else null,
     courseDeg = if (loc.hasBearing()) loc.bearing.toDouble() else null,
     correctionAgeS = null,
+    epoch = epoch + 1,
 )
 
 internal fun PositionState.withoutFix(): PositionState =

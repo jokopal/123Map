@@ -27,6 +27,8 @@ data class Vertex(
     val frame: String = "WGS84",
     val epoch: Double? = null,
     val rawPosition: String? = null,
+    /** Number of epochs averaged into this vertex (C-02); null for a single-epoch or manual vertex. */
+    val averagedEpochs: Int? = null,
 ) {
     fun toLatLon(): LatLon = LatLon(lat, lon)
 }

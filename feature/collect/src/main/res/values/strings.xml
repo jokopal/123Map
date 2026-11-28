@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="track_channel_name">Track recording</string>
+    <string name="track_notification_title">Recording track</string>
+    <plurals name="track_notification_text">
+        <item quantity="one">%1$d point · %2$s</item>
+        <item quantity="other">%1$d points · %2$s</item>
+    </plurals>
+    <string name="track_stop">Stop</string>
+</resources>

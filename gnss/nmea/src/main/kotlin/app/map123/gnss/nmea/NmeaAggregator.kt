@@ -75,6 +75,7 @@ class NmeaAggregator {
             correctionAgeS = s.correctionAgeS,
             accuracyH = if (has) state.accuracyH else null,
             accuracyV = if (has) state.accuracyV else null,
+            epoch = state.epoch + 1,
         )
     }
 }

@@ -31,6 +31,12 @@ class NmeaAggregatorTest {
         assertEquals(0.85 * 0.514444, s.speedMps!!, 1e-9)
     }
 
+    @Test fun epochCountsGgaSentencesOnly() {
+        val agg = NmeaAggregator()
+        val seen = (40..42).flatMap { t -> sim.epoch(t).map { agg.feed(it).epoch } }
+        assertEquals(listOf(1L, 2L, 3L), seen.filter { it > 0 }.distinct())
+    }
+
     @Test fun phases() {
         assertFalse(stateAfter(2).hasPosition)
         assertEquals(FixQuality.NONE, stateAfter(2).fix)
