@@ -1,0 +1,56 @@
+package app.map123
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import app.map123.core.designsystem.GnssBadgeState
+import app.map123.core.designsystem.MapTheme
+import app.map123.core.geo.ScaleBarSpec
+import app.map123.core.model.FixQuality
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Renders the main screen to build/snapshots/ for visual review (no golden comparison). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class MainScreenSnapshotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun render(name: String) {
+        rule.setContent {
+            MapTheme {
+                MainScreen(
+                    GnssBadgeState(FixQuality.RTK_FLOAT, 0.021, 0.034, 18, 33, receiverConnected = true, ntripConnected = true, correctionAgeS = 2.0),
+                    ScaleBarSpec(10_000.0, 150, "10 km"),
+                    MapActions(),
+                ) {
+                    // Stand-in for map tiles: land/sea gradient so glass surfaces and hairlines can be judged.
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFEDEAE2), Color(0xFFB9D7E8), Color(0xFFCFE3C3)))))
+                }
+            }
+        }
+        val out = File("build/snapshots").apply { mkdirs() }
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bitmap))
+        File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun portrait() = render("main-portrait")
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi") fun landscape() = render("main-landscape")
+}

@@ -48,6 +48,7 @@ import app.map123.feature.map.DownloadForbiddenException
 import app.map123.feature.map.DownloadStatus
 import app.map123.feature.map.ImportError
 import app.map123.feature.map.ImportException
+import app.map123.feature.map.LayerStyle
 import app.map123.feature.map.MapSource
 import app.map123.feature.map.CameraInfo
 import app.map123.feature.map.MapCommands
@@ -240,9 +241,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
         },
         onGnssClick = { showDetail = true },
         onLayers = { showLayers = true },
+        attribution = LayerStyle.attribution(layers),
         snackbar = snackbar,
     ) {
-        MapScreen(layers = layers, onReady = { commands = it }, onCameraChanged = { camera = it })
+        MapScreen(layers = layers, showAttribution = false, onReady = { commands = it }, onCameraChanged = { camera = it })
     }
 
     if (showLayers) {

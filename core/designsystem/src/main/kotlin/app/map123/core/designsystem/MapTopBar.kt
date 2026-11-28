@@ -24,6 +24,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -49,6 +51,10 @@ fun MapTopBar(
             .testTag("map_top_bar")
             .fillMaxWidth()
             .background(Color(Tokens.topBar))
+            .drawBehind {
+                // Hairline closing the bar, in place of a shadow.
+                drawLine(Color(Tokens.hairlineOnDark), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
+            }
             .windowInsetsPadding(WindowInsets.statusBars)
             .heightIn(min = 64.dp)
             .padding(start = 12.dp, end = 4.dp),
