@@ -48,8 +48,8 @@ object Importer {
             ImportFormat.GPX -> GpxReader(ctx).read(file, base)
             ImportFormat.SHAPEFILE -> ShapefileReader(ctx).let { if (FormatDetector.isZip(file)) it.readZip(file) else it.readLoose(file, base) }
             ImportFormat.GEOPACKAGE -> GeoPackageReader(ctx).read(file)
+            ImportFormat.CSV -> CsvReader(ctx).read(file, base)
             ImportFormat.SWMAPS -> throw ImportException(ImportError.UNKNOWN_FORMAT, displayName) // merged with t3c-sw
-            else -> throw ImportException(ImportError.UNKNOWN_FORMAT, displayName)
         }
         val assembler = LayerAssembler(ctx)
         val layers = assembler.assemble(raw)

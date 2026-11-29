@@ -15,7 +15,9 @@ internal object FormatDetector {
         val text = TextFiles.head(file).trimStart('﻿', ' ', '\t', '\r', '\n')
         if (text.startsWith("{")) return json(text, extension)
         if (text.startsWith("<")) return xml(text, extension)
-        return if (extension in ImportFormat.SWMAPS.extensions) ImportFormat.SWMAPS else null
+        if (extension in ImportFormat.SWMAPS.extensions) return ImportFormat.SWMAPS
+        if (text.any { it < ' ' && !it.isWhitespace() }) return null
+        return if (extension in CSV_EXTENSIONS || CsvReader.looksLikeCsv(text)) ImportFormat.CSV else null
     }
 
     /** GeoPackages carry "GPKG" (1.2 on), "GP10" or "GP11" as application id; SW Maps databases do not. */
@@ -58,6 +60,8 @@ internal object FormatDetector {
 
     private fun json(text: String, extension: String): ImportFormat? =
         if (JSON_TYPE.containsMatchIn(text) || extension in ImportFormat.GEOJSON.extensions) ImportFormat.GEOJSON else null
+
+    private val CSV_EXTENSIONS = ImportFormat.CSV.extensions + "tsv"
 
     /** First element, after declarations and comments. */
     private val ROOT = Regex("<(?![?!])(?:[A-Za-z0-9_.-]+:)?([A-Za-z0-9_.-]+)")
