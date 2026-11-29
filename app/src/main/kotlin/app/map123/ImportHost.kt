@@ -46,7 +46,7 @@ internal fun ImportHost(
         if (state is ImportState.NeedCrs || state is ImportState.Done) mapNeeded()
         if (state is ImportState.Done) {
             state.bounds?.let { commands?.fitBounds(it) }
-            if (state.warnings.isEmpty()) {
+            if (state.warnings.isEmpty() && state.notes.isEmpty()) {
                 say(added)
                 imports.dismiss()
             }

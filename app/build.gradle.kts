@@ -67,6 +67,7 @@ dependencies {
     implementation(project(":feature:map"))
     implementation(project(":feature:collect"))
     implementation(project(":core:io"))
+    implementation(project(":core:raster"))
     implementation(project(":gnss:transport"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.androidx.compose.bom))

@@ -8,6 +8,8 @@ import app.map123.core.io.imports.ImportException
 import app.map123.core.io.imports.ImportOptions
 import app.map123.core.io.imports.ImportWarning
 import app.map123.core.io.imports.ImportWarningKind
+import app.map123.core.raster.RasterError
+import app.map123.core.raster.RasterException
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.ProjectStore
 import app.map123.feature.collect.CollectMessage
@@ -22,6 +24,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -447,4 +450,69 @@ class ImportControllerTest {
         assertNull(maps.layers.value.vectors.firstOrNull())
     }
 
+
+    // ---- GeoTIFF and GeoPDF ----
+
+    private fun tiles(dest: File) = dest.writeBytes(mbtiles())
+
+    @Test fun geoRasterAsksForItsCrsAndBecomesTiles() {
+        val asked = mutableListOf<Int?>()
+        val seen = mutableListOf<Float>()
+        val c = controller()
+        engine.converter = { epsg, dest, progress, _ ->
+            asked += epsg
+            if (epsg == null) throw RasterException(RasterError.CRS_NEEDED)
+            progress(0.5f)
+            seen += (c.state.value as ImportState.Converting).fraction
+            tiles(dest)
+            listOf("note")
+        }
+        c.start(listOf(docs.add("orto.tif", "RASTER")))
+        assertEquals(ImportState.NeedCrs("orto.tif", null, null), c.state.value)
+        c.chooseCrs(32748)
+        assertEquals(ImportState.Raster("orto.tif"), c.state.value)
+        assertEquals(listOf(null, 32748), asked)
+        assertEquals(listOf(0.5f), seen)
+        c.addRaster(asOverlay = true)
+        assertEquals(listOf("note"), (c.state.value as ImportState.Done).notes)
+        assertEquals(1, maps.layers.value.overlays.size)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test fun geoRasterFailuresAndCancel() {
+        val c = controller()
+        engine.converter = { _, _, _, _ -> throw RasterException(RasterError.NO_GEOREF) }
+        c.start(listOf(docs.add("foto.tif", "RASTER")))
+        assertEquals(ImportProblem.GeoRaster(RasterError.NO_GEOREF), failure(c))
+        assertEquals(emptyList<String>(), leftovers())
+
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val started = CountDownLatch(1)
+            val stopped = CountDownLatch(1)
+            engine.converter = { _, _, _, cancelled ->
+                started.countDown()
+                while (!cancelled()) Thread.sleep(5)
+                stopped.countDown()
+                throw RasterException(RasterError.CANCELLED)
+            }
+            val slow = controller(dispatcher = pool.asCoroutineDispatcher())
+            slow.start(listOf(docs.add("besar.tif", "RASTER")))
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            slow.dismiss()
+            assertTrue(stopped.await(5, TimeUnit.SECONDS))
+            assertEquals(ImportState.Idle, slow.state.value)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test fun theRealEngineKnowsRasters() {
+        val tif = File(root, "x").apply { writeBytes(byteArrayOf(0x49, 0x49, 42, 0, 8, 0, 0, 0)) }
+        assertTrue(CoreImportEngine.isGeoRaster(tif))
+        assertFalse(CoreImportEngine.isGeoRaster(File(root, "y").apply { writeText("lat,lon") }))
+        assertTrue(GeoRasterCrs.knows(32748) && !GeoRasterCrs.knows(1))
+        val xy = GeoRasterCrs.fromWgs84(32748, -6.9, 107.6)!!
+        assertEquals(-6.9, GeoRasterCrs.toWgs84(32748, xy[0], xy[1])!!.lat, 1e-9)
+    }
 }

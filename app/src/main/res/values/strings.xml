@@ -236,7 +236,7 @@
     <string name="import_many">Many features: as editable layers they can make the app slow. An overlay is recommended.</string>
     <string name="import_choose_again">Choose again</string>
     <string name="import_busy">Finish or cancel the current import first</string>
-    <string name="import_err_unknown">This file type is not supported. Supported: KML, KMZ, Shapefile (zip), GeoJSON, GPX, GeoPackage, CSV, SW Maps, MBTiles, PMTiles.</string>
+    <string name="import_err_unknown">This file type is not supported. Supported: KML, KMZ, Shapefile (zip), GeoJSON, GPX, GeoPackage, CSV, SW Maps, MBTiles, PMTiles, GeoTIFF, GeoPDF.</string>
     <string name="import_err_corrupt">The file is damaged or incomplete.</string>
     <string name="import_err_empty">The file contains no usable features.</string>
     <string name="import_err_too_large">The file is too large to import (limit 200 MB, SW Maps .swmz 2 GB, 200,000 features, 5 million vertices).</string>
@@ -374,4 +374,7 @@
     <string name="export_from">From (2026-11-29)</string>
     <string name="export_to">To (2026-11-29)</string>
     <string name="export_datum_note">The datum is taken as WGS 84: no datum transformation is applied.</string>
+    <string name="import_converting">Turning the image into map tiles. This can take a few minutes.</string>
+    <string name="import_err_no_georef">This image has no position on the map (no georeference).</string>
+    <string name="import_err_compression">The pixels of this image are stored in a way 123Map cannot read.</string>
 </resources>

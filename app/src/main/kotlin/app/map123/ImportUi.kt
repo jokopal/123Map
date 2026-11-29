@@ -58,6 +58,7 @@ import app.map123.core.io.imports.ImportFormat
 import app.map123.core.io.imports.ImportWarning
 import app.map123.core.io.imports.ImportWarningKind
 import app.map123.core.io.imports.ImportedPoint
+import app.map123.core.raster.RasterError
 import app.map123.feature.map.OverlayHit
 import java.text.NumberFormat
 import java.util.Locale
@@ -94,6 +95,16 @@ internal fun problemText(p: ImportProblem): Int = when (p) {
         ImportError.CRS_UNSUPPORTED -> R.string.import_err_crs_unsupported
         ImportError.CSV_COLUMNS_NEEDED -> R.string.import_err_columns
         ImportError.VERSION_UNSUPPORTED -> R.string.import_err_version
+    }
+    is ImportProblem.GeoRaster -> when (p.error) {
+        RasterError.UNKNOWN_FORMAT -> R.string.import_err_unknown
+        RasterError.NO_GEOREF -> R.string.import_err_no_georef
+        RasterError.CRS_NEEDED -> R.string.import_err_crs_needed
+        RasterError.CRS_UNSUPPORTED -> R.string.import_err_crs_unsupported
+        RasterError.UNSUPPORTED_COMPRESSION -> R.string.import_err_compression
+        RasterError.TOO_LARGE -> R.string.import_err_too_large
+        RasterError.ENCRYPTED -> R.string.import_err_encrypted
+        RasterError.CORRUPT, RasterError.CANCELLED -> R.string.import_err_corrupt
     }
     ImportProblem.Host.UNREADABLE -> R.string.import_err_unreadable
     ImportProblem.Host.SEVERAL_FILES -> R.string.import_err_several
@@ -138,12 +149,13 @@ internal fun ImportDialogs(state: ImportState, projectName: String?, actions: Im
             actions.onDismiss,
         )
         is ImportState.Reading -> ProgressDialog(state.name, stringResource(R.string.import_reading), null, actions.onDismiss)
+        is ImportState.Converting -> ProgressDialog(state.name, stringResource(R.string.import_converting), state.fraction, actions.onDismiss)
         is ImportState.Saving -> ProgressDialog(state.name, stringResource(R.string.import_saving), null, null)
         is ImportState.NeedColumns -> CsvColumnsDialog(state, actions)
         is ImportState.Review -> ReviewDialog(state, projectName, actions)
         is ImportState.Raster -> ImportTargetDialog(state.name, actions.onRaster, actions.onDismiss)
         is ImportState.Failed -> FailedDialog(state, actions)
-        is ImportState.Done -> if (state.warnings.isNotEmpty()) DoneDialog(state, actions.onDismiss)
+        is ImportState.Done -> if (state.warnings.isNotEmpty() || state.notes.isNotEmpty()) DoneDialog(state, actions.onDismiss)
         is ImportState.NeedCrs, ImportState.Idle -> Unit
     }
 }
@@ -262,7 +274,12 @@ private fun DoneDialog(state: ImportState.Done, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.msg_imported, state.name)) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Warnings(state.warnings) } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Warnings(state.warnings)
+                state.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) } },
     )
 }

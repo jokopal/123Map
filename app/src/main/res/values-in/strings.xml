@@ -236,7 +236,7 @@
     <string name="import_many">Fiturnya banyak: sebagai layer yang bisa diedit, aplikasi bisa lambat. Disarankan sebagai overlay.</string>
     <string name="import_choose_again">Pilih lagi</string>
     <string name="import_busy">Selesaikan atau batalkan impor yang sedang berjalan dulu</string>
-    <string name="import_err_unknown">Jenis file ini tidak didukung. Yang didukung: KML, KMZ, Shapefile (zip), GeoJSON, GPX, GeoPackage, CSV, SW Maps, MBTiles, PMTiles.</string>
+    <string name="import_err_unknown">Jenis file ini tidak didukung. Yang didukung: KML, KMZ, Shapefile (zip), GeoJSON, GPX, GeoPackage, CSV, SW Maps, MBTiles, PMTiles, GeoTIFF, GeoPDF.</string>
     <string name="import_err_corrupt">File rusak atau tidak lengkap.</string>
     <string name="import_err_empty">File tidak berisi fitur yang bisa dipakai.</string>
     <string name="import_err_too_large">File terlalu besar untuk diimpor (batas 200 MB, SW Maps .swmz 2 GB, 200.000 fitur, 5 juta vertex).</string>
@@ -374,4 +374,7 @@
     <string name="export_from">Dari (2026-11-29)</string>
     <string name="export_to">Sampai (2026-11-29)</string>
     <string name="export_datum_note">Datum dianggap WGS 84: tidak ada transformasi datum.</string>
+    <string name="import_converting">Mengubah gambar menjadi ubin peta. Bisa beberapa menit.</string>
+    <string name="import_err_no_georef">Gambar ini tidak punya posisi di peta (tanpa georeferensi).</string>
+    <string name="import_err_compression">Piksel gambar ini disimpan dengan cara yang belum bisa dibaca 123Map.</string>
 </resources>

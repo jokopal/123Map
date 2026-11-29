@@ -38,6 +38,14 @@ internal class FakeEngine(var reader: (File, String, ImportOptions) -> ImportRes
         return reader(file, displayName, options)
     }
 
+    /** Converts a "raster": a file whose text starts with RASTER. */
+    var converter: (epsg: Int?, dest: File, progress: (Float) -> Unit, cancelled: () -> Boolean) -> List<String> = { _, _, _, _ -> emptyList() }
+
+    override fun isGeoRaster(file: File) = file.readText().startsWith("RASTER")
+
+    override fun convertRaster(file: File, name: String, dest: File, epsg: Int?, progress: (Float) -> Unit, cancelled: () -> Boolean) =
+        converter(epsg, dest, progress, cancelled)
+
     override fun writeOverlay(layer: ImportedLayer, out: File) = writer(layer, out)
 
     override fun importInto(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int) = importer(db, result, layers)

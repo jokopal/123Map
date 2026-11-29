@@ -42,7 +42,10 @@ class ImportIntentTest {
     }
 
     @Test fun unrelatedFilesAndWebLinksAreLeftAlone() {
-        listOf("image/jpeg", "application/pdf", "text/plain", "text/html", "video/mp4").forEach {
+        assertFalse(view("application/pdf")) // most PDFs are not maps; sharing one to 123Map works
+        assertTrue(send("application/pdf"))
+        assertTrue(view("image/tiff") && send("image/tiff"))
+        listOf("image/jpeg", "text/plain", "text/html", "video/mp4").forEach {
             assertFalse(it, view(it))
             assertFalse(it, send(it))
         }
