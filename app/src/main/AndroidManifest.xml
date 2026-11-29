@@ -22,13 +22,100 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <!-- "Open with" (I-02). octet-stream has to be taken whole: WhatsApp and mail apps send most of our formats
+                 as that, under URIs without an extension. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.google-earth.kml+xml" />
+                <data android:mimeType="application/vnd.google-earth.kmz" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/geo+json" />
+                <data android:mimeType="application/vnd.geo+json" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/geopackage+sqlite3" />
+                <data android:mimeType="application/x-sqlite3" />
+                <data android:mimeType="application/vnd.sqlite3" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <!-- Any other type (text/xml, text/plain…) only with one of our extensions. pathPattern does not backtrack,
+                 hence one pattern per number of dots in the name. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.kml" />
+                <data android:pathPattern=".*\\..*\\.kml" />
+                <data android:pathPattern=".*\\..*\\..*\\.kml" />
+                <data android:pathPattern=".*\\.kmz" />
+                <data android:pathPattern=".*\\..*\\.kmz" />
+                <data android:pathPattern=".*\\..*\\..*\\.kmz" />
+                <data android:pathPattern=".*\\.gpx" />
+                <data android:pathPattern=".*\\..*\\.gpx" />
+                <data android:pathPattern=".*\\..*\\..*\\.gpx" />
+                <data android:pathPattern=".*\\.geojson" />
+                <data android:pathPattern=".*\\..*\\.geojson" />
+                <data android:pathPattern=".*\\..*\\..*\\.geojson" />
+                <data android:pathPattern=".*\\.gpkg" />
+                <data android:pathPattern=".*\\..*\\.gpkg" />
+                <data android:pathPattern=".*\\..*\\..*\\.gpkg" />
+                <data android:pathPattern=".*\\.swmz" />
+                <data android:pathPattern=".*\\..*\\.swmz" />
+                <data android:pathPattern=".*\\..*\\..*\\.swmz" />
+                <data android:pathPattern=".*\\.swmaps" />
+                <data android:pathPattern=".*\\..*\\.swmaps" />
+                <data android:pathPattern=".*\\..*\\..*\\.swmaps" />
+                <data android:pathPattern=".*\\.swmt" />
+                <data android:pathPattern=".*\\..*\\.swmt" />
+                <data android:pathPattern=".*\\..*\\..*\\.swmt" />
+                <data android:pathPattern=".*\\.mbtiles" />
+                <data android:pathPattern=".*\\..*\\.mbtiles" />
+                <data android:pathPattern=".*\\..*\\..*\\.mbtiles" />
+                <data android:pathPattern=".*\\.pmtiles" />
+                <data android:pathPattern=".*\\..*\\.pmtiles" />
+                <data android:pathPattern=".*\\..*\\..*\\.pmtiles" />
+                <data android:pathPattern=".*\\.shp" />
+                <data android:pathPattern=".*\\..*\\.shp" />
+                <data android:pathPattern=".*\\..*\\..*\\.shp" />
+            </intent-filter>
+            <!-- "Share to" (I-02) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.google-earth.kml+xml" />
+                <data android:mimeType="application/vnd.google-earth.kmz" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/geo+json" />
+                <data android:mimeType="application/vnd.geo+json" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/geopackage+sqlite3" />
+                <data android:mimeType="application/x-sqlite3" />
+                <data android:mimeType="application/vnd.sqlite3" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
             </intent-filter>
             <meta-data
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"

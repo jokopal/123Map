@@ -46,6 +46,19 @@ class App : Application(), TrackRecordingHost {
         )
     }
 
+    /** The import in progress; keeps going when the screen rotates. */
+    internal val imports: ImportController by lazy {
+        ImportController(
+            engine = CoreImportEngine,
+            documents = ContentDocuments(contentResolver),
+            maps = { mapLayers },
+            project = { write -> collect.importLayers(write) },
+            cacheDir = File(cacheDir, "import"),
+            scope = appScope,
+            dispatcher = Dispatchers.IO,
+        )
+    }
+
     override val trackPositions: Flow<PositionState> by lazy { gnss.session.map { it.position } }
 
     override fun trackProject(): ProjectDb? = collect.currentDb()

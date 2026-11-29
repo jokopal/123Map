@@ -1,8 +1,10 @@
 package app.map123
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,16 +51,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.map123.core.designsystem.HairlineBorder
 import app.map123.core.designsystem.Tokens
+import app.map123.feature.map.Bounds
 import app.map123.feature.map.DownloadState
 import app.map123.feature.map.DownloadStatus
 import app.map123.feature.map.MapLayers
 import app.map123.feature.map.MapSource
-import app.map123.feature.map.OverlayLayer
 import app.map123.feature.map.SourceKind
 import java.text.NumberFormat
 import kotlin.math.roundToInt
@@ -65,9 +74,10 @@ data class LayerPanelActions(
     val onSelectBasemap: (String) -> Unit = {},
     val onRemoveSource: (String) -> Unit = {},
     val onDownload: (MapSource) -> Unit = {},
-    val onZoomTo: (MapSource) -> Unit = {},
+    val onZoomTo: (Bounds) -> Unit = {},
     val onOverlayVisible: (String, Boolean) -> Unit = { _, _ -> },
     val onOverlayOpacity: (String, Float, Boolean) -> Unit = { _, _, _ -> },
+    val onOverlayColor: (String, Int) -> Unit = { _, _ -> },
     val onMoveOverlay: (String, Int) -> Unit = { _, _ -> },
     val onRemoveOverlay: (String) -> Unit = {},
     val onImport: () -> Unit = {},
@@ -97,7 +107,7 @@ fun LayerPanel(layers: MapLayers, download: DownloadState?, actions: LayerPanelA
                     download?.let { DownloadCard(it, actions) }
                     dataSection()
                     SectionTitle(stringResource(R.string.layers_overlays))
-                    if (layers.overlays.isEmpty()) {
+                    if (layers.overlays.isEmpty() && layers.vectors.isEmpty()) {
                         Text(
                             stringResource(R.string.layers_no_overlays),
                             style = MaterialTheme.typography.bodyMedium,
@@ -105,10 +115,18 @@ fun LayerPanel(layers: MapLayers, download: DownloadState?, actions: LayerPanelA
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
-                    // Top of the list = drawn on top, like every GIS layer panel.
-                    val top = layers.overlays.lastIndex
+                    // Top of the list = drawn on top, like every GIS layer panel. Vectors lie above all rasters.
+                    layers.vectors.asReversed().forEachIndexed { i, v ->
+                        OverlayRow(
+                            v.id, v.name, v.visible, v.opacity, v.bounds, canMoveUp = i > 0, canMoveDown = i < layers.vectors.lastIndex, actions,
+                            color = v.color,
+                        )
+                    }
                     layers.overlays.asReversed().forEachIndexed { i, o ->
-                        OverlayRow(o, canMoveUp = i > 0, canMoveDown = i < top, actions)
+                        OverlayRow(
+                            o.source.id, o.source.name, o.visible, o.opacity, o.source.bounds,
+                            canMoveUp = i > 0, canMoveDown = i < layers.overlays.lastIndex, actions,
+                        )
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     SectionTitle(stringResource(R.string.layers_basemap))
@@ -165,8 +183,8 @@ private fun BasemapRow(s: MapSource, selected: Boolean, actions: LayerPanelActio
                 Icon(Icons.Outlined.Download, stringResource(R.string.action_download_area))
             }
         }
-        if (s.bounds != null) {
-            IconButton(onClick = { actions.onZoomTo(s) }) { Icon(Icons.Outlined.ZoomOutMap, stringResource(R.string.action_zoom_to_layer)) }
+        s.bounds?.let { b ->
+            IconButton(onClick = { actions.onZoomTo(b) }) { Icon(Icons.Outlined.ZoomOutMap, stringResource(R.string.action_zoom_to_layer)) }
         }
         if (s.id != MapLayers.OSM_ID && s.id != MapLayers.NONE_ID) {
             IconButton(onClick = { actions.onRemoveSource(s.id) }, Modifier.testTag("remove_${s.id}")) {
@@ -177,31 +195,41 @@ private fun BasemapRow(s: MapSource, selected: Boolean, actions: LayerPanelActio
 }
 
 @Composable
-private fun OverlayRow(o: OverlayLayer, canMoveUp: Boolean, canMoveDown: Boolean, actions: LayerPanelActions) {
-    val id = o.source.id
+private fun OverlayRow(
+    id: String,
+    name: String,
+    visible: Boolean,
+    opacity: Float,
+    bounds: Bounds?,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    actions: LayerPanelActions,
+    color: Int? = null,
+) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("overlay_$id")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
-                checked = o.visible,
+                checked = visible,
                 onCheckedChange = { actions.onOverlayVisible(id, it) },
                 modifier = Modifier.testTag("overlay_visible_$id"),
             )
-            Text(o.source.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (color != null) ColorPick(id, color) { actions.onOverlayColor(id, it) }
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton(onClick = { actions.onMoveOverlay(id, +1) }, enabled = canMoveUp, modifier = Modifier.testTag("overlay_up_$id")) {
                 Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.action_move_up))
             }
             IconButton(onClick = { actions.onMoveOverlay(id, -1) }, enabled = canMoveDown, modifier = Modifier.testTag("overlay_down_$id")) {
                 Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.action_move_down))
             }
-            if (o.source.bounds != null) {
-                IconButton(onClick = { actions.onZoomTo(o.source) }) { Icon(Icons.Outlined.ZoomOutMap, stringResource(R.string.action_zoom_to_layer)) }
+            if (bounds != null) {
+                IconButton(onClick = { actions.onZoomTo(bounds) }, modifier = Modifier.testTag("overlay_zoom_$id")) { Icon(Icons.Outlined.ZoomOutMap, stringResource(R.string.action_zoom_to_layer)) }
             }
             IconButton(onClick = { actions.onRemoveOverlay(id) }, modifier = Modifier.testTag("overlay_remove_$id")) {
                 Icon(Icons.Outlined.Delete, stringResource(R.string.action_remove))
             }
         }
         // Local value while dragging: the map follows live, the file is written once on release.
-        var value by remember(id, o.opacity) { mutableFloatStateOf(o.opacity) }
+        var value by remember(id, opacity) { mutableFloatStateOf(opacity) }
         Row(Modifier.padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.opacity_label, (value * 100).roundToInt()),
@@ -214,6 +242,28 @@ private fun OverlayRow(o: OverlayLayer, canMoveUp: Boolean, canMoveDown: Boolean
                 onValueChangeFinished = { actions.onOverlayOpacity(id, value, true) },
                 modifier = Modifier.weight(1f).testTag("overlay_opacity_$id"),
             )
+        }
+    }
+}
+
+/** Colour of a vector overlay, from the project layer palette. */
+@Composable
+private fun ColorPick(id: String, color: Int, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.action_layer_color)
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag("overlay_color_$id").semantics { contentDescription = label }) {
+            Box(Modifier.size(18.dp).background(Color(color), CircleShape).border(HairlineBorder, CircleShape))
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                LAYER_COLORS.forEachIndexed { i, c ->
+                    Box(
+                        Modifier.size(36.dp).padding(4.dp).background(Color(c), CircleShape).border(HairlineBorder, CircleShape)
+                            .clickable { open = false; onPick(c) }.testTag("overlay_color_${id}_$i"),
+                    )
+                }
+            }
         }
     }
 }
