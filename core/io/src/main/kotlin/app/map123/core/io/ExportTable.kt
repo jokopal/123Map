@@ -1,6 +1,8 @@
 package app.map123.core.io
 
+import app.map123.core.geo.Crs
 import app.map123.core.geo.Geodesy
+import app.map123.core.geo.XY
 import app.map123.core.model.AttributeType
 import app.map123.core.model.Feature
 import app.map123.core.model.GeometryType
@@ -9,6 +11,7 @@ import app.map123.core.model.Track
 import app.map123.core.model.Vertex
 import app.map123.core.storage.MEDIA_DIR
 import app.map123.core.storage.ProjectDb
+import app.map123.core.storage.WGS84_SRS_ID
 import java.io.File
 import java.math.BigDecimal
 import java.time.Instant
@@ -43,7 +46,13 @@ internal class ExportTable(
     val rows: List<ExportRow>,
     /** Track colours, parallel to [rows]; empty for layers. */
     val rowColors: List<Int> = emptyList(),
+    /** CRS of [xy]; the writers of WGS84-only formats ignore it. */
+    val epsg: Int = WGS84_SRS_ID,
 ) {
+    /** Position in the target CRS; [Exporter] has checked that there is one. */
+    fun xy(v: Vertex): XY =
+        Crs.fromWgs84(epsg, v.lat, v.lon) ?: throw ExportException(ExportError.OUTSIDE_CRS, "EPSG:$epsg", 1)
+
     /**
      * Geometry vertices of a row, or null when the geometry is incomplete. A point uses its last vertex (as in the
      * GPKG); a polygon ring is returned open (a closing duplicate of the first vertex is dropped).
@@ -100,10 +109,11 @@ internal fun safeFileName(text: String, fallback: String): String =
     text.trim().map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("")
         .replace(Regex("_+"), "_").trim('_').take(60).ifEmpty { fallback }
 
-/** Reads what the export needs from [db]: live layers (optionally only [layerUuids]) and tracks. */
-internal fun loadTables(db: ProjectDb, layerUuids: Set<String>?, includeTracks: Boolean): List<ExportTable> {
+/** Reads what the export needs from [db]: live layers and tracks, as far as [options] choose them. */
+internal fun loadTables(db: ProjectDb, options: ExportOptions, epsg: Int): List<ExportTable> {
+    val range = (options.from ?: Long.MIN_VALUE)..(options.to ?: Long.MAX_VALUE)
     val mediaRoot = File(db.file.parentFile, MEDIA_DIR)
-    val tables = db.layers().filter { layerUuids == null || it.meta.uuid in layerUuids }.map { layer ->
+    val tables = db.layers().filter { options.layerUuids == null || it.meta.uuid in options.layerUuids }.map { layer ->
         val fields = db.fields(layer.meta.uuid)
         val used = mutableSetOf<String>()
         val core = listOf(Column("name", Kind.TEXT), Column("remarks", Kind.TEXT), Column("uuid", Kind.TEXT), Column("created", Kind.TEXT))
@@ -114,11 +124,11 @@ internal fun loadTables(db: ProjectDb, layerUuids: Set<String>?, includeTracks: 
             GeometryType.LINE -> listOf(Column("n_vertices", Kind.INT), Column("length_m", Kind.REAL, 3))
             GeometryType.POLYGON -> listOf(Column("n_vertices", Kind.INT), Column("area_m2", Kind.REAL, 3), Column("perim_m", Kind.REAL, 3))
         }.map { it.copy(name = uniqueIn(it.name, used)) }
-        val rows = db.features(layer.meta.uuid).map { f -> featureRow(f, fields.map { it.meta.uuid to it.type }, layer.geometryType, mediaRoot) }
-        ExportTable(layer.name, layer.geometryType, layer, core + attrColumns + tail, rows)
+        val rows = db.features(layer.meta.uuid).filter { (it.orderedVertices().firstOrNull()?.time ?: it.meta.createdAt) in range }.map { f -> featureRow(f, fields.map { it.meta.uuid to it.type }, layer.geometryType, mediaRoot) }
+        ExportTable(layer.name, layer.geometryType, layer, core + attrColumns + tail, rows, epsg = epsg)
     }
-    if (!includeTracks) return tables
-    val tracks = db.tracks()
+    if (!options.includeTracks) return tables
+    val tracks = db.tracks().filter { (trackVertices(it).firstOrNull()?.time ?: it.meta.createdAt) in range }
     val trackTable = ExportTable(
         name = "Tracks",
         geometryType = GeometryType.LINE,
@@ -129,6 +139,7 @@ internal fun loadTables(db: ProjectDb, layerUuids: Set<String>?, includeTracks: 
         ),
         rows = tracks.map { trackRow(it) },
         rowColors = tracks.map { it.color },
+        epsg = epsg,
     )
     return tables + trackTable
 }
@@ -163,8 +174,10 @@ private fun featureRow(f: Feature, fields: List<Pair<String, AttributeType>>, ty
     return ExportRow(f.name, f.remarks, core + attrs + tail, vertices, media)
 }
 
+private fun trackVertices(t: Track) = t.vertices.filter { !it.meta.deleted }.sortedBy { it.seq }
+
 private fun trackRow(t: Track): ExportRow {
-    val v = t.vertices.filter { !it.meta.deleted }.sortedBy { it.seq }
+    val v = trackVertices(t)
     val length = if (v.size >= 2) Geodesy.length(v.map { it.toLatLon() }) else null
     val values = listOf(
         t.name, t.remarks, t.meta.uuid, isoTime(t.meta.createdAt), v.size, length,
