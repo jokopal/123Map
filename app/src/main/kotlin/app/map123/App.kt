@@ -1,20 +1,56 @@
 package app.map123
 
 import android.app.Application
+import android.content.Context
+import androidx.core.content.edit
+import app.map123.core.storage.ProjectDb
+import app.map123.core.storage.ProjectStore
+import app.map123.feature.collect.CollectController
+import app.map123.feature.collect.GnssContext
+import app.map123.feature.collect.TrackRecordingHost
 import app.map123.feature.map.MapLayersRepository
 import app.map123.feature.map.MapLibreSetup
+import app.map123.gnss.nmea.PositionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.io.File
+import java.util.UUID
 
-class App : Application() {
+class App : Application(), TrackRecordingHost {
     /** Process scope: an area download keeps going when the layer panel closes. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val mapLayers: MapLayersRepository by lazy {
         MapLayersRepository.create(File(filesDir, "maps"), appScope)
     }
+
+    /** Lives with the process, so a recording track keeps its receiver when the screen is gone. */
+    val gnss: GnssController by lazy { GnssController(this, mainScope) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val collect: CollectController by lazy {
+        val prefs = getSharedPreferences("collect", Context.MODE_PRIVATE)
+        val device = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also { prefs.edit { putString("device_id", it) } }
+        CollectController(
+            store = ProjectStore(File(filesDir, "projects"), device),
+            positions = trackPositions,
+            latest = { gnss.session.value.position },
+            prefs = prefs,
+            scope = mainScope,
+            dispatcher = Dispatchers.IO.limitedParallelism(1),
+        )
+    }
+
+    override val trackPositions: Flow<PositionState> by lazy { gnss.session.map { it.position } }
+
+    override fun trackProject(): ProjectDb? = collect.currentDb()
+
+    override fun trackGnssContext(): GnssContext = collect.settings.value.gnssContext()
 
     override fun onCreate() {
         super.onCreate()

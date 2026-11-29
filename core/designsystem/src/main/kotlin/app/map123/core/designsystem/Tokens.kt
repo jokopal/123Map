@@ -33,6 +33,8 @@ object Tokens {
     /** Floating surfaces over the map: near-opaque so text stays readable in sunlight. */
     const val glass: Long = 0xF5FFFFFF
     const val glassStrip: Long = 0xF5F7F4F9
+    /** REC indicator on the dark top bar. */
+    const val recording: Long = 0xFFFF8A80
     const val trackLine: Long = 0xFF4A1F5E
     const val trackCasing: Long = 0xFFFFFFFF
     const val stationFill: Long = 0xFFFFFFFF

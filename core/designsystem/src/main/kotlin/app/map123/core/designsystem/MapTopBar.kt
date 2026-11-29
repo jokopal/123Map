@@ -43,9 +43,11 @@ fun MapTopBar(
     onRecord: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    recording: Boolean = false,
     menu: @Composable () -> Unit = {},
 ) {
     val fg = Color(Tokens.onTopBar)
+    val rec = if (recording) Color(Tokens.recording) else fg
     Row(
         modifier = modifier
             .testTag("map_top_bar")
@@ -77,8 +79,8 @@ fun MapTopBar(
         }
         IconButton(onClick = onRecord) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Outlined.Timeline, contentDescription = stringResource(R.string.cd_record_track), tint = fg)
-                Text(stringResource(R.string.rec_label), color = fg, fontSize = 9.sp, lineHeight = 9.sp)
+                Icon(Icons.Outlined.Timeline, contentDescription = stringResource(R.string.cd_record_track), tint = rec)
+                Text(stringResource(R.string.rec_label), color = rec, fontSize = 9.sp, lineHeight = 9.sp)
             }
         }
         // The Box anchors a DropdownMenu passed in [menu] to the menu button.

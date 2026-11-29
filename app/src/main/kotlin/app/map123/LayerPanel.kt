@@ -78,7 +78,7 @@ data class LayerPanelActions(
 )
 
 @Composable
-fun LayerPanel(layers: MapLayers, download: DownloadState?, actions: LayerPanelActions) {
+fun LayerPanel(layers: MapLayers, download: DownloadState?, actions: LayerPanelActions, dataSection: @Composable () -> Unit = {}) {
     Dialog(onDismissRequest = actions.onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().testTag("layer_panel"), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
@@ -95,6 +95,7 @@ fun LayerPanel(layers: MapLayers, download: DownloadState?, actions: LayerPanelA
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp),
                 ) {
                     download?.let { DownloadCard(it, actions) }
+                    dataSection()
                     SectionTitle(stringResource(R.string.layers_overlays))
                     if (layers.overlays.isEmpty()) {
                         Text(
