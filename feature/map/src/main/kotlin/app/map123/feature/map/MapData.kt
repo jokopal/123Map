@@ -1,0 +1,98 @@
+package app.map123.feature.map
+
+import app.map123.core.model.Feature
+import app.map123.core.model.GeometryType
+import app.map123.core.model.LatLon
+import app.map123.core.model.Layer
+import app.map123.core.model.Track
+import java.util.Locale
+
+/** A collected feature under the finger. */
+data class MapHit(val layerUuid: String, val featureUuid: String)
+
+/** GeoJSON drawn above the raster layers: finished [features], and the [sketch] being collected. */
+data class MapData(val features: String = EMPTY, val sketch: String = EMPTY) {
+    companion object {
+        const val EMPTY = """{"type":"FeatureCollection","features":[]}"""
+        internal const val LAYER = "l"
+        internal const val FEATURE = "u"
+        internal const val COLOR = "c"
+        internal const val FILL = "f"
+        internal const val WIDTH = "w"
+
+        /** Visible layers in drawing order, tracks on top; [hidden] (the open feature) is drawn by [sketch] instead. */
+        fun features(layers: List<Layer>, features: Map<String, List<Feature>>, tracks: List<Track>, hidden: String?): String {
+            val parts = ArrayList<String>()
+            for (layer in layers) {
+                if (!layer.visible) continue
+                for (f in features[layer.meta.uuid].orEmpty()) {
+                    if (f.meta.uuid == hidden) continue
+                    val points = f.orderedVertices().map { it.toLatLon() }
+                    geometry(f.geometryType, points)?.let { parts += item(it, layer.color, layer.fillColor, layer.lineWidth, layer.meta.uuid, f.meta.uuid) }
+                }
+            }
+            for (t in tracks) {
+                val points = t.vertices.filter { !it.meta.deleted }.sortedBy { it.seq }.map { it.toLatLon() }
+                if (points.size >= 2) parts += item(geometry(GeometryType.LINE, points)!!, t.color, t.color, TRACK_WIDTH, null, null)
+            }
+            return collection(parts)
+        }
+
+        /** The open line/polygon with its vertices, the live track, and the averaging mean. */
+        fun sketch(open: Feature?, layer: Layer?, liveTrack: List<LatLon>, trackColor: Int, mean: LatLon?, meanColor: Int): String {
+            val parts = ArrayList<String>()
+            if (liveTrack.size >= 2) parts += item(geometry(GeometryType.LINE, liveTrack)!!, trackColor, trackColor, TRACK_WIDTH, null, null)
+            if (open != null && layer != null) {
+                val points = open.orderedVertices().map { it.toLatLon() }
+                // Two vertices of a polygon are still a line.
+                if (points.size >= 2) {
+                    val shape = if (open.geometryType == GeometryType.POLYGON && points.size < 3) GeometryType.LINE else open.geometryType
+                    parts += item(geometry(shape, points)!!, layer.color, layer.fillColor, layer.lineWidth, null, null)
+                }
+                points.forEach { parts += item(point(it), layer.color, layer.fillColor, layer.lineWidth, null, null) }
+            }
+            mean?.let { parts += item(point(it), meanColor, meanColor, TRACK_WIDTH, null, null) }
+            return collection(parts)
+        }
+
+        /** Extent of everything drawn, or null when there is nothing. */
+        fun bounds(layers: List<Layer>, features: Map<String, List<Feature>>, tracks: List<Track>): Bounds? {
+            var w = Double.MAX_VALUE
+            var s = Double.MAX_VALUE
+            var e = -Double.MAX_VALUE
+            var n = -Double.MAX_VALUE
+            val visible = layers.filter { it.visible }.flatMap { features[it.meta.uuid].orEmpty() }.flatMap { it.vertices }
+            for (v in visible.asSequence() + tracks.asSequence().flatMap { it.vertices }) {
+                if (v.meta.deleted) continue
+                w = minOf(w, v.lon); e = maxOf(e, v.lon); s = minOf(s, v.lat); n = maxOf(n, v.lat)
+            }
+            return if (w > e) null else Bounds(w, s, e, n)
+        }
+
+        private const val TRACK_WIDTH = 3f
+
+        private fun collection(parts: List<String>) =
+            if (parts.isEmpty()) EMPTY else parts.joinToString(",", """{"type":"FeatureCollection","features":[""", "]}")
+
+        private fun coord(p: LatLon) = "[${p.lon},${p.lat}]"
+
+        private fun point(p: LatLon) = """{"type":"Point","coordinates":${coord(p)}}"""
+
+        private fun geometry(type: GeometryType, p: List<LatLon>): String? = when (type) {
+            GeometryType.POINT -> p.lastOrNull()?.let(::point)
+            GeometryType.LINE ->
+                if (p.size < 2) null else """{"type":"LineString","coordinates":[${p.joinToString(",") { coord(it) }}]}"""
+            GeometryType.POLYGON ->
+                if (p.size < 3) null else """{"type":"Polygon","coordinates":[[${(p + p.first()).joinToString(",") { coord(it) }}]]}"""
+        }
+
+        private fun item(geometry: String, color: Int, fill: Int, width: Float, layer: String?, feature: String?): String {
+            val ids = if (layer != null && feature != null) ""","$LAYER":"$layer","$FEATURE":"$feature"""" else ""
+            return """{"type":"Feature","geometry":$geometry,"properties":{"$COLOR":"${rgba(color)}","$FILL":"${rgba(fill)}","$WIDTH":$width$ids}}"""
+        }
+
+        internal fun rgba(argb: Int): String = String.format(
+            Locale.ROOT, "rgba(%d,%d,%d,%.3f)", (argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, ((argb ushr 24) and 0xFF) / 255.0,
+        )
+    }
+}

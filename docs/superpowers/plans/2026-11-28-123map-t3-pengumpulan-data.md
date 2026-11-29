@@ -107,3 +107,13 @@ Semua dalam satu transaksi, geometri dibangun ulang dari `m123_vertices`:
   - menulis contoh semua format lewat `ExporterTest.writeSamplesForGdal`;
   - lalu, di image `ghcr.io/osgeo/gdal:ubuntu-small-3.11.4`, menjalankan `ogrinfo -al -so` untuk setiap file dan `validate_gpkg.py` untuk GPKG;
   - `scripts/verify_export.py` memeriksa jumlah fitur, tipe geometri, field/nilai, validitas geometri, dan round trip `ogr2ogr` ke GPKG.
+
+## Status 2026-11-29
+
+- **T3a selesai.** `verify-export.sh`: 27 pemeriksaan layer, 0 gagal. Perbaikan saat tinjauan: satu epoch receiver datang sebagai beberapa pembaruan (GGA, GST, GSV), sehingga rata-rata menghitungnya berkali-kali. `PositionState.epoch` kini menandai epoch, dan `PointAverager`/`StreamingFilter` menghitungnya sekali.
+- **T3b selesai (belum diuji di HP).**
+  - `feature:collect`: `CollectController` (proyek terbuka, satu dispatcher berurutan, rata-rata, streaming, edit, undo), `CollectSettings`.
+  - `feature:map`: `MapData` (GeoJSON fitur + sketsa), ketukan peta → fitur.
+  - `app`: `GnssController` dan `CollectController` hidup di `App` (dulu ViewModel), supaya track tetap punya receiver saat layar hilang. `CollectPanel`, `FeatureForm`, `ProjectDialogs`, `CollectHost`, `Sharing`.
+- **Dipindah ke bagian berikutnya:** rentang waktu ekspor (E-03), duplikasi proyek dan jumlah fitur di daftar (P-01), label/simbol/urutan layer (P-02), pulihkan cadangan (P-07), alat ukur (C-11), titik foto (C-09).
+- **Catatan tes:** AlertDialog berisi kolom teks tidak pernah idle pada Robolectric `GraphicsMode.NATIVE`; tes yang sama lulus pada mode bawaan. Penyebabnya tidak ditelusuri; dialog itu diuji di `ProjectDialogsTest` (mode bawaan).

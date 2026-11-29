@@ -1,5 +1,6 @@
 package app.map123.feature.map
 
+import android.graphics.RectF
 import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -30,12 +31,20 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
 import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -47,15 +56,19 @@ import kotlin.math.max
 fun MapScreen(
     modifier: Modifier = Modifier,
     layers: MapLayers = MapLayers(),
+    data: MapData = MapData(),
     /** False when the host shows the credits itself (the main screen does, on its baseline strip). */
     showAttribution: Boolean = true,
     onReady: (MapCommands) -> Unit = {},
     onCameraChanged: (CameraInfo) -> Unit = {},
+    /** A tap, with the collected features under it (topmost first). */
+    onMapClick: (lat: Double, lon: Double, hits: List<MapHit>) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentOnReady by rememberUpdatedState(onReady)
     val currentOnCamera by rememberUpdatedState(onCameraChanged)
+    val currentOnClick by rememberUpdatedState(onMapClick)
     val currentLayers by rememberUpdatedState(layers)
     val holder = remember { MapHolder() }
     val mapView = remember {
@@ -79,12 +92,19 @@ fun MapScreen(
                 holder.onReady = { currentOnReady(it) }
                 map.addOnCameraMoveListener { holder.emitCamera() }
                 map.addOnCameraIdleListener { holder.emitCamera() }
+                map.addOnMapClickListener { at ->
+                    currentOnClick(at.latitude, at.longitude, holder.hits(at, TOUCH_DP * density))
+                    true
+                }
                 holder.load(currentLayers, first = true)
             }
         }
     }
     // Opacity/visibility changes are applied in place; a different set of sources rebuilds the style.
-    SideEffect { holder.update(layers) }
+    SideEffect {
+        holder.update(layers)
+        holder.update(data)
+    }
     DisposableEffect(lifecycle, mapView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -114,6 +134,9 @@ fun MapScreen(
     }
 }
 
+private const val TOUCH_DP = 14f
+private const val MIN_SPAN_DEG = 0.0002 // about 20 m
+private const val TINY_ZOOM = 18.0
 private const val POSITION_SOURCE = "app-position"
 private const val POSITION_LAYER = "app-position-dot"
 
@@ -126,6 +149,8 @@ private class MapHolder {
     var appliedKey: String? = null
     var lastPosition: Triple<Double, Double, Int>? = null
     private var latest: MapLayers? = null
+    private var data = MapData()
+    private var shown: MapData? = null
 
     fun update(layers: MapLayers) {
         latest = layers
@@ -133,12 +158,36 @@ private class MapHolder {
         if (LayerStyle.structureKey(layers) != appliedKey) load(layers, first = false) else style?.let { applyPaint(it, layers) }
     }
 
+    fun update(data: MapData) {
+        this.data = data
+        style?.let(::applyData)
+    }
+
+    private fun applyData(style: Style) {
+        if (!style.isFullyLoaded) return
+        if (shown?.features != data.features) style.getSourceAs<GeoJsonSource>(DATA_SOURCE)?.setGeoJson(data.features)
+        if (shown?.sketch != data.sketch) style.getSourceAs<GeoJsonSource>(SKETCH_SOURCE)?.setGeoJson(data.sketch)
+        shown = data
+    }
+
+    fun hits(at: LatLng, radiusPx: Float): List<MapHit> {
+        val map = map ?: return emptyList()
+        val p = map.projection.toScreenLocation(at)
+        val box = RectF(p.x - radiusPx, p.y - radiusPx, p.x + radiusPx, p.y + radiusPx)
+        return map.queryRenderedFeatures(box, *DATA_LAYERS).mapNotNull { f ->
+            val layer = f.getStringProperty(MapData.LAYER) ?: return@mapNotNull null
+            MapHit(layer, f.getStringProperty(MapData.FEATURE) ?: return@mapNotNull null)
+        }.distinct()
+    }
+
     fun load(layers: MapLayers, first: Boolean) {
         val map = map ?: return
         appliedKey = LayerStyle.structureKey(layers)
         val camera = if (first) null else map.cameraPosition
         style = null
+        shown = null
         map.setStyle(Style.Builder().fromJson(LayerStyle.build(layers, includeCamera = first))) { style ->
+            addDataLayers(style)
             style.addSource(GeoJsonSource(POSITION_SOURCE))
             style.addLayer(
                 CircleLayer(POSITION_LAYER, POSITION_SOURCE).withProperties(
@@ -154,6 +203,7 @@ private class MapHolder {
                 .zoom(BaseMapStyles.DEFAULT_ZOOM)
                 .build()
             this.style = style
+            applyData(style)
             // Opacity/visibility changed while the style was loading still applies.
             latest?.takeIf { LayerStyle.structureKey(it) == appliedKey }?.let { applyPaint(style, it) }
             val commands = MapLibreMapCommands(map, style, this)
@@ -174,6 +224,40 @@ private class MapHolder {
     }
 }
 
+private const val DATA_SOURCE = "app-data"
+private const val SKETCH_SOURCE = "app-sketch"
+private val DATA_LAYERS = arrayOf("app-data-point", "app-data-line", "app-data-fill")
+
+/** Collected features, then the sketch being collected, above every raster layer and below the position dot. */
+private fun addDataLayers(style: Style) {
+    fun color(key: String) = Expression.toColor(Expression.get(key))
+    val isPolygon = Expression.eq(Expression.geometryType(), Expression.literal("Polygon"))
+    val isPoint = Expression.eq(Expression.geometryType(), Expression.literal("Point"))
+    style.addSource(GeoJsonSource(DATA_SOURCE))
+    style.addSource(GeoJsonSource(SKETCH_SOURCE))
+    for ((prefix, source) in listOf("app-data" to DATA_SOURCE, "app-sketch" to SKETCH_SOURCE)) {
+        style.addLayer(
+            FillLayer("$prefix-fill", source).withProperties(fillColor(color(MapData.FILL))).withFilter(isPolygon),
+        )
+        style.addLayer(
+            LineLayer("$prefix-line", source).withProperties(
+                lineColor(color(MapData.COLOR)),
+                lineWidth(Expression.toNumber(Expression.get(MapData.WIDTH))),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            ),
+        )
+        style.addLayer(
+            CircleLayer("$prefix-point", source).withProperties(
+                circleRadius(if (source == DATA_SOURCE) 6f else 4f),
+                circleColor(color(MapData.COLOR)),
+                circleStrokeColor(android.graphics.Color.WHITE),
+                circleStrokeWidth(1.5f),
+            ).withFilter(isPoint),
+        )
+    }
+}
+
 private class MapLibreMapCommands(private val map: MapLibreMap, private val style: Style, private val holder: MapHolder) : MapCommands {
     override fun zoomIn() = map.animateCamera(CameraUpdateFactory.zoomIn())
     override fun zoomOut() = map.animateCamera(CameraUpdateFactory.zoomOut())
@@ -185,6 +269,9 @@ private class MapLibreMapCommands(private val map: MapLibreMap, private val styl
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), max(map.cameraPosition.zoom, minZoom)), 800)
 
     override fun fitBounds(bounds: Bounds) {
+        if (bounds.east - bounds.west < MIN_SPAN_DEG && bounds.north - bounds.south < MIN_SPAN_DEG) {
+            return centerOn((bounds.north + bounds.south) / 2, (bounds.east + bounds.west) / 2, TINY_ZOOM)
+        }
         val b = LatLngBounds.from(bounds.north.coerceAtMost(MAX_LAT), bounds.east, bounds.south.coerceAtLeast(-MAX_LAT), bounds.west)
         map.animateCamera(CameraUpdateFactory.newLatLngBounds(b, 48), 1200)
     }

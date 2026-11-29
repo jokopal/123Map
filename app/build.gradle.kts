@@ -55,9 +55,10 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:map"))
+    implementation(project(":feature:collect"))
+    implementation(project(":core:io"))
     implementation(project(":gnss:transport"))
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

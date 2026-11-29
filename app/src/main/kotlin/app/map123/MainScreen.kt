@@ -99,6 +99,16 @@ fun MainScreen(
     /** Credits of the visible map sources; shown on the baseline strip. Null = OSM default. */
     attribution: String? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    projectName: String? = null,
+    /** Status line while a track is being recorded; null otherwise. */
+    recording: String? = null,
+    onRecord: (() -> Unit)? = null,
+    onHub: (() -> Unit)? = null,
+    onProjects: () -> Unit = {},
+    onExport: () -> Unit = {},
+    onCollectSettings: () -> Unit = {},
+    /** Docked below the map in place of the tool wheel (collecting data). */
+    panel: (@Composable () -> Unit)? = null,
     mapContent: @Composable () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -113,9 +123,10 @@ fun MainScreen(
         Column(Modifier.fillMaxSize()) {
             MapTopBar(
                 title = stringResource(R.string.app_name),
-                subtitle = stringResource(R.string.no_project),
+                subtitle = recording ?: projectName ?: stringResource(R.string.no_project),
+                recording = recording != null,
                 onLayers = onLayers ?: comingSoon,
-                onRecord = comingSoon,
+                onRecord = onRecord ?: comingSoon,
                 onMenu = { menuOpen = true },
                 menu = {
                     GnssSourceMenu(
@@ -126,6 +137,9 @@ fun MainScreen(
                         usbName = usbName,
                         onSelect = { menuOpen = false; onGnssSourceChange(it) },
                         onNtrip = { menuOpen = false; onNtrip() },
+                        onProjects = { menuOpen = false; onProjects() },
+                        onExport = { menuOpen = false; onExport() },
+                        onCollectSettings = { menuOpen = false; onCollectSettings() },
                         onDismiss = { menuOpen = false },
                     )
                 },
@@ -145,8 +159,11 @@ fun MainScreen(
                         attribution = attribution ?: stringResource(app.map123.feature.map.R.string.osm_attribution),
                         actions = actions,
                         comingSoon = comingSoon,
+                        onHub = onHub ?: comingSoon,
+                        showWheel = panel == null,
                     )
                 }
+                panel?.invoke()
             }
         }
         SnackbarHost(
@@ -177,6 +194,8 @@ private fun MapOverlay(
     attribution: String,
     actions: MapActions,
     comingSoon: () -> Unit,
+    onHub: () -> Unit,
+    showWheel: Boolean,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Short map areas (landscape phones): navigation cards go side by side.
@@ -196,7 +215,7 @@ private fun MapOverlay(
 
         val sideRoom = (if (compact) SideColumn * 2 + 8.dp else SideColumn) + Gap * 2
         val radius = min(min(112.dp, (maxWidth - sideRoom * 2) / 2), maxHeight * 0.42f)
-        ToolWheel(
+        if (showWheel) ToolWheel(
             items = listOf(
                 WheelItem(Icons.Outlined.Straighten, stringResource(R.string.cd_measure_distance), comingSoon),
                 WheelItem(Icons.Outlined.SquareFoot, stringResource(R.string.cd_measure_area), comingSoon),
@@ -205,7 +224,7 @@ private fun MapOverlay(
             ),
             hubIcon = Icons.Outlined.Edit,
             hubContentDescription = stringResource(R.string.cd_edit),
-            onHub = comingSoon,
+            onHub = onHub,
             radius = radius,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = BaselineHeight),
         )
@@ -277,9 +296,16 @@ private fun GnssSourceMenu(
     usbName: String?,
     onSelect: (GnssSourceKind) -> Unit,
     onNtrip: () -> Unit,
+    onProjects: () -> Unit,
+    onExport: () -> Unit,
+    onCollectSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.menu_projects)) }, onClick = onProjects)
+        DropdownMenuItem(text = { Text(stringResource(R.string.menu_export)) }, onClick = onExport)
+        DropdownMenuItem(text = { Text(stringResource(R.string.collect_settings)) }, onClick = onCollectSettings)
+        HorizontalDivider()
         Text(
             stringResource(R.string.menu_gnss_source),
             style = MaterialTheme.typography.labelLarge,

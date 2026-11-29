@@ -3,8 +3,6 @@ package app.map123
 import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import app.map123.gnss.ntrip.NtripClient
 import app.map123.gnss.ntrip.NtripConfig
 import app.map123.gnss.ntrip.NtripVersion
@@ -21,6 +19,7 @@ import app.map123.gnss.transport.UsbGnssSource
 import app.map123.gnss.transport.UsbReceiver
 import app.map123.gnss.transport.parseHostPort
 import app.map123.gnss.transport.gnssSession
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,11 +45,11 @@ private const val KEY_NTRIP_PASS = "ntrip_pass" // private app storage; Keystore
 private const val KEY_NTRIP_VERSION = "ntrip_version"
 
 /**
- * Owns the GNSS connection so it survives rotation. The session stops 5 s after the UI stops collecting
- * (app in background); background recording arrives with the foreground service (C-08).
+ * Owns the GNSS connection for the whole process, so rotation and the track service share one receiver. The session
+ * stops 5 s after the last collector (screen or track service) is gone, and then forgets its last position.
  * Remembers the last source, receiver and NTRIP profile (G-09).
  */
-class GnssViewModel(app: Application) : AndroidViewModel(app) {
+class GnssController(private val app: Application, scope: CoroutineScope) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private val _source = MutableStateFlow(
@@ -80,8 +79,9 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
     private val _ntripEnabled = MutableStateFlow(false)
     val ntripEnabled: StateFlow<Boolean> = _ntripEnabled.asStateFlow()
 
-    private val locationPermitted = MutableStateFlow(false)
-    private val bluetoothPermitted = MutableStateFlow(false)
+    // Known without the screen too: the track service may be restarted on its own.
+    private val locationPermitted = MutableStateFlow(hasLocationPermission(app))
+    private val bluetoothPermitted = MutableStateFlow(hasBluetoothPermission(app))
 
     private data class Selection(val kind: GnssSourceKind, val device: PairedDevice?, val tcp: String?, val usb: UsbReceiver?, val baud: Int)
 
@@ -93,15 +93,15 @@ class GnssViewModel(app: Application) : AndroidViewModel(app) {
         combine(_ntripEnabled, _ntripProfile) { on, profile -> if (on) profile else null },
     ) { sel, location, bluetooth, ntrip ->
         val source = when (sel.kind) {
-            GnssSourceKind.INTERNAL -> if (location) InternalGnssSource(getApplication()) else null
-            GnssSourceKind.BLUETOOTH -> if (bluetooth && sel.device != null) BluetoothGnssSource(getApplication(), sel.device.address) else null
-            GnssSourceKind.USB -> sel.usb?.let { UsbGnssSource(getApplication(), it, sel.baud) }
+            GnssSourceKind.INTERNAL -> if (location) InternalGnssSource(app) else null
+            GnssSourceKind.BLUETOOTH -> if (bluetooth && sel.device != null) BluetoothGnssSource(app, sel.device.address) else null
+            GnssSourceKind.USB -> sel.usb?.let { UsbGnssSource(app, it, sel.baud) }
             GnssSourceKind.TCP -> sel.tcp?.let(::parseHostPort)?.let { (h, p) -> TcpGnssSource(h, p) }
             GnssSourceKind.SIMULATOR -> SimulatorSource()
         }
         source to ntrip
     }.flatMapLatest { (source, ntrip) -> gnssSession(source, ntrip) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GnssSessionState())
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), GnssSessionState())
 
     fun setPermissions(location: Boolean, bluetooth: Boolean) {
         locationPermitted.value = location

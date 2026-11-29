@@ -37,11 +37,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
 import app.map123.core.designsystem.fixColor
+import app.map123.core.designsystem.Tokens
 import app.map123.core.geo.ScaleBar
+import app.map123.core.model.LatLon
+import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.BaseMapStyles
 import app.map123.feature.map.Bounds
 import app.map123.feature.map.DownloadForbiddenException
@@ -52,6 +54,7 @@ import app.map123.feature.map.LayerStyle
 import app.map123.feature.map.MapSource
 import app.map123.feature.map.CameraInfo
 import app.map123.feature.map.MapCommands
+import app.map123.feature.map.MapData
 import app.map123.feature.map.MapScreen
 import app.map123.gnss.nmea.PositionState
 import app.map123.gnss.ntrip.NtripFailure
@@ -73,10 +76,10 @@ private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCAT
 private fun granted(context: Context, permission: String) =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-private fun hasLocationPermission(context: Context) = LOCATION_PERMISSIONS.any { granted(context, it) }
+internal fun hasLocationPermission(context: Context) = LOCATION_PERMISSIONS.any { granted(context, it) }
 
 /** Android 12+ needs BLUETOOTH_CONNECT at runtime; older versions grant Bluetooth at install. */
-private fun hasBluetoothPermission(context: Context) =
+internal fun hasBluetoothPermission(context: Context) =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.S || granted(context, Manifest.permission.BLUETOOTH_CONNECT)
 
 class MainActivity : ComponentActivity() {
@@ -103,8 +106,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewModel = viewModel()) {
+private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val context = LocalContext.current
+    val app = context.applicationContext as App
+    val vm = app.gnss
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var commands by remember { mutableStateOf<MapCommands?>(null) }
@@ -120,13 +125,18 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
     val ntripEnabled by vm.ntripEnabled.collectAsStateWithLifecycle()
     val position = session.position
 
+    val collect = app.collect
+    val collected by collect.state.collectAsStateWithLifecycle()
+    val track by TrackRecordingService.state.collectAsStateWithLifecycle()
+    val ui = rememberCollectUi()
+
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
     var showTcp by remember { mutableStateOf(false) }
     var showUsb by remember { mutableStateOf(false) }
     var showDetail by rememberSaveable { mutableStateOf(false) }
 
-    val layersRepo = remember { (context.applicationContext as App).mapLayers }
+    val layersRepo = app.mapLayers
     val layers by layersRepo.layers.collectAsStateWithLifecycle()
     val download by layersRepo.download.collectAsStateWithLifecycle()
     var showLayers by rememberSaveable { mutableStateOf(false) }
@@ -201,7 +211,11 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
             zoomIn = { commands?.zoomIn() },
             zoomOut = { commands?.zoomOut() },
             resetNorth = { commands?.resetNorth() },
-            zoomToData = { commands?.flyTo(BaseMapStyles.DEFAULT_LAT, BaseMapStyles.DEFAULT_LON, BaseMapStyles.DEFAULT_ZOOM) },
+            zoomToData = {
+                val s = collect.state.value
+                val b = MapData.bounds(s.layers, s.features, s.tracks)
+                if (b != null) commands?.fitBounds(b) else commands?.flyTo(BaseMapStyles.DEFAULT_LAT, BaseMapStyles.DEFAULT_LON, BaseMapStyles.DEFAULT_ZOOM)
+            },
             myLocation = {
                 val p = vm.session.value.position
                 val lat = p.lat
@@ -217,6 +231,27 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
             },
         )
     }
+
+    // Rebuilt only when the drawn parts change: finished features rarely, the sketch with every vertex.
+    val openUuid = collected.open?.meta?.uuid
+    val drawn = remember(collected.layers, collected.features, collected.tracks, openUuid) {
+        MapData.features(collected.layers, collected.features, collected.tracks, openUuid)
+    }
+    val averaging = collected.averaging
+    val meanLat = averaging?.meanLat
+    val meanLon = averaging?.meanLon
+    val openLayer = collected.layers.firstOrNull { it.meta.uuid == collected.open?.layerUuid }
+    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon) {
+        MapData.sketch(
+            collected.open, openLayer, collected.liveTrack, Tokens.trackLine.toInt(),
+            if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.primary.toInt(),
+        )
+    }
+    val toggleTrack = rememberTrackToggle(
+        ui, collect, hasLocation = { hasLocationPermission(context) }, askLocation = { locationLauncher.launch(LOCATION_PERMISSIONS) },
+        message = { message(it) },
+    )
+    val needsProject = stringResource(R.string.msg_export_needs_project)
 
     MainScreen(
         gnss = session.toBadge(),
@@ -243,8 +278,23 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
         onLayers = { showLayers = true },
         attribution = LayerStyle.attribution(layers),
         snackbar = snackbar,
+        projectName = collected.projectName.takeIf { collected.projectUuid != null },
+        recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM)) else null,
+        onRecord = toggleTrack,
+        onHub = { ui.onHub(collect.state.value) },
+        onProjects = { ui.projects = true },
+        onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
+        onCollectSettings = { ui.settings = true },
+        panel = collectPanel(ui, collect, collected),
     ) {
-        MapScreen(layers = layers, showAttribution = false, onReady = { commands = it }, onCameraChanged = { camera = it })
+        MapScreen(
+            layers = layers,
+            data = MapData(drawn, sketch),
+            showAttribution = false,
+            onReady = { commands = it },
+            onCameraChanged = { camera = it },
+            onMapClick = { lat, lon, hits -> ui.onMapClick(collect, lat, lon, hits) },
+        )
     }
 
     if (showLayers) {
@@ -253,6 +303,14 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
         LayerPanel(
             layers = layers,
             download = download,
+            dataSection = {
+                DataLayersSection(
+                    collected,
+                    onVisible = { l, v -> collect.updateLayer(l.copy(visible = v)) },
+                    onEdit = { ui.layerEdit = LayerEdit(it) },
+                    onAdd = { ui.layerEdit = LayerEdit(null) },
+                )
+            },
             actions = LayerPanelActions(
                 onClose = { showLayers = false },
                 onSelectBasemap = layersRepo::selectBasemap,
@@ -279,6 +337,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>, vm: GnssViewMod
             ),
         )
     }
+    CollectHost(ui, collect, collected) { message(it) }
+
     if (showOnline) {
         OnlineSourceDialog(onAdd = { s, overlay -> layersRepo.addSource(s, overlay); showOnline = false }, onDismiss = { showOnline = false })
     }

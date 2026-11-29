@@ -24,7 +24,8 @@ class TrackRecorder(
     /** Recorded length in metres. */
     var lengthM: Double = 0.0
         private set
-    private var last: LatLon? = null
+    var last: LatLon? = null
+        private set
 
     fun start(name: String, color: Int): Track {
         check(track == null) { "already recording" }
