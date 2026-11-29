@@ -25,8 +25,9 @@ object Importer {
         try {
             if (!file.isFile) corrupt("no such file")
             if (file.length() == 0L) throw ImportException(ImportError.EMPTY)
-            if (file.length() > limits.maxBytes) tooLarge("bytes")
             val format = FormatDetector.detect(file, displayName, limits) ?: throw ImportException(ImportError.UNKNOWN_FORMAT, displayName)
+            // SwMapsReader has limits of its own: an archive with photos may be far larger.
+            if (format != ImportFormat.SWMAPS && file.length() > limits.maxBytes) tooLarge("bytes")
             read(file, displayName, format, ImportContext(options, limits))
         } catch (e: ImportException) {
             throw e
@@ -46,6 +47,7 @@ object Importer {
             ImportFormat.KMZ -> KmlReader(ctx).readKmz(file, base)
             ImportFormat.GPX -> GpxReader(ctx).read(file, base)
             ImportFormat.SHAPEFILE -> ShapefileReader(ctx).let { if (FormatDetector.isZip(file)) it.readZip(file) else it.readLoose(file, base) }
+            ImportFormat.GEOPACKAGE -> GeoPackageReader(ctx).read(file)
             ImportFormat.SWMAPS -> throw ImportException(ImportError.UNKNOWN_FORMAT, displayName) // merged with t3c-sw
             else -> throw ImportException(ImportError.UNKNOWN_FORMAT, displayName)
         }

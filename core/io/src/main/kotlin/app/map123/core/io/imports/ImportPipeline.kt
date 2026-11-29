@@ -99,20 +99,22 @@ internal object NameFields {
     fun isRemarks(field: String) = field.trim().lowercase() in REMARKS
 }
 
-/** Takes the name and remarks out of the attributes of one feature. Null and empty values count as absent. */
+/** Takes the first name and remarks field out of the attributes of one feature. Null and empty values count as absent. */
 internal fun rawFeature(ctx: ImportContext, values: List<Pair<String, String?>>, geometries: List<ImportedGeometry>): RawFeature {
     ctx.meter.feature()
     var name = ""
     var remarks = ""
     val attributes = LinkedHashMap<String, String>()
-    for ((key, value) in values) {
-        val v = value?.replace("\u0000", "")
+    val nameIndex = values.indexOfFirst { NameFields.isName(it.first) }
+    val remarksIndex = values.indexOfFirst { NameFields.isRemarks(it.first) }
+    for ((i, pair) in values.withIndex()) {
+        val v = pair.second?.replace("\u0000", "")
         if (v.isNullOrEmpty()) continue
         ctx.meter.text(v)
         when {
-            NameFields.isName(key) && (name.isEmpty() || name == v) -> name = v
-            NameFields.isRemarks(key) && (remarks.isEmpty() || remarks == v) -> remarks = v
-            else -> attributes[key] = v
+            i == nameIndex -> name = v
+            i == remarksIndex -> remarks = v
+            else -> attributes[pair.first] = v
         }
     }
     return RawFeature(name, remarks, geometries, attributes)

@@ -114,7 +114,7 @@ internal class KmlReader(private val ctx: ImportContext) {
         if (values.none { (k, v) -> k == "remarks" && !v.isNullOrEmpty() }) {
             n.childText("description")?.let { values += "remarks" to HtmlText.plain(it) }
         }
-        val feature = rawFeature(ctx, values, geometries)
+        val feature = rawFeature(ctx, values.distinct(), geometries)
         group.features += feature
         if (style != null) geometries.forEach { g -> group.styles.putIfAbsent(g.kind(), style) }
     }

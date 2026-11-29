@@ -6,19 +6,27 @@ internal object FormatDetector {
     fun detect(file: File, displayName: String, limits: Limits): ImportFormat? {
         if (!file.isFile) return null
         val extension = displayName.substringAfterLast('.', "").lowercase().trim()
-        val head = ByteArray(16)
+        val head = ByteArray(100)
         val n = file.inputStream().use { it.readUpTo(head) }
         if (isZip(head, n)) return zip(file, extension, limits)
         // The .shx shares the magic number of the .shp.
         if (n >= 4 && head[0].toInt() == 0 && head[1].toInt() == 0 && head[2].toInt() == 0x27 && head[3].toInt() == 0x0A && extension != "shx") return ImportFormat.SHAPEFILE
+        if (n >= 16 && String(head, 0, 16, Charsets.ISO_8859_1) == "SQLite format 3\u0000") return sqlite(String(head, 68, 4, Charsets.ISO_8859_1), extension)
         val text = TextFiles.head(file).trimStart('﻿', ' ', '\t', '\r', '\n')
         if (text.startsWith("{")) return json(text, extension)
         if (text.startsWith("<")) return xml(text, extension)
-        return null
+        return if (extension in ImportFormat.SWMAPS.extensions) ImportFormat.SWMAPS else null
+    }
+
+    /** GeoPackages carry "GPKG" (1.2 on), "GP10" or "GP11" as application id; SW Maps databases do not. */
+    private fun sqlite(applicationId: String, extension: String): ImportFormat? = when {
+        applicationId.startsWith("GP") || extension in ImportFormat.GEOPACKAGE.extensions -> ImportFormat.GEOPACKAGE
+        extension in ImportFormat.SWMAPS.extensions -> ImportFormat.SWMAPS
+        else -> null
     }
 
     private fun zip(file: File, extension: String, limits: Limits): ImportFormat? {
-        if (extension == "swmz") return ImportFormat.SWMAPS
+        if (extension in ImportFormat.SWMAPS.extensions) return ImportFormat.SWMAPS
         val extensions = ZipArchive(file, limits).use { z -> z.entries.map { it.extension } }
         return when {
             extension == "kmz" && "kml" in extensions -> ImportFormat.KMZ
