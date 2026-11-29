@@ -1,5 +1,6 @@
 package app.map123.core.io.imports
 
+import app.map123.core.io.imports.swmaps.SwMapsReader
 import java.io.File
 
 /**
@@ -26,9 +27,13 @@ object Importer {
             if (!file.isFile) corrupt("no such file")
             if (file.length() == 0L) throw ImportException(ImportError.EMPTY)
             val format = FormatDetector.detect(file, displayName, limits) ?: throw ImportException(ImportError.UNKNOWN_FORMAT, displayName)
-            // SwMapsReader has limits of its own: an archive with photos may be far larger.
-            if (format != ImportFormat.SWMAPS && file.length() > limits.maxBytes) tooLarge("bytes")
-            read(file, displayName, format, ImportContext(options, limits))
+            // It has limits of its own: an archive with photos may be far larger.
+            if (format == ImportFormat.SWMAPS) {
+                SwMapsReader.read(file, displayName)
+            } else {
+                if (file.length() > limits.maxBytes) tooLarge("bytes")
+                read(file, displayName, format, ImportContext(options, limits))
+            }
         } catch (e: ImportException) {
             throw e
         } catch (e: OutOfMemoryError) {
@@ -49,7 +54,7 @@ object Importer {
             ImportFormat.SHAPEFILE -> ShapefileReader(ctx).let { if (FormatDetector.isZip(file)) it.readZip(file) else it.readLoose(file, base) }
             ImportFormat.GEOPACKAGE -> GeoPackageReader(ctx).read(file)
             ImportFormat.CSV -> CsvReader(ctx).read(file, base)
-            ImportFormat.SWMAPS -> throw ImportException(ImportError.UNKNOWN_FORMAT, displayName) // merged with t3c-sw
+            ImportFormat.SWMAPS -> error("read before")
         }
         val assembler = LayerAssembler(ctx)
         val layers = assembler.assemble(raw)

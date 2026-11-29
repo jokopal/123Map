@@ -1,5 +1,6 @@
 package app.map123.core.io.imports
 
+import app.map123.core.io.imports.swmaps.SwMapsReader
 import java.io.File
 
 internal object FormatDetector {
@@ -11,7 +12,7 @@ internal object FormatDetector {
         if (isZip(head, n)) return zip(file, extension, limits)
         // The .shx shares the magic number of the .shp.
         if (n >= 4 && head[0].toInt() == 0 && head[1].toInt() == 0 && head[2].toInt() == 0x27 && head[3].toInt() == 0x0A && extension != "shx") return ImportFormat.SHAPEFILE
-        if (n >= 16 && String(head, 0, 16, Charsets.ISO_8859_1) == "SQLite format 3\u0000") return sqlite(String(head, 68, 4, Charsets.ISO_8859_1), extension)
+        if (n >= 16 && String(head, 0, 16, Charsets.ISO_8859_1) == "SQLite format 3\u0000") return sqlite(file, String(head, 68, 4, Charsets.ISO_8859_1), extension)
         val text = TextFiles.head(file).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         if (text.startsWith("{")) return json(text, extension)
         if (text.startsWith("<")) return xml(text, extension)
@@ -21,9 +22,9 @@ internal object FormatDetector {
     }
 
     /** GeoPackages carry "GPKG" (1.2 on), "GP10" or "GP11" as application id; SW Maps databases do not. */
-    private fun sqlite(applicationId: String, extension: String): ImportFormat? = when {
+    private fun sqlite(file: File, applicationId: String, extension: String): ImportFormat? = when {
         applicationId.startsWith("GP") || extension in ImportFormat.GEOPACKAGE.extensions -> ImportFormat.GEOPACKAGE
-        extension in ImportFormat.SWMAPS.extensions -> ImportFormat.SWMAPS
+        extension in ImportFormat.SWMAPS.extensions || SwMapsReader.canRead(file) -> ImportFormat.SWMAPS
         else -> null
     }
 
@@ -34,7 +35,7 @@ internal object FormatDetector {
             extension == "kmz" && "kml" in extensions -> ImportFormat.KMZ
             "shp" in extensions -> ImportFormat.SHAPEFILE
             "kml" in extensions -> ImportFormat.KMZ
-            "swmaps" in extensions -> ImportFormat.SWMAPS
+            "swmaps" in extensions || SwMapsReader.canRead(file) -> ImportFormat.SWMAPS
             else -> null
         }
     }
