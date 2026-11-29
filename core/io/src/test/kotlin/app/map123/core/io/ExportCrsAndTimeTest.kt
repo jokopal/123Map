@@ -103,7 +103,11 @@ class ExportCrsAndTimeTest {
             val g = export(ExportFormat.GEOPACKAGE, ExportOptions(epsg = epsg)).single()
             val layers = Importer.read(g, g.name).layers
             assertEquals(4, layers.size)
-            layers.filter { it.name != "tracks" }.forEach { check(epsg, it.features[0].geometry!!) }
+            val (tracks, others) = layers.partition { it.name.equals("tracks", ignoreCase = true) }
+            others.forEach { check(epsg, it.features[0].geometry!!) }
+            val start = (tracks.single().features.single().geometry as ImportedGeometry.Lines).lines[0][0]
+            assertEquals(-6.914, start.lat, 1e-10)
+            assertEquals(107.609, start.lon, 1e-10)
         }
     }
 
