@@ -1,6 +1,7 @@
 package app.map123.core.raster.pdf
 
 import app.map123.core.raster.RasterError
+import app.map123.core.raster.TestCrs
 import app.map123.core.raster.fixture
 import app.map123.core.raster.pdf.PdfBuilder.GPTS
 import app.map123.core.raster.pdf.PdfBuilder.b
@@ -71,7 +72,8 @@ class PdfFileTest {
     }
 
     @Test fun rebuildKeepsTheTrailerThatHasARoot() {
-        val pdf = classic(catalog + page(goodVp)) + b("trailer\n<< /Size 3 >>\nstartxref\n1\n%%EOF\n")
+        // Object 9 looks like a second catalog, so the trailer decides.
+        val pdf = classic(catalog + page(goodVp) + (9 to b("<< /Type /Catalog >>"))) + b("trailer\n<< /Size 3 >>\nstartxref\n1\n%%EOF\n")
         assertEquals(1, read(breakStartxref(pdf)).frames.size)
     }
 
@@ -228,6 +230,14 @@ class PdfFileTest {
         org.junit.Assume.assumeTrue(f != null && f.exists())
         val good = PdfFile.open(f!!).use { GeoPdfReader.read(it, 0) }
         assertEquals(3, good.frames.size)
+        // gdalinfo of that file: corner of the 4.064 m grid and the neatline (spikes/geopdf/data/real).
+        val (main, place) = GeoPdfRaster.choose(good, TestCrs, null, ArrayList())
+        assertEquals(32613, place.epsg)
+        val neat = main.neatline.map { place.toCrs.apply(it) }
+        for ((x, y) in listOf(466105.881186 to 4425900.298687, 466106.186847 to 4443167.751684, 480581.560540 to 4443167.598706, 480580.992121 to 4425900.847512)) {
+            val d = neat.minOf { Math.hypot(it.x - x, it.y - y) }
+            assertTrue("$x,$y: $d m", d < 1.0)
+        }
         val rebuilt = PdfFile.of(breakStartxref(f.readBytes())).use { GeoPdfReader.read(it, 0) }
         assertEquals(good.frames.map { it.area }, rebuilt.frames.map { it.area })
     }

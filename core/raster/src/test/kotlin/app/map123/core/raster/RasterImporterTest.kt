@@ -49,6 +49,25 @@ class RasterImporterTest {
         assertEquals(emptyList<String>(), noLeftovers)
     }
 
+    /** The ramps are linear, so bilinear sampling has an exact answer at every output pixel: a shift of 0.3 pixel fails. */
+    @Test fun subPixelPosition() {
+        val r = convert("rgb_lzw_pred2_tiled")
+        var checked = 0
+        Mbtiles(dest).use { m ->
+            val n = 256.0 * (1 shl r.maxZoom)
+            for ((_, tx, ty) in m.tiles.filter { it.first == r.maxZoom }) for (j in 0 until 256 step 3) for (i in 0 until 256 step 3) {
+                val lat = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty * 256 + j + 0.5) / n))))
+                val p = TestCrs.fromWgs84(32750, lat, (tx * 256 + i + 0.5) / n * 360 - 180)!!
+                val x = (p[0] - 700000) / 10 - 0.5
+                val y = (9320000 - p[1]) / 10 - 0.5
+                if (x < 1 || y < 1 || x > 62 || y > 46) continue
+                assertColour("$x,$y", argb(255, Math.round(4 * x).toInt(), Math.round(5 * y).toInt(), Math.round(x + y).toInt()), m.bitmap(r.maxZoom, tx, ty)!!.getPixel(i, j), 1)
+                checked++
+            }
+        }
+        assertTrue("$checked", checked > 200)
+    }
+
     @Test fun rotatedAndGeographicAndMercatorSources() {
         val cases = mapOf<String, (Double, Double) -> app.map123.core.model.LatLon>(
             "rotated" to { x, y -> TestCrs.toWgs84(32750, 700000 + 8 * x + 3 * y, 9320000 + 3 * x - 8 * y)!! },
