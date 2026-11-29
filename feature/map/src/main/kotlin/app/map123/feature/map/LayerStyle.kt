@@ -2,6 +2,7 @@ package app.map123.feature.map
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
 import java.util.Locale
 
 /** Builds MapLibre style JSON from [MapLayers] and turns user URL templates into tile URLs. */
@@ -13,6 +14,13 @@ object LayerStyle {
 
     fun overlaySourceId(o: OverlayLayer) = "ov-${o.source.id}"
     fun overlayLayerId(o: OverlayLayer) = "ov-layer-${o.source.id}"
+
+    /** Fill, line and circle layer of a vector overlay. */
+    fun vectorLayerIds(v: VectorOverlay) = listOf("vec-fill-${v.id}", "vec-line-${v.id}", "vec-point-${v.id}")
+
+    /** Areas stay see-through: the ground and the raster overlays below must remain readable. */
+    internal fun vectorFillOpacity(v: VectorOverlay) = v.opacity * 0.25f
+    internal fun hex(argb: Int): String = String.format(Locale.ROOT, "#%06X", argb and 0xFFFFFF)
 
     fun build(layers: MapLayers, includeCamera: Boolean = true): String {
         val sources = JSONObject()
@@ -32,6 +40,10 @@ object LayerStyle {
                     .put("layout", JSONObject().put("visibility", if (o.visible) "visible" else "none")),
             )
         }
+        for (v in layers.vectors) {
+            sources.put("vec-${v.id}", JSONObject().put("type", "geojson").put("data", "file://" + URI(null, null, v.path, null).rawPath))
+            vectorLayers(v).forEach(styleLayers::put)
+        }
         return JSONObject().put("version", 8).apply {
             if (includeCamera) {
                 put("center", JSONArray().put(BaseMapStyles.DEFAULT_LON).put(BaseMapStyles.DEFAULT_LAT))
@@ -40,9 +52,31 @@ object LayerStyle {
         }.put("sources", sources).put("layers", styleLayers).toString()
     }
 
-    /** Changes to this key need a style rebuild; anything else (opacity, visibility) is applied at runtime. */
+    private fun vectorLayers(v: VectorOverlay): List<JSONObject> {
+        val (fill, line, point) = vectorLayerIds(v)
+        fun layer(id: String, type: String, paint: JSONObject, filter: String? = null) = JSONObject()
+            .put("id", id).put("type", type).put("source", "vec-${v.id}").put("paint", paint)
+            .put("layout", JSONObject().put("visibility", if (v.visible) "visible" else "none"))
+            .apply { filter?.let { put("filter", JSONArray("""["match",["geometry-type"],["$it","Multi$it"],true,false]""")) } }
+
+        val color = hex(v.color)
+        val opacity = v.opacity.toDouble()
+        return listOf(
+            layer(fill, "fill", JSONObject().put("fill-color", color).put("fill-opacity", vectorFillOpacity(v).toDouble()), "Polygon"),
+            layer(line, "line", JSONObject().put("line-color", color).put("line-width", 2).put("line-opacity", opacity)),
+            layer(
+                point, "circle",
+                JSONObject().put("circle-color", color).put("circle-radius", 5).put("circle-opacity", opacity)
+                    .put("circle-stroke-color", "#FFFFFF").put("circle-stroke-width", 1).put("circle-stroke-opacity", opacity),
+                "Point",
+            ),
+        )
+    }
+
+    /** Changes to this key need a style rebuild; anything else (colour, opacity, visibility) is applied at runtime. */
     fun structureKey(layers: MapLayers): String =
-        (listOf(layers.basemap) + layers.overlays.map { it.source }).joinToString("|") { "${it.id}:${it.kind}:${it.url}" }
+        ((listOf(layers.basemap) + layers.overlays.map { it.source }).map { "${it.id}:${it.kind}:${it.url}" } + layers.vectors.map { "${it.id}:${it.path}" })
+            .joinToString("|")
 
     fun attribution(layers: MapLayers): String =
         (listOf(layers.basemap.attribution) + layers.overlays.filter { it.visible }.map { it.source.attribution })

@@ -1,0 +1,9 @@
+{
+"type": "FeatureCollection",
+"name": "jalan",
+"xy_coordinate_resolution": 1e-09,
+"features": [
+{ "type": "Feature", "properties": { "name": "Ruas 1", "lebar": 4.5 }, "geometry": { "type": "LineString", "coordinates": [ [ 107.6, -6.91, 700.5 ], [ 107.61, -6.92, 701.5 ], [ 107.62, -6.92, 702.5 ] ] } },
+{ "type": "Feature", "properties": { "name": "Ruas 2", "lebar": 3.0 }, "geometry": { "type": "MultiLineString", "coordinates": [ [ [ 107.6, -6.93, 1.0 ], [ 107.61, -6.93, 1.0 ] ], [ [ 107.62, -6.93, 1.0 ], [ 107.63, -6.94, 1.0 ] ] ] } }
+]
+}

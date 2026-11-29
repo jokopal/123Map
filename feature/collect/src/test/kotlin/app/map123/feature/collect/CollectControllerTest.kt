@@ -6,6 +6,7 @@ import app.map123.core.model.AttributeType
 import app.map123.core.model.CoordinateSource
 import app.map123.core.model.FixQuality
 import app.map123.core.model.GeometryType
+import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.ProjectStore
 import app.map123.gnss.nmea.PositionState
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -237,6 +239,33 @@ class CollectControllerTest {
         again.deleteProject(uuid)
         assertNull(again.state.value.projectUuid)
         assertEquals(listOf("Kedua"), again.state.value.projects.map { it.name })
+    }
+
+    private fun import(write: (ProjectDb) -> Unit = { it.addLayer("Impor", GeometryType.LINE, 1) }) = runBlocking { c.importLayers(write) }
+
+    @Test fun importedLayersAppearAndTheActiveLayerStays() {
+        project()
+        val before = c.state.value.activeLayerUuid
+        assertEquals(ImportOutcome.Done(3), runBlocking { c.importLayers { db -> db.addLayer("Impor", GeometryType.LINE, 1); db.layers().size } })
+        assertEquals(listOf("Patok", "Jalan", "Impor"), c.state.value.layers.map { it.name })
+        assertEquals(before, c.state.value.activeLayerUuid)
+    }
+
+    @Test fun importNeedsAProjectAndNoOpenFeature() {
+        assertEquals(ImportOutcome.NoProject, import())
+        project()
+        use("Jalan")
+        c.addManual(-6.9, 107.6)
+        assertEquals(ImportOutcome.Refused(CollectMessage.FINISH_FIRST), import())
+        assertEquals(2, c.currentDb()!!.layers().size)
+        c.cancelOpen()
+        assertEquals(ImportOutcome.Done(Unit), import { it.addLayer("Impor", GeometryType.LINE, 1) })
+    }
+
+    @Test fun failedImportIsReportedNotThrown() {
+        project()
+        assertEquals(ImportOutcome.Refused(CollectMessage.SAVE_FAILED), import { throw IllegalStateException("disk") })
+        assertEquals(2, c.state.value.layers.size)
     }
 
     @Test fun settingsSurviveRestart() {

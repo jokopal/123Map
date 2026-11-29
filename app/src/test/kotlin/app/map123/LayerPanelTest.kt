@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,8 +21,10 @@ import app.map123.feature.map.MapLayers
 import app.map123.feature.map.MapSource
 import app.map123.feature.map.OverlayLayer
 import app.map123.feature.map.SourceKind
+import app.map123.feature.map.VectorOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,6 +90,37 @@ class LayerPanelTest {
         rule.onNodeWithTag("download_m").assertDoesNotExist()
         rule.onNodeWithTag("remove_osm").assertDoesNotExist()
         rule.onNodeWithText("No basemap (blank)").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun vectorOverlaysAreListedAboveRastersWithColourAndZoom() {
+        val log = mutableListOf<String>()
+        val box = Bounds(107.0, -7.0, 107.1, -6.9)
+        val v = VectorOverlay("v", "Bidang", "/maps/v.geojson", LAYER_COLORS[0], 0.4f, bounds = box)
+        val w = VectorOverlay("w", "Jalan", "/maps/w.geojson", LAYER_COLORS[1])
+        rule.setContent {
+            MapTheme {
+                LayerPanel(
+                    MapLayers(overlays = listOf(ovA), vectors = listOf(v, w)), null,
+                    LayerPanelActions(
+                        onOverlayColor = { id, c -> log += "color $id ${LAYER_COLORS.indexOf(c)}" },
+                        onZoomTo = { log += "zoom ${it == box}" },
+                        onOverlayVisible = { id, on -> log += "visible $id $on" },
+                        onRemoveOverlay = { log += "remove $it" },
+                        onMoveOverlay = { id, d -> log += "move $id $d" },
+                    ),
+                )
+            }
+        }
+        val top = { tag: String -> rule.onNodeWithTag(tag).getBoundsInRoot().top }
+        assertTrue(top("overlay_w") < top("overlay_v") && top("overlay_v") < top("overlay_a"))
+        rule.onNodeWithText("Opacity 40%").assertIsDisplayed()
+        rule.onNodeWithTag("overlay_up_w").assertIsNotEnabled()
+        rule.onNodeWithTag("overlay_down_v").assertIsNotEnabled()
+        rule.onNodeWithTag("overlay_color_a").assertDoesNotExist()
+        rule.onNodeWithTag("overlay_color_v").performClick()
+        rule.onNodeWithTag("overlay_color_v_5").performClick()
+        listOf("overlay_zoom_v", "overlay_visible_v", "overlay_up_v", "overlay_remove_v").forEach { rule.onNodeWithTag(it).performClick() }
+        assertEquals(listOf("color v 5", "zoom true", "visible v false", "move v 1", "remove v"), log)
     }
 
     @Test fun downloadCardOffersResumeAfterCancel() {

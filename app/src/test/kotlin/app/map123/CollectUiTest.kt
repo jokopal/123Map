@@ -47,6 +47,7 @@ import app.map123.feature.collect.CollectState
 import app.map123.feature.collect.FeatureRef
 import app.map123.feature.collect.NewLayer
 import app.map123.feature.map.MapHit
+import app.map123.feature.map.OverlayHit
 import app.map123.gnss.nmea.PositionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -247,7 +248,17 @@ class CollectUiTest {
         ui.onMapClick(c, -6.9, 107.6, listOf(MapHit(f.layerUuid, f.meta.uuid)))
         val ref = FeatureRef(f.layerUuid, f.meta.uuid)
         assertEquals(ref, ui.form)
+        // An overlay feature is only identified where no project feature is.
+        val overlay = OverlayHit("v", "Bidang", listOf("nib" to "1"))
         ui.form = null
+        ui.onMapClick(c, -6.9, 107.6, listOf(MapHit(f.layerUuid, f.meta.uuid)), listOf(overlay))
+        assertEquals(ref, ui.form)
+        assertTrue(ui.identify.isEmpty())
+        ui.form = null
+        ui.onMapClick(c, -6.9, 107.6, emptyList(), listOf(overlay))
+        assertEquals(listOf(overlay), ui.identify)
+        assertNull(ui.form)
+        ui.identify = emptyList()
         ui.mapEdit = MapEdit(ref, f.vertices.single().meta.uuid, insert = false)
         ui.onMapClick(c, -6.8, 107.7, emptyList())
         assertEquals(-6.8, c.state.value.feature(ref)!!.vertices.single().lat, 0.0)

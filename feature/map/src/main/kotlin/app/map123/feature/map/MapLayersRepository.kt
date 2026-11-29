@@ -49,21 +49,57 @@ class MapLayersRepository(
     }
 
     fun setOpacity(id: String, opacity: Float, persist: Boolean) = update(persist) { l ->
-        l.copy(overlays = l.overlays.map { if (it.source.id == id) it.copy(opacity = opacity.coerceIn(0f, 1f)) else it })
+        val value = opacity.coerceIn(0f, 1f)
+        l.copy(
+            overlays = l.overlays.map { if (it.source.id == id) it.copy(opacity = value) else it },
+            vectors = l.vectors.map { if (it.id == id) it.copy(opacity = value) else it },
+        )
     }
 
     fun setVisible(id: String, visible: Boolean) = update { l ->
-        l.copy(overlays = l.overlays.map { if (it.source.id == id) it.copy(visible = visible) else it })
+        l.copy(
+            overlays = l.overlays.map { if (it.source.id == id) it.copy(visible = visible) else it },
+            vectors = l.vectors.map { if (it.id == id) it.copy(visible = visible) else it },
+        )
     }
 
-    /** [delta] +1 = one step up (drawn above), -1 = down. */
+    fun setColor(id: String, color: Int) = update { l -> l.copy(vectors = l.vectors.map { if (it.id == id) it.copy(color = color) else it }) }
+
+    /** [delta] +1 = one step up (drawn above), -1 = down. Raster and vector overlays each have their own order. */
     fun moveOverlay(id: String, delta: Int) = update { l ->
-        val i = l.overlays.indexOfFirst { it.source.id == id }
-        val j = i + delta
-        if (i < 0 || j !in l.overlays.indices) l else l.copy(overlays = l.overlays.toMutableList().apply { add(j, removeAt(i)) })
+        l.copy(
+            overlays = l.overlays.moved(l.overlays.indexOfFirst { it.source.id == id }, delta),
+            vectors = l.vectors.moved(l.vectors.indexOfFirst { it.id == id }, delta),
+        )
+    }
+
+    private fun <T> List<T>.moved(i: Int, delta: Int): List<T> =
+        if (i < 0 || i + delta !in indices) this else toMutableList().apply { add(i + delta, removeAt(i)) }
+
+    /** Writes the GeoJSON files and adds them on top, all or none. Blocking: call off the main thread. */
+    fun addVectors(vectors: List<NewVector>): List<VectorOverlay> {
+        val written = ArrayList<VectorOverlay>()
+        var current: File? = null
+        try {
+            for (v in vectors) {
+                val file = store.newArchiveFile("geojson").also { current = it }
+                v.write(file)
+                written += VectorOverlay(UUID.randomUUID().toString(), v.name, file.absolutePath, v.color, bounds = v.bounds, fields = v.fields)
+            }
+            update { it.copy(vectors = it.vectors + written) }
+        } catch (e: Throwable) {
+            current?.delete()
+            written.forEach { store.deleteFile(it.path) }
+            throw e
+        }
+        return written
     }
 
     fun removeOverlay(id: String) {
+        _layers.value.vectors.firstOrNull { it.id == id }?.let { gone ->
+            update { l -> l.copy(vectors = l.vectors.filterNot { it.id == id }) }
+            return store.deleteFile(gone.path)
+        }
         val gone = _layers.value.overlays.firstOrNull { it.source.id == id }?.source ?: return
         update { l -> l.copy(overlays = l.overlays.filterNot { it.source.id == id }) }
         store.deleteArchive(gone)

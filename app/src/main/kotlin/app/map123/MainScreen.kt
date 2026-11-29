@@ -304,6 +304,7 @@ private fun GnssSourceMenu(
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(text = { Text(stringResource(R.string.menu_projects)) }, onClick = onProjects)
         DropdownMenuItem(text = { Text(stringResource(R.string.menu_export)) }, onClick = onExport)
+        ImportMenuItem(onDismiss)
         DropdownMenuItem(text = { Text(stringResource(R.string.collect_settings)) }, onClick = onCollectSettings)
         HorizontalDivider()
         Text(

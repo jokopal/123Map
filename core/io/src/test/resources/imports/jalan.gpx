@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<gpx version="1.1" creator="GDAL 3.11.4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ogr="http://osgeo.org/gdal" xmlns="http://www.topografix.com/GPX/1/1" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
+<metadata>
+<bounds minlat="-6.940000000000000" minlon="107.599999999999994" maxlat="-6.910000000000000" maxlon="107.629999999999995"/>                                     
+</metadata>
+<trk>
+  <name>Ruas 1</name>
+  <extensions>
+    <ogr:lebar>4.5</ogr:lebar>
+  </extensions>
+  <trkseg>
+    <trkpt lat="-6.91" lon="107.6">
+    </trkpt>
+    <trkpt lat="-6.92" lon="107.61">
+    </trkpt>
+    <trkpt lat="-6.92" lon="107.62">
+    </trkpt>
+  </trkseg>
+</trk>
+<trk>
+  <name>Ruas 2</name>
+  <extensions>
+    <ogr:lebar>3.0</ogr:lebar>
+  </extensions>
+  <trkseg>
+    <trkpt lat="-6.93" lon="107.6">
+    </trkpt>
+    <trkpt lat="-6.93" lon="107.61">
+    </trkpt>
+  </trkseg>
+  <trkseg>
+    <trkpt lat="-6.93" lon="107.62">
+    </trkpt>
+    <trkpt lat="-6.94" lon="107.63">
+    </trkpt>
+  </trkseg>
+</trk>
+</gpx>
