@@ -183,7 +183,7 @@ internal object TemplateJson {
         if (!file.isFile) throw FileNotFoundException("no such file: ${file.name}")
         if (file.length() > MAX_BYTES) throw TemplateException(TemplateError.TOO_LARGE)
         try {
-            val text = file.readBytes().decodeToString().trimStart('﻿').trimStart()
+            val text = file.readBytes().decodeToString().trimStart('\uFEFF').trimStart()
             if (!text.startsWith("{")) throw TemplateException(TemplateError.NOT_A_TEMPLATE)
             return read(JSONObject(text))
         } catch (e: JSONException) {
