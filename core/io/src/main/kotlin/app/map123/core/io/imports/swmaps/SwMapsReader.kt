@@ -13,7 +13,10 @@ import java.util.zip.ZipFile
 
 /** Safety limits; smaller ones are used by tests. */
 internal data class SwLimits(
+    /** A database. */
     val bytes: Long = 200_000_000,
+    /** A whole `.swmz`: mostly photos, which stay packed. */
+    val archiveBytes: Long = 2_000_000_000,
     val features: Int = 200_000,
     val vertices: Int = 5_000_000,
     val values: Int = 5_000_000,
@@ -52,8 +55,9 @@ object SwMapsReader {
     fun read(file: File, displayName: String): ImportResult = read(file, displayName, SwLimits())
 
     internal fun read(file: File, displayName: String, limits: SwLimits): ImportResult = try {
-        if (file.length() > limits.bytes) throw ImportException(ImportError.TOO_LARGE, "${file.length()}")
-        when (sniff(file)) {
+        val kind = sniff(file)
+        if (file.length() > (if (kind == Kind.ZIP) limits.archiveBytes else limits.bytes)) throw ImportException(ImportError.TOO_LARGE, "${file.length()}")
+        when (kind) {
             Kind.ZIP -> readZip(file, limits)
             Kind.SQLITE -> withCopy({ FileInputStream(file) }, limits) { readDb(it, SwAssembler(limits), limits, hasSwExtension(displayName)) }
             Kind.OTHER -> throw ImportException(ImportError.UNKNOWN_FORMAT)
@@ -137,9 +141,13 @@ object SwMapsReader {
     private fun readDb(db: SwDb, out: SwAssembler, limits: SwLimits, swMaps: Boolean): ImportResult {
         val layout = layoutOf(db)
         when {
-            db.version > NEWEST_V2 && (layout != null || swMaps) -> throw ImportException(ImportError.VERSION_UNSUPPORTED, "${db.version}")
+            layout == null && db.version > NEWEST_V2 && swMaps -> throw ImportException(ImportError.VERSION_UNSUPPORTED, "${db.version}")
             layout == Layout.V1 && db.version >= FIRST_V2 -> throw ImportException(ImportError.VERSION_UNSUPPORTED, "${db.version}")
-            layout == Layout.V2 -> SwV2(db, out, limits).read()
+            layout == Layout.V2 -> {
+                // The reference library sets no upper limit either; tables or columns it does not know are not read.
+                if (db.version > NEWEST_V2) out.lost("newer file version ${db.version}")
+                SwV2(db, out, limits).read()
+            }
             layout == Layout.V1 -> SwV1(db, out, limits).read()
             else -> throw ImportException(ImportError.UNKNOWN_FORMAT)
         }

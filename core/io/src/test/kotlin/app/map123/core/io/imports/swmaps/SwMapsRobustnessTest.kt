@@ -3,6 +3,7 @@ package app.map123.core.io.imports.swmaps
 import android.database.sqlite.SQLiteDatabase
 import app.map123.core.io.imports.ImportError
 import app.map123.core.io.imports.ImportException
+import app.map123.core.io.imports.ImportWarningKind
 import app.map123.core.io.imports.ImportedGeometry
 import app.map123.core.io.imports.swmaps.SwMapsFiles.feature2
 import app.map123.core.io.imports.swmaps.SwMapsFiles.field2
@@ -66,7 +67,11 @@ class SwMapsRobustnessTest {
     @Test fun versions() {
         val layer: SQLiteDatabase.() -> Unit = { layer2("l", "L", "POINT") }
         SwMapsReader.read(db(115, fill = layer), "a.swmaps")
-        assertEquals(ImportError.VERSION_UNSUPPORTED, errorOf(db(116, fill = layer)))
+        // Newer than anything documented: a readable layout is imported, and the user is told.
+        val newer = SwMapsReader.read(db(116, fill = layer), "a.swmaps")
+        assertEquals(listOf("L"), newer.layers.map { it.name })
+        assertTrue(newer.warnings.any { it.kind == ImportWarningKind.UNSUPPORTED_CONTENT && "116" in it.detail })
+        assertTrue(SwMapsReader.read(db(115, fill = layer), "a.swmaps").warnings.none { "115" in it.detail })
         assertEquals(ImportError.VERSION_UNSUPPORTED, errorOf(db(100, SwMapsFiles.V1)))
         assertEquals(ImportError.VERSION_UNSUPPORTED, errorOf(db(300, listOf("CREATE TABLE other(a)"))))
         assertEquals(ImportError.UNKNOWN_FORMAT, errorOf(db(300, listOf("CREATE TABLE other(a)")), "x.sqlite"))
@@ -170,6 +175,11 @@ class SwMapsRobustnessTest {
         // Photos may be as large as they like: they are not unpacked.
         val photo = swmz("Projects/a.swm2" to small().readBytes(), "Photos/1" to ByteArray(3_000_000))
         SwMapsReader.read(photo, "p.swmz", SwLimits(bytes = 1_000_000))
+        // Not even when they barely compress; only the database counts against the size limit.
+        val noise = swmz("Projects/a.swm2" to small().readBytes(), "Photos/1" to java.util.Random(1).let { r -> ByteArray(3_000_000).also(r::nextBytes) })
+        assertTrue(noise.length() > 2_900_000)
+        SwMapsReader.read(noise, "p.swmz", SwLimits(bytes = 1_000_000))
+        assertEquals(ImportError.TOO_LARGE, errorOf(noise, limits = SwLimits(archiveBytes = noise.length() - 1)))
     }
 
     @Test fun entryNamesAreNotPaths() {
