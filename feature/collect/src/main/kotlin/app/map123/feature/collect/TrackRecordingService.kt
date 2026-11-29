@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import app.map123.core.model.FixQuality
+import app.map123.core.model.LatLon
 import app.map123.core.storage.ProjectDb
 import app.map123.gnss.nmea.PositionState
 import kotlinx.coroutines.CoroutineScope
@@ -47,6 +48,8 @@ data class TrackRecordingState(
     val trackUuid: String? = null,
     val vertices: Int = 0,
     val lengthM: Double = 0.0,
+    /** Newest vertex, for drawing the track live. */
+    val last: LatLon? = null,
 )
 
 /**
@@ -112,7 +115,7 @@ class TrackRecordingService : Service() {
     }
 
     private fun publish(rec: TrackRecorder) {
-        mutableState.value = TrackRecordingState(true, rec.track?.meta?.uuid, rec.vertexCount, rec.lengthM)
+        mutableState.value = TrackRecordingState(true, rec.track?.meta?.uuid, rec.vertexCount, rec.lengthM, rec.last)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(rec.vertexCount, rec.lengthM))
     }
 
