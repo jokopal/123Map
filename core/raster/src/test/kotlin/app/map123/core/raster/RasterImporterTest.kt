@@ -154,6 +154,16 @@ class RasterImporterTest {
         }
     }
 
+    /** 576 million pixels, more than the heap of the test: only windows may be held. */
+    @Test(timeout = 120_000)
+    fun bigImageIsReadInWindows() {
+        val f = GreyTiff.claim(tmp.newFile("big.tif"), 24_000, 24_000)
+        val start = System.nanoTime()
+        val r = importer.toMbtiles(f, "big", dest, RasterOptions(maxZoom = 11), {}, { false })
+        println("576 Mpx reduced in ${(System.nanoTime() - start) / 1_000_000} ms")
+        Mbtiles(dest).use { m -> m.requireImportable(r) }
+    }
+
     @Test fun progressIsMonotonicFromZeroToOne() {
         val seen = ArrayList<Float>()
         convert("overviews", progress = { seen += it })
