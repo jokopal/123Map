@@ -9,7 +9,7 @@ import subprocess
 import sys
 import zipfile
 
-from osgeo import gdal, osr
+from osgeo import gdal, ogr, osr
 
 gdal.UseExceptions()
 ROOT = sys.argv[1]
@@ -136,6 +136,118 @@ check("geopackage/Contoh_Ekspor.gpkg", "Patok_Batas", 3, ["POINT"])
 check("geopackage/Contoh_Ekspor.gpkg", "Jalan", 1, ["LINESTRING"])
 check("geopackage/Contoh_Ekspor.gpkg", "Bidang_Tanah", 2, ["None", "POLYGON"])
 check("geopackage/Contoh_Ekspor.gpkg", "tracks", 1, ["LINESTRING"])
+
+ds = gdal.OpenEx(os.path.join(ROOT, "geopackage/Contoh_Ekspor.gpkg"), gdal.OF_VECTOR)
+jalan = ds.GetLayerByName("Jalan").GetNextFeature()
+columns = [jalan.GetFieldDefnRef(i).GetName() for i in range(jalan.GetFieldCount())]
+if "Salah" in columns or "Lebar" in columns or jalan.GetField("Lebar_Jalan") != 4.5:
+    failures.append(f"renamed or deleted field in the GeoPackage: {columns}")
+attr = ds.GetLayerByName("m123_project_attributes")
+if attr is None or attr.GetFeatureCount() != 1 or attr.GetNextFeature().GetField("value") != "Tim A":
+    failures.append("project attributes not readable in the GeoPackage")
+else:
+    print("OK   GeoPackage: columns follow the fields, project attributes readable")
+
+# ---- target CRS: compare every vertex with what ogr2ogr and cs2cs make of the WGS84 export ----
+
+
+def coords(layer):
+    """uuid -> vertices; a polygon's as a sorted set, for ring start and direction are up to the writer."""
+    out = {}
+    layer.ResetReading()
+    for f in layer:
+        g = f.GetGeometryRef()
+        if g is None:
+            out[f.GetField("uuid")] = []
+            continue
+        polygon = g.GetGeometryName() == "POLYGON"
+        ring = g.GetGeometryRef(0) if polygon else g
+        points = [ring.GetPoint(i)[:2] for i in range(ring.GetPointCount())]
+        out[f.GetField("uuid")] = sorted(set(points)) if polygon else points
+    return out
+
+
+def worst(a, b):
+    if a.keys() != b.keys() or any(len(a[k]) != len(b[k]) for k in a):
+        raise AssertionError("different features or vertices")
+    return max(max(abs(p[0] - q[0]), abs(p[1] - q[1])) for k in a for p, q in zip(a[k], b[k]))
+
+
+BASE = {32748: 4326, 32749: 4326, 3857: 4326, 23834: 4755, 23878: 4755, 4755: 4755, 9489: 9470, 9470: 9470}
+
+
+def cs2cs(points, epsg):
+    """Positions taken as the target's own datum, which 123Map does not tell from WGS84."""
+    if BASE[epsg] == epsg:
+        return points
+    text = "".join(f"{y!r} {x!r} 0\n" for x, y in points)
+    out = subprocess.run(["cs2cs", "-f", "%.6f", f"EPSG:{BASE[epsg]}", f"EPSG:{epsg}"], input=text, capture_output=True, text=True, check=True)
+    return [tuple(float(v) for v in line.split()[:2]) for line in out.stdout.splitlines()]
+
+
+def datum_shift(point, epsg):
+    """Degrees that PROJ would move a WGS84 point by, if asked for a datum transformation. Reported, not checked: 123Map
+    records that it makes none (PROJ's WGS84 to SRGI2013 goes through a null WGS84 to DGN95 step, accuracy 1.2 m)."""
+    text = f"{point[1]!r} {point[0]!r} 0\n"
+    out = subprocess.run(["cs2cs", "-f", "%.10f", "EPSG:4326", f"EPSG:{BASE[epsg]}"], input=text, capture_output=True, text=True, check=True)
+    y, x = (float(v) for v in out.stdout.split()[:2])
+    return max(abs(x - point[0]), abs(y - point[1]))
+
+
+wgs = gdal.OpenEx(os.path.join(ROOT, "geopackage/Contoh_Ekspor.gpkg"), gdal.OF_VECTOR)
+TABLES = ("Patok_Batas", "Jalan", "Bidang_Tanah", "tracks")
+for epsg in sorted(int(d) for d in os.listdir(os.path.join(ROOT, "crs"))):
+    geographic = BASE[epsg] == epsg
+    tolerance = 1e-9 if geographic else 1e-5
+    reference = f"/tmp/rt/ref_{epsg}.gpkg"
+    subprocess.run(["ogr2ogr", "-f", "GPKG", "-s_srs", f"EPSG:{BASE[epsg]}", "-t_srs", f"EPSG:{epsg}", reference, os.path.join(ROOT, "geopackage/Contoh_Ekspor.gpkg"), *TABLES],
+                   check=True, capture_output=True, text=True)
+    ref = gdal.OpenEx(reference, gdal.OF_VECTOR)
+    shift = datum_shift((107.6099, -6.9148), epsg)
+    if shift > 1e-9:
+        print(f"NOTE EPSG:{epsg}: the datum is taken as WGS84; PROJ would shift by about {shift * 111000:.2f} m")
+    own = gdal.OpenEx(f"{ROOT}/crs/{epsg}/geopackage/Contoh_Ekspor.gpkg", gdal.OF_VECTOR)
+    for table in TABLES:
+        name = "Tracks" if table == "tracks" else table
+        shp = gdal.OpenEx(f"/vsizip/{ROOT}/crs/{epsg}/shapefile/{name}.zip", gdal.OF_VECTOR)
+        expected = coords(ref.GetLayerByName(table))
+        for kind, layer in (("gpkg", own.GetLayerByName(table)), ("shp", shp.GetLayer(0))):
+            checked += 1
+            label = f"EPSG:{epsg} {kind} {table}"
+            try:
+                srs = layer.GetSpatialRef()
+                if srs is None or srs.GetAuthorityCode(None) != str(epsg):
+                    raise AssertionError(f"CRS read as {None if srs is None else (srs.GetName(), srs.GetAuthorityCode(None))}")
+                got = coords(layer)
+                d = worst(got, expected)
+                if table != "Bidang_Tanah":
+                    plain = coords(wgs.GetLayerByName(table))
+                    flat = cs2cs([p for k in sorted(plain) for p in plain[k]], epsg)
+                    d = max(d, worst({0: [p for k in sorted(got) for p in got[k]]}, {0: flat}))
+                if d > tolerance:
+                    raise AssertionError(f"off by {d}")
+                print(f"OK   {label}: largest difference from PROJ {d:.1e}")
+            except Exception as e:
+                failures.append(f"{label}: {e}")
+                print(f"FAIL {label}: {e}")
+    # CSV: the x/y columns of points, the second WKT column of lines
+    checked += 1
+    try:
+        pts = gdal.OpenEx(f"{ROOT}/crs/{epsg}/csv/Patok_Batas.csv", gdal.OF_VECTOR,
+                          open_options=[f"X_POSSIBLE_NAMES=x_{epsg}", f"Y_POSSIBLE_NAMES=y_{epsg}"])
+        d = worst(coords(pts.GetLayer(0)), coords(ref.GetLayerByName("Patok_Batas")))
+        csv = gdal.OpenEx(f"{ROOT}/crs/{epsg}/csv/Jalan.csv", gdal.OF_VECTOR)
+        line = csv.GetLayer(0).GetNextFeature()
+        if line.GetGeometryRef() is None or abs(line.GetGeometryRef().GetPoint(0)[0] - 107.6098) > 1e-9:
+            raise AssertionError("the WKT column is no longer WGS84")
+        g = ogr.CreateGeometryFromWkt(line.GetField(f"wkt_{epsg}"))
+        d = max(d, worst({0: g.GetPoints()}, {0: next(iter(coords(ref.GetLayerByName("Jalan")).values()))}))
+        if d > (1e-9 if geographic else 1e-4):
+            raise AssertionError(f"off by {d}")
+        print(f"OK   EPSG:{epsg} csv: largest difference {d:.1e}")
+    except Exception as e:
+        failures.append(f"EPSG:{epsg} csv: {e}")
+        print(f"FAIL EPSG:{epsg} csv: {e}")
 
 print(f"\n{checked} layer checks, {len(failures)} failure(s)")
 if failures:
