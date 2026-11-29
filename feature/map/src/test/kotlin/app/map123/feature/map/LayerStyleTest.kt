@@ -118,4 +118,12 @@ class LayerStyleTest {
         assertFalse(TileDownloader.isOsmTileServer(xyz))
         assertThrows(IllegalArgumentException::class.java) { Bounds(10.0, 0.0, 5.0, 1.0) }
     }
+
+    @Test fun everyLabelRangeIsBundled() {
+        assertEquals(LayerStyle.GLYPHS, JSONObject(LayerStyle.build(MapLayers())).getString("glyphs"))
+        for (range in listOf("0-255", "256-511", "8192-8447")) {
+            val file = java.io.File("src/main/assets/" + LayerStyle.GLYPHS.removePrefix("asset://").replace("{fontstack}", "map").replace("{range}", range))
+            assertTrue("$file", file.length() > 1000)
+        }
+    }
 }

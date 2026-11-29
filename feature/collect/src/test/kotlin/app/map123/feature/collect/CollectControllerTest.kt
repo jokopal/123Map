@@ -99,6 +99,22 @@ class CollectControllerTest {
         assertTrue(c.state.value.canUndo)
     }
 
+    @Test fun layersMoveInDrawingOrder() {
+        project()
+        fun names() = c.state.value.layers.map { it.name }
+        assertEquals(listOf("Patok", "Jalan"), names())
+        val patok = c.state.value.layers.first().meta.uuid
+        c.moveLayer(patok, up = false) // already at the bottom
+        assertEquals(listOf("Patok", "Jalan"), names())
+        c.moveLayer(patok, up = true)
+        assertEquals(listOf("Jalan", "Patok"), names())
+        c.moveLayer("nothing", up = true)
+        c.addLayer(NewLayer("Baru", GeometryType.POINT, 1))
+        c.moveLayer(patok, up = true)
+        assertEquals("Patok", names().last())
+        assertTrue(messages().isEmpty())
+    }
+
     @Test fun averagingPlacesTheMeanOnce() {
         project()
         c.updateSettings(CollectSettings(averageEpochs = 3))

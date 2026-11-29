@@ -42,6 +42,7 @@ import app.map123.feature.collect.NewLayer
 import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.MapHit
 import app.map123.feature.map.OverlayHit
+import app.map123.feature.map.PointIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -283,6 +284,18 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             onClose = { ui.projects = false },
         )
     }
+    var symbolPicked by remember { mutableStateOf<((ByteArray) -> Unit)?>(null) }
+    val badImage = stringResource(R.string.msg_not_an_image)
+    val pickSymbol = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val use = symbolPicked
+        symbolPicked = null
+        if (uri != null && use != null) scope.launch {
+            val symbol = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_SYMBOL_BYTES) } }.getOrNull()?.let(PointIcon::symbolFrom)
+            }
+            if (symbol != null) use(symbol) else say(badImage)
+        }
+    }
     ui.layerEdit?.let { e ->
         LayerEditor(
             e.layer, e.layer?.let { state.fields[it.meta.uuid] }.orEmpty(),
@@ -290,6 +303,10 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             onUpdate = { l, f -> c.updateLayer(l, f); ui.layerEdit = null },
             onDelete = { e.layer?.let { c.deleteLayer(it.meta.uuid) }; ui.layerEdit = null },
             onDismiss = { ui.layerEdit = null },
+            onPickSymbol = { use ->
+                symbolPicked = use
+                runCatching { pickSymbol.launch("image/*") }.onFailure { symbolPicked = null; say(noApp) }
+            },
         )
     }
     if (ui.settings) {
@@ -332,6 +349,20 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             },
             dismissButton = { TextButton(onClick = { ui.confirmStopTrack = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+private const val MAX_SYMBOL_BYTES = 8 shl 20
+
+/** Null when there is more than [limit]: not a symbol. */
+private fun java.io.InputStream.readAtMost(limit: Int): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val n = read(buffer)
+        if (n < 0) return out.toByteArray()
+        if (out.size() + n > limit) return null
+        out.write(buffer, 0, n)
     }
 }
 

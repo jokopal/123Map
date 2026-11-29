@@ -302,4 +302,19 @@
     <string name="search_count">%1$d features</string>
     <string name="search_unnamed">(no name)</string>
     <string name="search_zoom">Zoom to feature</string>
+    <string name="layer_zoom">Zoom to layer</string>
+    <string name="layer_up">Move up</string>
+    <string name="layer_down">Move down</string>
+    <string name="look_symbol">Symbol</string>
+    <string name="shape_circle">Circle</string>
+    <string name="shape_circle_fill">Filled circle</string>
+    <string name="shape_triangle">Triangle</string>
+    <string name="shape_square">Square</string>
+    <string name="look_pick_image">Use an image…</string>
+    <string name="look_line_width">Line width %1$d</string>
+    <string name="look_fill">Fill %1$d %%</string>
+    <string name="look_group">Group</string>
+    <string name="look_label">Map label</string>
+    <string name="look_label_none">None</string>
+    <string name="msg_not_an_image">That file is not an image</string>
 </resources>

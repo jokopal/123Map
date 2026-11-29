@@ -20,9 +20,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -178,16 +181,23 @@ internal fun CheckRow(text: String, checked: Boolean, modifier: Modifier = Modif
 
 // ---- data layers ----
 
-/** Project layers inside the layer panel. */
+/** Project layers inside the layer panel, topmost first, under their group names. */
 @Composable
-fun DataLayersSection(state: CollectState, onVisible: (Layer, Boolean) -> Unit, onEdit: (Layer) -> Unit, onAdd: () -> Unit) {
+fun DataLayersSection(
+    state: CollectState, onVisible: (Layer, Boolean) -> Unit, onEdit: (Layer) -> Unit, onAdd: () -> Unit,
+    onMove: (Layer, up: Boolean) -> Unit = { _, _ -> }, onZoom: (Layer) -> Unit = {},
+) {
     if (state.projectUuid == null) return
     Column(Modifier.testTag("data_layers")) {
         Text(
             stringResource(R.string.layers_data), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        state.layers.forEach { l ->
+        val top = state.layers.asReversed()
+        top.forEachIndexed { i, l ->
+            if (l.group.isNotEmpty() && l.group != top.getOrNull(i - 1)?.group) {
+                Text(l.group, Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.labelLarge)
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(l.visible, { onVisible(l, it) }, Modifier.testTag("layer_visible_${l.name}"))
                 Box(Modifier.size(14.dp).background(Color(l.color), CircleShape).border(HairlineBorder, CircleShape))
@@ -198,6 +208,11 @@ fun DataLayersSection(state: CollectState, onVisible: (Layer, Boolean) -> Unit, 
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton({ onZoom(l) }, Modifier.size(40.dp).testTag("layer_zoom_${l.name}"), enabled = state.features[l.meta.uuid].orEmpty().isNotEmpty()) {
+                    Icon(Icons.Outlined.ZoomOutMap, stringResource(R.string.layer_zoom))
+                }
+                IconButton({ onMove(l, true) }, Modifier.size(40.dp).testTag("layer_up_${l.name}"), enabled = i > 0) { Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.layer_up)) }
+                IconButton({ onMove(l, false) }, Modifier.size(40.dp).testTag("layer_down_${l.name}"), enabled = i < top.lastIndex) { Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.layer_down)) }
                 IconButton(onClick = { onEdit(l) }, Modifier.testTag("layer_edit_${l.name}")) { Icon(Icons.Outlined.Edit, stringResource(R.string.layer_edit)) }
             }
         }
@@ -219,10 +234,13 @@ fun LayerEditor(
     onUpdate: (Layer, List<NewField>) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    /** Lets the user pick an image; the callback gets a stored symbol. */
+    onPickSymbol: ((ByteArray) -> Unit) -> Unit = {},
 ) {
     var name by remember { mutableStateOf(layer?.name ?: "") }
     var type by remember { mutableStateOf(layer?.geometryType ?: GeometryType.POINT) }
     var color by remember { mutableStateOf(layer?.color ?: LAYER_COLORS.first()) }
+    var look by remember { mutableStateOf(layer) }
     val added = remember { mutableStateListOf<NewField>() }
     var addingField by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -248,6 +266,7 @@ fun LayerEditor(
                         ) { if (c == color) Icon(Icons.Outlined.Check, null, tint = Color.White) }
                     }
                 }
+                look?.let { l -> LayerLook(l, fields, onPickSymbol) { look = it } }
                 Text(stringResource(R.string.layer_fields), style = MaterialTheme.typography.labelLarge)
                 (fields.map { it.name to it.type } + added.map { it.name to it.type }).forEach { (n, t) ->
                     Text("• $n · ${attributeTypeName(t)}", style = MaterialTheme.typography.bodyMedium)
@@ -262,7 +281,7 @@ fun LayerEditor(
             TextButton(
                 onClick = {
                     if (layer == null) onCreate(NewLayer(name.trim(), type, color, added.toList()))
-                    else onUpdate(layer.copy(name = name.trim(), color = color, fillColor = fillOf(color)), added.toList())
+                    else onUpdate((look ?: layer).let { it.copy(name = name.trim(), color = color, fillColor = (color and 0x00FFFFFF) or (it.fillColor and 0xFF000000.toInt())) }, added.toList())
                 },
                 enabled = name.isNotBlank(), modifier = Modifier.testTag("layer_save"),
             ) { Text(stringResource(R.string.action_save)) }

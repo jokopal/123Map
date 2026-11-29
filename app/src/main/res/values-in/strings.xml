@@ -302,4 +302,19 @@
     <string name="search_count">%1$d fitur</string>
     <string name="search_unnamed">(tanpa nama)</string>
     <string name="search_zoom">Zoom ke fitur</string>
+    <string name="layer_zoom">Zoom ke layer</string>
+    <string name="layer_up">Naikkan</string>
+    <string name="layer_down">Turunkan</string>
+    <string name="look_symbol">Simbol</string>
+    <string name="shape_circle">Lingkaran</string>
+    <string name="shape_circle_fill">Lingkaran isi</string>
+    <string name="shape_triangle">Segitiga</string>
+    <string name="shape_square">Kotak</string>
+    <string name="look_pick_image">Pakai gambar…</string>
+    <string name="look_line_width">Tebal garis %1$d</string>
+    <string name="look_fill">Isi %1$d %%</string>
+    <string name="look_group">Grup</string>
+    <string name="look_label">Label di peta</string>
+    <string name="look_label_none">Tidak ada</string>
+    <string name="msg_not_an_image">Berkas itu bukan gambar</string>
 </resources>

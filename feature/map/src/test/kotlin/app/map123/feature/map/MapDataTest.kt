@@ -1,5 +1,6 @@
 package app.map123.feature.map
 
+import app.map123.core.model.AttributeValue
 import app.map123.core.model.CoordinateSource
 import app.map123.core.model.Feature
 import app.map123.core.model.FixQuality
@@ -55,6 +56,18 @@ class MapDataTest {
         assertEquals(1, items(MapData.features(listOf(line), mapOf("l" to listOf(short, whole)), emptyList(), null)).size)
         assertEquals(MapData.EMPTY, MapData.features(listOf(line), mapOf("l" to listOf(whole)), emptyList(), hidden = "whole"))
         assertEquals(MapData.EMPTY, MapData.features(listOf(layer(GeometryType.LINE, visible = false)), mapOf("l" to listOf(whole)), emptyList(), null))
+    }
+
+    @Test fun pointsCarryTheirIconAndLabel() {
+        fun props(label: String?, f: Feature) = items(
+            MapData.features(listOf(layer(GeometryType.POINT).copy(labelFieldUuid = label)), mapOf("l" to listOf(f)), emptyList(), null),
+        ).single().getJSONObject("properties")
+        val f = feature("a", GeometryType.POINT, vertex(0, -6.0, 107.0)).copy(name = "P \"1\"", attributes = listOf(AttributeValue(meta("x"), "a", "kode", "B–7 山")))
+        assertEquals("CIRCLE-ff112233", props(null, f).getString("s"))
+        assertFalse(props(null, f).has("t"))
+        assertEquals("P \"1\"", props(MapData.LABEL_NAME, f).getString("t"))
+        assertEquals("B–7 ?", props("kode", f).getString("t")) // no glyph for 山
+        assertFalse(props("gone", f).has("t"))
     }
 
     @Test fun tracksAreDrawnButNotTappable() {

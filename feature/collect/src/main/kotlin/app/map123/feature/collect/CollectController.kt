@@ -231,6 +231,17 @@ class CollectController(
         }
     }
 
+    /** Moves a layer one step towards the top of the map ([up]) or the bottom. */
+    fun moveLayer(uuid: String, up: Boolean) = work { db ->
+        val order = db.layers().toMutableList() // bottom to top
+        val from = order.indexOfFirst { it.meta.uuid == uuid }
+        val to = if (up) from + 1 else from - 1
+        if (from < 0 || to !in order.indices) return@work
+        order.add(to, order.removeAt(from))
+        db.transaction { order.forEachIndexed { i, l -> if (l.zIndex != i) db.updateLayer(l.copy(zIndex = i)) } }
+        reload()
+    }
+
     fun deleteLayer(uuid: String) = work { db ->
         if (session?.openFeature?.layerUuid == uuid) return@work tell(CollectMessage.FINISH_FIRST)
         db.deleteLayer(uuid)

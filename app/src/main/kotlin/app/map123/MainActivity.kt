@@ -56,6 +56,7 @@ import app.map123.feature.map.CameraInfo
 import app.map123.feature.map.MapCommands
 import app.map123.feature.map.MapData
 import app.map123.feature.map.MapScreen
+import app.map123.feature.map.PointIcon
 import app.map123.gnss.nmea.PositionState
 import app.map123.gnss.ntrip.NtripFailure
 import app.map123.gnss.ntrip.NtripStatus
@@ -264,6 +265,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val drawn = remember(collected.layers, collected.features, collected.tracks, openUuid) {
         MapData.features(collected.layers, collected.features, collected.tracks, openUuid)
     }
+    val icons = remember(collected.layers) { PointIcon.of(collected.layers) }
     val averaging = collected.averaging
     val meanLat = averaging?.meanLat
     val meanLon = averaging?.meanLon
@@ -328,7 +330,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     ) {
         MapScreen(
             layers = layers,
-            data = MapData(drawn, sketch),
+            data = MapData(drawn, sketch, icons),
             showAttribution = false,
             onReady = { commands = it },
             onCameraChanged = { camera = it },
@@ -350,6 +352,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                     onVisible = { l, v -> collect.updateLayer(l.copy(visible = v)) },
                     onEdit = { ui.layerEdit = LayerEdit(it) },
                     onAdd = { ui.layerEdit = LayerEdit(null) },
+                    onMove = { l, up -> collect.moveLayer(l.meta.uuid, up) },
+                    onZoom = { l ->
+                        MapData.bounds(listOf(l.copy(visible = true)), collected.features, emptyList())?.let { showLayers = false; commands?.fitBounds(it) }
+                    },
                 )
             },
             actions = LayerPanelActions(
