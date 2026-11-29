@@ -26,6 +26,9 @@ import java.util.UUID
 private const val OWNER_FEATURE = "feature"
 private const val OWNER_TRACK = "track"
 
+/** A complete feature for [ProjectDb.addFeatures]. [attributes]: field uuid to value. Vertex meta, owner and seq are assigned on insert. */
+class NewFeature(val name: String, val remarks: String, val vertices: List<Vertex>, val attributes: Map<String, String>)
+
 /**
  * One open project (a GeoPackage file). Every write is its own SQLite transaction, so a vertex is on disk
  * the moment [appendVertex] returns. Geometries are rebuilt from m123_vertices inside the same transaction.
@@ -135,6 +138,44 @@ class ProjectDb internal constructor(
         touch(tableOf(layerUuid))
         Feature(meta, layerUuid, name, remarks, layer.geometryType, emptyList(), emptyList())
     }
+
+    /**
+     * Inserts many complete features in one transaction (all or none), as [newFeature], [appendVertex] and
+     * [setAttribute] would, without their per-vertex geometry rewrite. Returns the number of features.
+     */
+    fun addFeatures(layerUuid: String, features: Sequence<NewFeature>): Int = tx {
+        val type = layer(layerUuid).geometryType
+        val table = tableOf(layerUuid)
+        val columns = db.rawQuery("SELECT uuid, column_name, type FROM m123_fields WHERE layer_uuid = ?", arrayOf(layerUuid)).use { c ->
+            c.map { getString(0) to (getString(1) to AttributeType.valueOf(getString(2))) }
+        }.toMap()
+        var count = 0
+        for (f in features) {
+            val meta = newMeta()
+            val row = ContentValues().apply {
+                put("uuid", meta.uuid); put("name", f.name); put("remarks", f.remarks); putMeta(meta)
+                GpkgGeometry.encode(type, f.vertices.map { it.toLatLon() })?.let { put("geom", it) }
+            }
+            for ((fieldUuid, value) in f.attributes) {
+                val (column, attrType) = requireNotNull(columns[fieldUuid]) { "unknown field $fieldUuid" }
+                row.putMirror(column, attrType, value)
+                val valueMeta = newMeta()
+                db.insertOrThrow("m123_attribute_values", null, ContentValues().apply {
+                    put("uuid", valueMeta.uuid); put("feature_uuid", meta.uuid); put("field_uuid", fieldUuid); put("value", value); putMeta(valueMeta)
+                })
+            }
+            db.insertOrThrow(quote(table), null, row)
+            f.vertices.forEachIndexed { seq, v ->
+                db.insertOrThrow("m123_vertices", null, v.copy(meta = newMeta(), featureUuid = meta.uuid, seq = seq).toValues(OWNER_FEATURE))
+            }
+            count++
+        }
+        touch(table)
+        count
+    }
+
+    /** Runs [block] in one transaction: if it throws, every change it made is undone. Other writers wait meanwhile. */
+    fun <T> transaction(block: () -> T): T = tx(block)
 
     fun features(layerUuid: String): List<Feature> {
         val layer = layer(layerUuid)
@@ -264,12 +305,7 @@ class ProjectDb internal constructor(
             c.getString(0) to AttributeType.valueOf(c.getString(1))
         }
         val cv = ContentValues().apply {
-            if (type == AttributeType.NUMERIC) {
-                val n = value.trim().replace(',', '.').toDoubleOrNull()
-                if (n != null) put(column, n) else putNull(column)
-            } else {
-                put(column, value)
-            }
+            putMirror(column, type, value)
             put("updated_at", now)
         }
         db.update(quote(tableOf(layerUuid)), cv, "uuid = ?", arrayOf(featureUuid))
@@ -491,6 +527,16 @@ private fun Cursor.meta() = SyncMeta(str("uuid"), long("created_at"), long("upda
 
 private fun ContentValues.putMeta(m: SyncMeta) {
     put("created_at", m.createdAt); put("updated_at", m.updatedAt); put("device_id", m.deviceId); put("deleted", if (m.deleted) 1 else 0)
+}
+
+/** Attribute value as kept in the layer table: numbers as DOUBLE, NULL when the text is not one. */
+private fun ContentValues.putMirror(column: String, type: AttributeType, value: String) {
+    if (type == AttributeType.NUMERIC) {
+        val n = value.trim().replace(',', '.').toDoubleOrNull()
+        if (n != null) put(column, n) else putNull(column)
+    } else {
+        put(column, value)
+    }
 }
 
 private fun Cursor.toLayer() = Layer(
