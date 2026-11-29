@@ -124,8 +124,18 @@ internal class SwDb private constructor(private val db: SQLiteDatabase) : AutoCl
         private const val PAGE = 2000
         private val VALUE_COMPLAINT = Regex("^(NULL|NUMERIC|TEXT|non-\\w+) value in |^CHECK constraint failed")
 
+        /** SQLite reads the missing end of a file that stops inside its last page as zeros, without an error. */
+        private fun checkLength(file: File) = RandomAccessFile(file, "r").use { f ->
+            f.seek(16)
+            val pageSize = f.readUnsignedShort().let { if (it == 1) 65536 else it }
+            f.seek(28)
+            val pages = f.readInt().toLong() and 0xFFFFFFFFL // 0 when written by a very old SQLite
+            if (pageSize < 512 || f.length() % pageSize != 0L || f.length() < pages * pageSize) throw ImportException(ImportError.CORRUPT, "truncated")
+        }
+
         /** [copy] must be a private copy: it is changed (journal mode). */
         fun open(copy: File): SwDb {
+            checkLength(copy)
             // A WAL database cannot be opened read-only without its side files; without a WAL the main file is complete as of its last checkpoint.
             RandomAccessFile(copy, "rw").use { f ->
                 f.seek(18)
