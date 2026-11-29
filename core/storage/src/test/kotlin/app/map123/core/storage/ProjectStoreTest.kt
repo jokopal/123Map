@@ -115,6 +115,17 @@ class ProjectStoreTest {
         }
     }
 
+    @Test(timeout = 20_000) fun layerNamesWithAReservedPrefix() {
+        store.create("P").use { p ->
+            for (name in listOf("m123_vertices", "GPKG_contents", "sqlite_x", "rtree_a", "m123", "m123_vertices")) p.addLayer(name, GeometryType.POINT, 0)
+            val tables = p.db.rawQuery("SELECT table_name FROM m123_layers ORDER BY fid", null).use { c ->
+                generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList()
+            }
+            assertEquals(listOf("layer_m123_vertices", "layer_GPKG_contents", "layer_sqlite_x", "layer_rtree_a", "layer_m123", "layer_m123_vertices_2"), tables)
+            assertEquals("m123_vertices", p.layers().first().name)
+        }
+    }
+
     @Test fun attributesAreStoredAndMirroredToColumns() {
         store.create("P").use { p ->
             val layer = p.addLayer("Patok", GeometryType.POINT, 0)
