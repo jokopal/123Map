@@ -55,6 +55,7 @@ import app.map123.feature.map.MapSource
 import app.map123.feature.map.CameraInfo
 import app.map123.feature.map.MapCommands
 import app.map123.feature.map.MapData
+import app.map123.feature.map.AreaDownloadService
 import app.map123.feature.map.MapScreen
 import app.map123.feature.map.PointIcon
 import app.map123.gnss.nmea.PositionState
@@ -158,6 +159,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
 
     val prefs = LocalPrefs.current
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    var crash by remember { mutableStateOf(app.crashReports.pending()) }
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
     var showTcp by remember { mutableStateOf(false) }
@@ -191,10 +194,21 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onPauseOrDispose { }
     }
     LaunchedEffect(Unit) { if (!hasLocationPermission(context)) locationLauncher.launch(LOCATION_PERMISSIONS) }
+    // Each receiver keeps its antenna height (G-09); a change is always announced.
+    val receiver by vm.receiverKey.collectAsStateWithLifecycle()
+    LaunchedEffect(receiver) {
+        val height = app.receiverProfiles.antennaHeight(receiver)
+        if (height != null && height != collect.settings.value.antennaHeight) {
+            collect.updateSettings(collect.settings.value.copy(antennaHeight = height))
+            message(context.getString(R.string.msg_antenna_profile, height))
+        }
+    }
+    val settings by collect.settings.collectAsStateWithLifecycle()
+    LaunchedEffect(settings.antennaHeight) { app.receiverProfiles.saveAntennaHeight(vm.receiverKey.value, settings.antennaHeight) }
     // Plugged-in receiver: switch to it right away, keeping the last baud rate.
     val attached by usbAttached.collectAsStateWithLifecycle()
     LaunchedEffect(attached) {
-        attached?.let { vm.selectUsb(with(UsbGnssSource) { it.toReceiver() }, vm.usbBaud.value) }
+        attached?.let { val r = with(UsbGnssSource) { it.toReceiver() }; vm.selectUsb(r, vm.baudFor(r)) }
         usbAttached.value = null
     }
 
@@ -339,7 +353,21 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         )
     }
 
-    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }) { showSettings = false }
+    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, onLicenses = { showSettings = false; showLicenses = true }) { showSettings = false }
+    if (showLicenses) LicensesDialog { showLicenses = false }
+    crash?.let { report ->
+        val noApp = stringResource(R.string.msg_no_app)
+        CrashDialog(
+            report,
+            onShare = {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+                runCatching { context.startActivity(Intent.createChooser(send, null)) }.onFailure { message(noApp) }
+                app.crashReports.delete()
+                crash = null
+            },
+            onDelete = { app.crashReports.delete(); crash = null },
+        )
+    }
     if (showLayers) {
         val notReady = stringResource(R.string.msg_map_not_ready)
         val busy = stringResource(R.string.download_busy)
@@ -380,7 +408,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                 onImport = openImport,
                 onAddOnline = { showOnline = true },
                 onCancelDownload = layersRepo::cancelDownload,
-                onResumeDownload = { download?.let { layersRepo.startDownload(it.request) } },
+                onResumeDownload = { download?.let { layersRepo.startDownload(it.request); AreaDownloadService.start(context) } },
                 onDismissDownload = layersRepo::dismissDownload,
             ),
         )
@@ -404,6 +432,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                 downloadTarget = null
                 try {
                     layersRepo.startDownload(request)
+                    AreaDownloadService.start(context)
                 } catch (e: DownloadForbiddenException) {
                     message(forbidden)
                 }

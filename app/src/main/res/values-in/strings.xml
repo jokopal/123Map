@@ -317,4 +317,12 @@
     <string name="look_label">Label di peta</string>
     <string name="look_label_none">Tidak ada</string>
     <string name="msg_not_an_image">Berkas itu bukan gambar</string>
+    <string name="set_crash">Laporan galat</string>
+    <string name="set_crash_hint">Menyimpan galat terakhir di ponsel ini supaya bisa Anda baca dan bagikan. Tidak ada yang dikirim otomatis.</string>
+    <string name="set_licenses">Versi dan lisensi</string>
+    <string name="crash_title">123Map berhenti tak terduga</string>
+    <string name="crash_text">Ini seluruh isi laporannya. Bagikan ke pengembang, atau hapus.</string>
+    <string name="crash_share">Bagikan</string>
+    <string name="crash_delete">Hapus</string>
+    <string name="msg_antenna_profile">Tinggi antena %1$.3f m untuk receiver ini</string>
 </resources>

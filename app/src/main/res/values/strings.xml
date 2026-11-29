@@ -317,4 +317,12 @@
     <string name="look_label">Map label</string>
     <string name="look_label_none">None</string>
     <string name="msg_not_an_image">That file is not an image</string>
+    <string name="set_crash">Crash reports</string>
+    <string name="set_crash_hint">Keeps the last crash on this phone so you can read and share it. Nothing is sent automatically.</string>
+    <string name="set_licenses">Version and licences</string>
+    <string name="crash_title">123Map stopped last time</string>
+    <string name="crash_text">This is the whole report. Share it with the developers, or delete it.</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_delete">Delete</string>
+    <string name="msg_antenna_profile">Antenna height %1$.3f m for this receiver</string>
 </resources>

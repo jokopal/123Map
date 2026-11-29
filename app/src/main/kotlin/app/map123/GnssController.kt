@@ -41,7 +41,8 @@ private const val KEY_NTRIP_HOST = "ntrip_host"
 private const val KEY_NTRIP_PORT = "ntrip_port"
 private const val KEY_NTRIP_MOUNT = "ntrip_mount"
 private const val KEY_NTRIP_USER = "ntrip_user"
-private const val KEY_NTRIP_PASS = "ntrip_pass" // private app storage; Keystore encryption is a T4 follow-up
+private const val KEY_NTRIP_PASS = "ntrip_pass" // plain text of versions before SecretBox; moved and removed on load
+private const val KEY_NTRIP_SEALED = "ntrip_pass_sealed"
 private const val KEY_NTRIP_VERSION = "ntrip_version"
 
 /**
@@ -49,7 +50,7 @@ private const val KEY_NTRIP_VERSION = "ntrip_version"
  * stops 5 s after the last collector (screen or track service) is gone, and then forgets its last position.
  * Remembers the last source, receiver and NTRIP profile (G-09).
  */
-class GnssController(private val app: Application, scope: CoroutineScope) {
+class GnssController(private val app: Application, scope: CoroutineScope, private val secrets: SecretBox = SecretBox()) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private val _source = MutableStateFlow(
@@ -122,9 +123,12 @@ class GnssController(private val app: Application, scope: CoroutineScope) {
     fun selectUsb(receiver: UsbReceiver, baud: Int) {
         _usb.value = receiver
         _usbBaud.value = baud
-        prefs.edit { putString(KEY_USB, receiver.key); putString(KEY_USB_LABEL, receiver.label); putInt(KEY_USB_BAUD, baud) }
+        prefs.edit { putString(KEY_USB, receiver.key); putString(KEY_USB_LABEL, receiver.label); putInt(KEY_USB_BAUD, baud); putInt("$KEY_USB_BAUD:${receiver.key}", baud) }
         selectSource(GnssSourceKind.USB)
     }
+
+    /** The speed last used with [receiver]. */
+    fun baudFor(receiver: UsbReceiver): Int = prefs.getInt("$KEY_USB_BAUD:${receiver.key}", _usbBaud.value)
 
     fun selectTcp(hostPort: String) {
         _tcp.value = hostPort.trim()
@@ -139,7 +143,8 @@ class GnssController(private val app: Application, scope: CoroutineScope) {
             putInt(KEY_NTRIP_PORT, config.port)
             putString(KEY_NTRIP_MOUNT, config.mountpoint)
             putString(KEY_NTRIP_USER, config.username)
-            putString(KEY_NTRIP_PASS, config.password)
+            putString(KEY_NTRIP_SEALED, secrets.seal(config.password))
+            remove(KEY_NTRIP_PASS)
             putString(KEY_NTRIP_VERSION, config.version.name)
         }
         _ntripEnabled.value = true
@@ -151,6 +156,26 @@ class GnssController(private val app: Application, scope: CoroutineScope) {
 
     suspend fun fetchMountpoints(config: NtripConfig): List<SourcetableEntry> = NtripClient(config).fetchSourcetable()
 
+    private fun loadPassword(): String {
+        val plain = prefs.getString(KEY_NTRIP_PASS, null)
+        if (plain != null) {
+            prefs.edit { putString(KEY_NTRIP_SEALED, secrets.seal(plain)); remove(KEY_NTRIP_PASS) }
+            return plain
+        }
+        return prefs.getString(KEY_NTRIP_SEALED, null)?.let(secrets::open).orEmpty()
+    }
+
+    /** Names the receiver in use, for settings kept per receiver (G-09). */
+    val receiverKey: StateFlow<String> = combine(_source, _device, _tcp, _usb) { kind, bt, tcp, usb -> receiverKeyOf(kind, bt, tcp, usb) }
+        .stateIn(scope, SharingStarted.Eagerly, receiverKeyOf(_source.value, _device.value, _tcp.value, _usb.value))
+
+    private fun receiverKeyOf(kind: GnssSourceKind, bt: PairedDevice?, tcp: String?, usb: UsbReceiver?) = when (kind) {
+        GnssSourceKind.BLUETOOTH -> "BLUETOOTH:${bt?.address}"
+        GnssSourceKind.USB -> "USB:${usb?.key}"
+        GnssSourceKind.TCP -> "TCP:$tcp"
+        else -> kind.name
+    }
+
     private fun loadNtrip(): NtripConfig? {
         val host = prefs.getString(KEY_NTRIP_HOST, null) ?: return null
         return NtripConfig(
@@ -158,7 +183,7 @@ class GnssController(private val app: Application, scope: CoroutineScope) {
             port = prefs.getInt(KEY_NTRIP_PORT, 2101),
             mountpoint = prefs.getString(KEY_NTRIP_MOUNT, "") ?: "",
             username = prefs.getString(KEY_NTRIP_USER, "") ?: "",
-            password = prefs.getString(KEY_NTRIP_PASS, "") ?: "",
+            password = loadPassword(),
             version = runCatching { NtripVersion.valueOf(prefs.getString(KEY_NTRIP_VERSION, "V2")!!) }.getOrDefault(NtripVersion.V2),
         )
     }
