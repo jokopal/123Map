@@ -6,3 +6,5 @@ gradlew text eol=lf
 *.png binary
 *.jar binary
 *.pbf binary
+*.pgm binary
+*.gtx binary

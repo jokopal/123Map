@@ -1,5 +1,6 @@
 package app.map123.core.io.imports
 
+import app.map123.core.geo.CrsRegistry
 import app.map123.core.model.GeometryType
 import java.io.File
 

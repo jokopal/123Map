@@ -1,5 +1,6 @@
 package app.map123.core.io.imports
 
+import app.map123.core.geo.CrsRegistry
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

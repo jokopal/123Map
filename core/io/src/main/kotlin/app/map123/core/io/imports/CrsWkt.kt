@@ -1,5 +1,9 @@
 package app.map123.core.io.imports
 
+import app.map123.core.geo.CrsRegistry
+import app.map123.core.geo.Datum
+import app.map123.core.geo.HorizontalCrs
+import app.map123.core.geo.Projection
 import kotlin.math.abs
 
 /**
@@ -8,7 +12,7 @@ import kotlin.math.abs
  */
 internal object CrsWkt {
     sealed interface Result
-    data class Known(val crs: Crs) : Result
+    data class Known(val crs: HorizontalCrs) : Result
     data class Unsupported(val name: String) : Result
     data object None : Result
 
@@ -95,7 +99,7 @@ internal object CrsWkt {
             }
             else -> return unsupported
         }
-        return Known(CrsRegistry.match(datum, projection) ?: Crs(null, root.name.ifBlank { "TM" }, datum, projection))
+        return Known(CrsRegistry.match(datum, projection) ?: HorizontalCrs(null, root.name.ifBlank { "TM" }, datum, projection))
     }
 
     /** Datum of a geographic CRS in degrees from Greenwich; null when it is not one of ours. */

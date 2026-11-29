@@ -1,7 +1,8 @@
 package app.map123.core.io
 
+import app.map123.core.geo.Crs
+import app.map123.core.geo.XY
 import app.map123.core.model.GeometryType
-import app.map123.core.model.Vertex
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -15,12 +16,9 @@ import java.util.zip.ZipOutputStream
 /**
  * ESRI Shapefile (per the 1998 ESRI technical description) for one table, zipped: .shp/.shx (2D Point, PolyLine or
  * Polygon; incomplete geometries are Null shapes), .dbf (dBASE III, UTF-8 text, field names cut to 10 characters
- * and made unique), .prj (WGS84) and .cpg (UTF-8).
+ * and made unique), .prj (ESRI WKT) and .cpg (UTF-8).
  */
 internal object ShapefileWriter {
-    private const val PRJ_WGS84 =
-        "GEOGCS[\"GCS_WGS_1984\",DATUM[\"D_WGS_1984\",SPHEROID[\"WGS_1984\",6378137.0,298.257223563]]," +
-            "PRIMEM[\"Greenwich\",0.0],UNIT[\"Degree\",0.0174532925199433]]"
     private const val NULL_SHAPE = 0
 
     fun writeZip(table: ExportTable, baseName: String, dest: File) {
@@ -34,7 +32,7 @@ internal object ShapefileWriter {
             entry("shp", shp)
             entry("shx", shx)
             entry("dbf", dbf(table))
-            entry("prj", PRJ_WGS84.toByteArray(Charsets.US_ASCII))
+            entry("prj", Crs.esriWkt(table.epsg).toByteArray(Charsets.US_ASCII))
             entry("cpg", "UTF-8".toByteArray(Charsets.US_ASCII))
         }
     }
@@ -48,8 +46,9 @@ internal object ShapefileWriter {
     /** Builds .shp and .shx together. Big-endian for file/record headers, little-endian for shape content. */
     internal fun shapes(table: ExportTable): Pair<ByteArray, ByteArray> {
         val type = shapeType(table.geometryType)
-        val contents = table.rows.map { row -> content(table.geometryType, type, table.geometry(row)) }
-        val all = table.rows.mapNotNull { table.geometry(it) }.flatten()
+        val shapes = table.rows.map { row -> table.geometry(row)?.map(table::xy) }
+        val contents = shapes.map { content(table.geometryType, type, it) }
+        val all = shapes.filterNotNull().flatten()
         val shpLength = 100 + contents.sumOf { 8 + it.size }
         val shxLength = 100 + 8 * contents.size
         val shp = ByteBuffer.allocate(shpLength)
@@ -64,21 +63,21 @@ internal object ShapefileWriter {
         return shp.array() to shx.array()
     }
 
-    private fun header(b: ByteBuffer, length: Int, type: Int, all: List<Vertex>) {
+    private fun header(b: ByteBuffer, length: Int, type: Int, all: List<XY>) {
         b.order(ByteOrder.BIG_ENDIAN).putInt(9994)
         repeat(5) { b.putInt(0) }
         b.putInt(length / 2)
         b.order(ByteOrder.LITTLE_ENDIAN).putInt(1000).putInt(type)
         if (all.isEmpty()) repeat(4) { b.putDouble(0.0) } else {
-            b.putDouble(all.minOf { it.lon }).putDouble(all.minOf { it.lat }).putDouble(all.maxOf { it.lon }).putDouble(all.maxOf { it.lat })
+            b.putDouble(all.minOf { it.x }).putDouble(all.minOf { it.y }).putDouble(all.maxOf { it.x }).putDouble(all.maxOf { it.y })
         }
         repeat(4) { b.putDouble(0.0) } // Z and M ranges unused
     }
 
-    private fun content(geometry: GeometryType, type: Int, g: List<Vertex>?): ByteArray {
+    private fun content(geometry: GeometryType, type: Int, g: List<XY>?): ByteArray {
         if (g == null) return ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(NULL_SHAPE).array()
         if (geometry == GeometryType.POINT) {
-            return ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN).putInt(type).putDouble(g[0].lon).putDouble(g[0].lat).array()
+            return ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN).putInt(type).putDouble(g[0].x).putDouble(g[0].y).array()
         }
         // Polygon: one closed ring, clockwise (outer ring rule of the shapefile spec).
         val points = if (geometry == GeometryType.POLYGON) {
@@ -89,10 +88,22 @@ internal object ShapefileWriter {
         }
         val b = ByteBuffer.allocate(4 + 32 + 4 + 4 + 4 + 16 * points.size).order(ByteOrder.LITTLE_ENDIAN)
         b.putInt(type)
-        b.putDouble(points.minOf { it.lon }).putDouble(points.minOf { it.lat }).putDouble(points.maxOf { it.lon }).putDouble(points.maxOf { it.lat })
+        b.putDouble(points.minOf { it.x }).putDouble(points.minOf { it.y }).putDouble(points.maxOf { it.x }).putDouble(points.maxOf { it.y })
         b.putInt(1).putInt(points.size).putInt(0)
-        points.forEach { b.putDouble(it.lon).putDouble(it.lat) }
+        points.forEach { b.putDouble(it.x).putDouble(it.y) }
         return b.array()
+    }
+
+    /** Positive when counterclockwise. Relative to the first point: projected coordinates are too large for their products. */
+    private fun signedArea(ring: List<XY>): Double {
+        val o = ring[0]
+        var s = 0.0
+        for (i in ring.indices) {
+            val a = ring[i]
+            val b = ring[(i + 1) % ring.size]
+            s += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y)
+        }
+        return s / 2
     }
 
     // ---- dBASE III ----

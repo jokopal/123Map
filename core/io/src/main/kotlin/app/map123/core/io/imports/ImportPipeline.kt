@@ -1,5 +1,8 @@
 package app.map123.core.io.imports
 
+import app.map123.core.geo.CrsRegistry
+import app.map123.core.geo.HorizontalCrs
+import app.map123.core.geo.Projection
 import app.map123.core.io.plain
 import app.map123.core.io.uniqueIn
 import app.map123.core.model.AttributeType
@@ -155,7 +158,7 @@ internal class LayerAssembler(private val ctx: ImportContext) {
         return layers.map { it.copy(name = uniqueIn(it.name.ifBlank { "Layer" }, used)) }
     }
 
-    private fun resolveCrs(layer: RawLayer): Crs {
+    private fun resolveCrs(layer: RawLayer): HorizontalCrs {
         when (val c = layer.crs) {
             is CrsWkt.Known -> return c.crs
             is CrsWkt.Unsupported -> throw ImportException(ImportError.CRS_UNSUPPORTED, c.name)
@@ -194,7 +197,7 @@ internal class LayerAssembler(private val ctx: ImportContext) {
             }
         }.filter { it.lon.isFinite() && it.lat.isFinite() }
 
-    private fun convert(layer: RawLayer, crs: Crs): List<ImportedLayer> {
+    private fun convert(layer: RawLayer, crs: HorizontalCrs): List<ImportedLayer> {
         val byKind = LinkedHashMap<GeometryType, MutableList<IndexedValue<ImportedFeature>>>()
         val without = ArrayList<Pair<GeometryType?, IndexedValue<ImportedFeature>>>()
         var outOfRange = 0
@@ -254,14 +257,14 @@ internal class LayerAssembler(private val ctx: ImportContext) {
     }
 
     /** Null when any coordinate cannot be placed: a shape that silently misses a corner is worse than none. */
-    private fun transform(g: ImportedGeometry, crs: Crs): ImportedGeometry? {
+    private fun transform(g: ImportedGeometry, crs: HorizontalCrs): ImportedGeometry? {
         fun point(p: ImportedPoint): ImportedPoint? {
             val h = p.height?.takeIf { it.isFinite() }
             if (crs.projection == Projection.Geographic && h == p.height) {
                 return p.takeIf { abs(it.lon) <= 180 && abs(it.lat) <= 90 }
             }
             val t = crs.toWgs84(p.lon, p.lat) ?: return null
-            return if (h == null) t else t.copy(height = h)
+            return ImportedPoint(t.lat, t.lon, h)
         }
 
         fun points(list: List<ImportedPoint>): List<ImportedPoint>? {

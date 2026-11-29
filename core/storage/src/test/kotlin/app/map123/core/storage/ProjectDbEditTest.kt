@@ -154,6 +154,8 @@ class ProjectDbEditTest {
     @Test fun migratesVersion1() {
         val uuid = p.project.meta.uuid
         p.db.execSQL("ALTER TABLE m123_vertices DROP COLUMN averaged_epochs")
+        p.db.execSQL("DROP TABLE m123_project_attributes")
+        p.db.execSQL("DELETE FROM gpkg_contents WHERE table_name = 'm123_project_attributes'")
         p.db.execSQL("UPDATE m123_project SET schema_version = 1")
         p.close()
         p = store.open(uuid)
