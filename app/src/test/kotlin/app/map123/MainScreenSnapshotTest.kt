@@ -5,11 +5,14 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
 import app.map123.core.geo.ScaleBarSpec
@@ -29,13 +32,16 @@ import java.io.File
 class MainScreenSnapshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun render(name: String) {
+    private val engine = FakeEngine { _, _, _ -> result(patok) }
+
+    private fun render(name: String, panel: (@Composable () -> Unit)? = null, before: () -> Unit = {}) {
         rule.setContent {
             MapTheme {
                 MainScreen(
                     GnssBadgeState(FixQuality.RTK_FLOAT, 0.021, 0.034, 18, 33, receiverConnected = true, ntripConnected = true, correctionAgeS = 2.0),
                     ScaleBarSpec(10_000.0, 150, "10 km"),
                     MapActions(),
+                    panel = panel,
                 ) {
                     // Stand-in for map tiles: land/sea gradient so glass surfaces and hairlines can be judged.
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFEDEAE2), Color(0xFFB9D7E8), Color(0xFFCFE3C3)))))
@@ -43,12 +49,18 @@ class MainScreenSnapshotTest {
             }
         }
         val out = File("build/snapshots").apply { mkdirs() }
+        before()
         rule.waitForIdle()
         val view = rule.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bitmap))
         File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    @Test fun crsPanel() = render(
+        "import-crs",
+        { CrsPanel(ImportState.NeedCrs("titik batas.csv", 787_000.0, 9_237_000.0), engine.crsChoices, engine::toWgs84, {}, {}, {}) },
+    ) { rule.onNodeWithTag("crs_32748").performClick() }
 
     @Test fun portrait() = render("main-portrait")
 

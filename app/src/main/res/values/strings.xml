@@ -120,7 +120,6 @@
     <string name="msg_imported">Added “%1$s”</string>
     <string name="msg_import_not_archive">Not an MBTiles or PMTiles file</string>
     <string name="msg_import_vector">Vector tiles are not supported yet; use a raster (PNG/JPEG/WebP) file</string>
-    <string name="msg_import_io">Could not read the file</string>
     <string name="msg_map_not_ready">The map is still loading</string>
     <string name="download_title">Download “%1$s”</string>
     <string name="download_area_note">The area shown on screen now.</string>

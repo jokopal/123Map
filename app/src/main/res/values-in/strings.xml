@@ -120,7 +120,6 @@
     <string name="msg_imported">“%1$s” ditambahkan</string>
     <string name="msg_import_not_archive">Bukan file MBTiles atau PMTiles</string>
     <string name="msg_import_vector">Tile vektor belum didukung; pakai file raster (PNG/JPEG/WebP)</string>
-    <string name="msg_import_io">File tidak bisa dibaca</string>
     <string name="msg_map_not_ready">Peta masih dimuat</string>
     <string name="download_title">Unduh “%1$s”</string>
     <string name="download_area_note">Area yang tampil di layar saat ini.</string>
