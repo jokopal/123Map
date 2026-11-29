@@ -3,11 +3,6 @@
     <string name="app_name">123Map</string>
     <string name="no_project">Belum ada proyek</string>
     <string name="cd_my_location">Lokasi saya</string>
-    <string name="cd_search">Cari</string>
-    <string name="cd_geo_photo">Foto berlokasi</string>
-    <string name="cd_measure_distance">Ukur jarak</string>
-    <string name="cd_measure_area">Ukur luas</string>
-    <string name="cd_edit">Rekam / edit</string>
     <string name="cd_zoom_in">Perbesar</string>
     <string name="cd_zoom_out">Perkecil</string>
     <string name="cd_north">Arahkan ke utara</string>
@@ -278,4 +273,17 @@
     <string name="crs_place">Letak data: %1$s (ditandai di peta)</string>
     <string name="overlay_info_title">Atribut overlay</string>
     <string name="overlay_info_none">Tidak ada atribut</string>
+    <string name="tool_record">Rekam</string>
+    <string name="tool_track">Track</string>
+    <string name="tool_layers">Layer</string>
+    <string name="tool_search">Cari</string>
+    <string name="tool_transfer">Impor / ekspor</string>
+    <string name="tool_photo">Foto</string>
+    <string name="tool_area">Luas</string>
+    <string name="tool_distance">Jarak</string>
+    <string name="menu_settings">Pengaturan…</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="set_wheel_side">Sisi roda alat</string>
+    <string name="side_left">Kiri</string>
+    <string name="side_right">Kanan</string>
 </resources>

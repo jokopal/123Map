@@ -1,13 +1,17 @@
 package app.map123.core.designsystem
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import app.map123.core.model.FixQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,13 +20,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-class GnssStatusBarTest {
+class FieldBookHeaderTest {
     @get:Rule val rule = createComposeRule()
 
     private fun set(state: GnssBadgeState, onClick: () -> Unit = {}) =
-        rule.setContent { MapTheme { GnssStatusBar(state, onClick) } }
+        rule.setContent { MapTheme { FieldBookHeader(state, onClick, {}) } }
 
     @Test fun correctionAgeShownWhenKnown() {
         set(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 20, ntripConnected = true, correctionAgeS = 2.4))
@@ -46,8 +51,8 @@ class GnssStatusBarTest {
     @Test fun noGnssShowsDashes() {
         set(GnssBadgeState(FixQuality.NONE, null, null, null))
         rule.onNodeWithText("No GNSS").assertIsDisplayed()
-        rule.onNodeWithText("ΔH: —").assertIsDisplayed()
-        rule.onNodeWithText("ΔV: —").assertIsDisplayed()
+        rule.onNodeWithText("H —").assertIsDisplayed()
+        rule.onNodeWithText("V —").assertIsDisplayed()
         rule.onNodeWithContentDescription("No receiver").assertExists()
         rule.onNodeWithContentDescription("NTRIP off").assertExists()
     }
@@ -55,18 +60,55 @@ class GnssStatusBarTest {
     @Test fun rtkFixShowsCentimetres() {
         set(GnssBadgeState(FixQuality.RTK_FIX, 0.012, 0.02, 28, 33, receiverConnected = true, ntripConnected = true))
         rule.onNodeWithText("RTK FIX").assertIsDisplayed()
-        rule.onNodeWithText("33(28)").assertIsDisplayed()
-        rule.onNodeWithText("ΔH: 0.012 m").assertIsDisplayed()
-        rule.onNodeWithText("ΔV: 0.020 m").assertIsDisplayed()
+        rule.onNodeWithText("28/33").assertIsDisplayed()
+        rule.onNodeWithText("H 0.012 m").assertIsDisplayed()
+        rule.onNodeWithText("V 0.020 m").assertIsDisplayed()
         rule.onNodeWithContentDescription("Receiver connected").assertExists()
         rule.onNodeWithContentDescription("NTRIP connected").assertExists()
     }
 
     @Test fun singleShowsDecimetres() {
         set(GnssBadgeState(FixQuality.SINGLE, 3.84, 1.0, null, null))
-        rule.onNodeWithText("ΔH: 3.8 m").assertIsDisplayed()
-        rule.onNodeWithText("ΔV: 1.0 m").assertIsDisplayed()
+        rule.onNodeWithText("H 3.8 m").assertIsDisplayed()
+        rule.onNodeWithText("V 1.0 m").assertIsDisplayed()
         rule.onNodeWithText("—").assertIsDisplayed()
+    }
+
+    @Test fun rulerIsLogarithmicAndClamped() {
+        assertEquals(0f, rulerFraction(0.001)!!, 1e-6f)
+        assertEquals(0f, rulerFraction(0.005)!!, 1e-6f)
+        assertEquals(0.25f, rulerFraction(0.05)!!, 1e-6f)
+        assertEquals(0.5f, rulerFraction(0.5)!!, 1e-6f)
+        assertEquals(1f, rulerFraction(50.0)!!, 1e-6f)
+        assertEquals(1f, rulerFraction(900.0)!!, 1e-6f)
+        listOf(null, Double.NaN, -1.0).forEach { assertEquals(null, rulerFraction(it)) }
+    }
+
+    // NATIVE: real font metrics.
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w320dp-h640dp") fun narrowPhoneShowsEveryReading() {
+        set(GnssBadgeState(FixQuality.RTK_FLOAT, 12.345, 10.02, 28, 33, receiverConnected = true, ntripConnected = true, correctionAgeS = 99.0))
+        listOf("RTK FLOAT", "H 12.3 m", "V 10.0 m", "28/33", "99 s").forEach {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { get -> get(layouts) }
+            val l = layouts.single()
+            assertTrue("$it: line ${l.getLineRight(0)} in ${l.size}", l.getLineEnd(0) == it.length && l.getLineRight(0) <= l.size.width + 1f)
+        }
+        rule.onNodeWithContentDescription("Menu").assertIsDisplayed()
+    }
+
+    @Test fun menuButtonAndProjectTab() {
+        val hits = mutableListOf<String>()
+        rule.setContent {
+            MapTheme {
+                Column {
+                    FieldBookHeader(GnssBadgeState(FixQuality.NONE, null, null, null), {}, { hits += "menu" })
+                    ProjectTab("Desa Cibiru", recording = false, { hits += "tab" })
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Desa Cibiru").performClick()
+        assertEquals(listOf("menu", "tab"), hits)
     }
 
     @Test fun clickIsForwarded() {

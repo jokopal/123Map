@@ -29,6 +29,8 @@ class App : Application(), TrackRecordingHost {
         MapLayersRepository.create(File(filesDir, "maps"), appScope)
     }
 
+    val settings: AppSettings by lazy { AppSettings(getSharedPreferences("app", Context.MODE_PRIVATE)) }
+
     /** Lives with the process, so a recording track keeps its receiver when the screen is gone. */
     val gnss: GnssController by lazy { GnssController(this, mainScope) }
 
