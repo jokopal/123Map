@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.content.edit
 import app.map123.core.designsystem.MapTheme
 import app.map123.gnss.ntrip.NtripConfig
@@ -110,9 +111,9 @@ class HardeningTest {
         var prefs = AppPrefs()
         var licences = false
         rule.setContent { MapTheme { SettingsDialog(prefs, { prefs = it }, { licences = true }) {} } }
-        rule.onNodeWithTag("set_crash").performClick()
+        rule.onNodeWithTag("set_crash").performScrollTo().performClick()
         assertTrue(prefs.crashReports)
-        rule.onNodeWithTag("set_licenses").performClick()
+        rule.onNodeWithTag("set_licenses").performScrollTo().performClick()
         assertTrue(licences)
         val store = app.getSharedPreferences("app", Context.MODE_PRIVATE)
         AppSettings(store).save(prefs)

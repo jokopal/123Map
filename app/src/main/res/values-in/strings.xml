@@ -325,4 +325,15 @@
     <string name="crash_share">Bagikan</string>
     <string name="crash_delete">Hapus</string>
     <string name="msg_antenna_profile">Tinggi antena %1$.3f m untuk receiver ini</string>
+    <string name="set_coords">Koordinat</string>
+    <string name="coords_decimal">Derajat desimal</string>
+    <string name="coords_dms">Derajat menit detik</string>
+    <string name="coords_utm">UTM</string>
+    <string name="coords_crs">CRS pilihan</string>
+    <string name="set_crs">Sistem koordinat</string>
+    <string name="set_geoid">Geoid untuk tinggi</string>
+    <string name="geoid_receiver">Dari receiver</string>
+    <string name="geoid_egm96">EGM96</string>
+    <string name="geoid_file">Berkas…</string>
+    <string name="msg_geoid_bad">Berkas itu bukan grid geoid (.gtx atau .pgm)</string>
 </resources>

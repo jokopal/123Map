@@ -37,7 +37,9 @@ class App : Application(), TrackRecordingHost, AreaDownloadHost {
     val receiverProfiles: ReceiverProfiles by lazy { ReceiverProfiles(getSharedPreferences("receivers", Context.MODE_PRIVATE)) }
 
     /** Lives with the process, so a recording track keeps its receiver when the screen is gone. */
-    val gnss: GnssController by lazy { GnssController(this, mainScope) }
+    val gnss: GnssController by lazy { GnssController(this, mainScope, geoid = geoids.grid) }
+
+    val geoids: Geoids by lazy { Geoids(File(filesDir, "geoid"), settings.prefs, appScope, Dispatchers.IO) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val collect: CollectController by lazy {

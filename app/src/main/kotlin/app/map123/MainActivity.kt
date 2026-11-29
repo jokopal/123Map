@@ -65,6 +65,8 @@ import app.map123.gnss.transport.BluetoothGnssSource
 import app.map123.gnss.transport.GnssSessionState
 import app.map123.gnss.transport.GnssSourceKind
 import app.map123.gnss.transport.UsbGnssSource
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -353,7 +355,21 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         )
     }
 
-    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, onLicenses = { showSettings = false; showLicenses = true }) { showSettings = false }
+    val geoidBad = stringResource(R.string.msg_geoid_bad)
+    val pickGeoid = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    val documents = ContentDocuments(context.contentResolver)
+                    app.geoids.import(documents.open(uri), safeName(documents.info(uri)))
+                }.getOrNull()
+            }
+            if (name == null) message(geoidBad) else app.settings.prefs.value.let { p ->
+                app.settings.save(p.copy(geoid = GeoidChoice.FILE, geoidName = name))
+            }
+        }
+    }
+    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
     crash?.let { report ->
         val noApp = stringResource(R.string.msg_no_app)

@@ -3,6 +3,7 @@ package app.map123
 import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
+import app.map123.core.geo.GeoidGrid
 import app.map123.gnss.ntrip.NtripClient
 import app.map123.gnss.ntrip.NtripConfig
 import app.map123.gnss.ntrip.NtripVersion
@@ -50,7 +51,7 @@ private const val KEY_NTRIP_VERSION = "ntrip_version"
  * stops 5 s after the last collector (screen or track service) is gone, and then forgets its last position.
  * Remembers the last source, receiver and NTRIP profile (G-09).
  */
-class GnssController(private val app: Application, scope: CoroutineScope, private val secrets: SecretBox = SecretBox()) {
+class GnssController(private val app: Application, scope: CoroutineScope, private val secrets: SecretBox = SecretBox(), geoid: StateFlow<GeoidGrid?> = MutableStateFlow(null)) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private val _source = MutableStateFlow(
@@ -102,6 +103,7 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
         }
         source to ntrip
     }.flatMapLatest { (source, ntrip) -> gnssSession(source, ntrip) }
+        .combine(geoid) { s, grid -> s.copy(position = s.position.withGeoid(grid)) }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), GnssSessionState())
 
     fun setPermissions(location: Boolean, bluetooth: Boolean) {

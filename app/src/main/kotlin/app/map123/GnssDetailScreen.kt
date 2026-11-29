@@ -157,9 +157,13 @@ private fun PositionSection(p: PositionState) {
         val lon = p.lon
         Field(R.string.gnss_detail_lat, lat?.let { "${CoordinateFormat.decimal(it, 8)}\n${CoordinateFormat.dms(it, true, 4)}" } ?: DASH, mono = true)
         Field(R.string.gnss_detail_lon, lon?.let { "${CoordinateFormat.decimal(it, 8)}\n${CoordinateFormat.dms(it, false, 4)}" } ?: DASH, mono = true)
+        val prefs = LocalPrefs.current
+        if (lat != null && lon != null && (prefs.coords == CoordFormat.UTM || prefs.coords == CoordFormat.CRS)) {
+            Field(if (prefs.coords == CoordFormat.UTM) R.string.coords_utm else R.string.coords_crs, formatPosition(lat, lon, prefs), mono = true)
+        }
         Field(R.string.gnss_detail_h_ell, fmt(p.ellipsoidHeight, 3, " m"), mono = true)
         Field(R.string.gnss_detail_h_msl, fmt(p.altitudeMsl, 3, " m"), mono = true)
-        Field(R.string.gnss_detail_geoid, fmt(p.geoidSeparation, 3, " m"), mono = true)
+        Field(R.string.gnss_detail_geoid, fmt(p.geoidSeparation, 3, " m") + (p.geoidName?.let { "\n$it" } ?: ""), mono = true)
         Field(R.string.gnss_detail_acc, "${fmt(p.accuracyH, 3, " m")} / ${fmt(p.accuracyV, 3, " m")}", mono = true)
         Field(R.string.gnss_detail_speed, "${fmt(p.speedMps?.times(3.6), 1, " km/h")}  ${fmt(p.courseDeg, 0, "°")}")
     }

@@ -96,6 +96,7 @@ internal fun parseLatLon(text: String): LatLon? {
 /** Feature list of the project (S07): search, filter by layer, sort, zoom to, open. */
 @Composable
 internal fun FeatureSearchScreen(state: CollectState, onOpen: (FeatureRef) -> Unit, onGoTo: (List<LatLon>) -> Unit, onClose: () -> Unit) {
+    val prefs = LocalPrefs.current
     var query by rememberSaveable { mutableStateOf("") }
     var layer by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(FeatureSort.NAME) }
@@ -118,7 +119,7 @@ internal fun FeatureSearchScreen(state: CollectState, onOpen: (FeatureRef) -> Un
                         FilterChip(layer == id, { layer = if (layer == id) null else id }, { Text(l.name, maxLines = 1) }, Modifier.testTag("search_layer_${l.name}"))
                     }
                 }
-                parseLatLon(query)?.let { at ->
+                parsePosition(query, prefs)?.let { at ->
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.search_go_to, query.trim())) },
                         leadingContent = { Icon(Icons.Outlined.PinDrop, null) },

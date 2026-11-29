@@ -8,7 +8,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** App-wide preferences (S15). */
-data class AppPrefs(val wheelSide: WheelSide = WheelSide.RIGHT, val units: Units = Units.METRIC, val crashReports: Boolean = false)
+data class AppPrefs(
+    val wheelSide: WheelSide = WheelSide.RIGHT,
+    val units: Units = Units.METRIC,
+    val crashReports: Boolean = false,
+    val coords: CoordFormat = CoordFormat.DECIMAL,
+    /** For [CoordFormat.CRS], and the first choice when exporting. */
+    val epsg: Int = 4326,
+    val geoid: GeoidChoice = GeoidChoice.RECEIVER,
+    /** The local geoid file, empty when there is none. */
+    val geoidName: String = "",
+)
 
 /** The preferences in force, for anything that prints lengths or coordinates. */
 internal val LocalPrefs = staticCompositionLocalOf { AppPrefs() }
@@ -18,6 +28,8 @@ class AppSettings(private val store: SharedPreferences) {
         AppPrefs(
             wheelSide = read(KEY_SIDE, WheelSide.RIGHT), units = read(KEY_UNITS, Units.METRIC),
             crashReports = store.getBoolean(KEY_CRASH, false),
+            coords = read(KEY_COORDS, CoordFormat.DECIMAL), epsg = store.getInt(KEY_EPSG, 4326),
+            geoid = read(KEY_GEOID, GeoidChoice.RECEIVER), geoidName = store.getString(KEY_GEOID_NAME, null).orEmpty(),
         ),
     )
     val prefs: StateFlow<AppPrefs> = _prefs
@@ -27,6 +39,10 @@ class AppSettings(private val store: SharedPreferences) {
             putString(KEY_SIDE, prefs.wheelSide.name)
             putString(KEY_UNITS, prefs.units.name)
             putBoolean(KEY_CRASH, prefs.crashReports)
+            putString(KEY_COORDS, prefs.coords.name)
+            putInt(KEY_EPSG, prefs.epsg)
+            putString(KEY_GEOID, prefs.geoid.name)
+            putString(KEY_GEOID_NAME, prefs.geoidName)
         }
         _prefs.value = prefs
     }
@@ -37,5 +53,9 @@ class AppSettings(private val store: SharedPreferences) {
         const val KEY_SIDE = "wheel_side"
         const val KEY_UNITS = "units"
         const val KEY_CRASH = "crash_reports"
+        const val KEY_COORDS = "coords"
+        const val KEY_EPSG = "epsg"
+        const val KEY_GEOID = "geoid"
+        const val KEY_GEOID_NAME = "geoid_name"
     }
 }

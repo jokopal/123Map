@@ -325,4 +325,15 @@
     <string name="crash_share">Share</string>
     <string name="crash_delete">Delete</string>
     <string name="msg_antenna_profile">Antenna height %1$.3f m for this receiver</string>
+    <string name="set_coords">Coordinates</string>
+    <string name="coords_decimal">Decimal degrees</string>
+    <string name="coords_dms">Deg min sec</string>
+    <string name="coords_utm">UTM</string>
+    <string name="coords_crs">Chosen CRS</string>
+    <string name="set_crs">Coordinate system</string>
+    <string name="set_geoid">Geoid for heights</string>
+    <string name="geoid_receiver">From receiver</string>
+    <string name="geoid_egm96">EGM96</string>
+    <string name="geoid_file">File…</string>
+    <string name="msg_geoid_bad">That file is not a geoid grid (.gtx or .pgm)</string>
 </resources>
