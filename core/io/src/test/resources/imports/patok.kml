@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document id="root_doc">
+<Schema name="patok" id="patok">
+	<SimpleField name="kode" type="string"></SimpleField>
+	<SimpleField name="tinggi" type="float"></SimpleField>
+	<SimpleField name="jumlah" type="int"></SimpleField>
+	<SimpleField name="ket" type="string"></SimpleField>
+</Schema>
+<Folder><name>patok</name>
+  <Placemark id="patok.1">
+	<name>P1</name>
+	<ExtendedData><SchemaData schemaUrl="#patok">
+		<SimpleData name="kode">001</SimpleData>
+		<SimpleData name="tinggi">701.5</SimpleData>
+		<SimpleData name="jumlah">3</SimpleData>
+		<SimpleData name="ket">Désa Cibiru, &quot;blok A&quot;</SimpleData>
+	</SchemaData></ExtendedData>
+      <Point><coordinates>107.6098,-6.9147</coordinates></Point>
+  </Placemark>
+  <Placemark id="patok.2">
+	<name>P2</name>
+	<ExtendedData><SchemaData schemaUrl="#patok">
+		<SimpleData name="kode">002</SimpleData>
+		<SimpleData name="tinggi">702.25</SimpleData>
+		<SimpleData name="jumlah">-4</SimpleData>
+	</SchemaData></ExtendedData>
+      <Point><coordinates>107.6101,-6.915</coordinates></Point>
+  </Placemark>
+  <Placemark id="patok.3">
+	<name>P3</name>
+	<ExtendedData><SchemaData schemaUrl="#patok">
+		<SimpleData name="kode">003</SimpleData>
+		<SimpleData name="ket">baris 1</SimpleData>
+	</SchemaData></ExtendedData>
+      <Point><coordinates>107.6105,-6.9153</coordinates></Point>
+  </Placemark>
+</Folder>
+</Document></kml>

@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<gpx version="1.1" creator="GDAL 3.11.4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ogr="http://osgeo.org/gdal" xmlns="http://www.topografix.com/GPX/1/1" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
+<metadata>
+<bounds minlat="-6.915300000000000" minlon="107.609800000000007" maxlat="-6.914700000000000" maxlon="107.610500000000002"/>                                     
+</metadata>
+<wpt lat="-6.9147" lon="107.6098">
+  <name>P1</name>
+  <extensions>
+    <ogr:kode>001</ogr:kode>
+    <ogr:tinggi>701.5</ogr:tinggi>
+    <ogr:jumlah>3</ogr:jumlah>
+    <ogr:ket>Désa Cibiru, &quot;blok A&quot;</ogr:ket>
+  </extensions>
+</wpt>
+<wpt lat="-6.915" lon="107.6101">
+  <name>P2</name>
+  <extensions>
+    <ogr:kode>002</ogr:kode>
+    <ogr:tinggi>702.25</ogr:tinggi>
+    <ogr:jumlah>-4</ogr:jumlah>
+  </extensions>
+</wpt>
+<wpt lat="-6.9153" lon="107.6105">
+  <name>P3</name>
+  <extensions>
+    <ogr:kode>003</ogr:kode>
+    <ogr:ket>baris 1</ogr:ket>
+  </extensions>
+</wpt>
+</gpx>

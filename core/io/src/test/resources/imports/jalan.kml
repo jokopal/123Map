@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document id="root_doc">
+<Schema name="jalan" id="jalan">
+	<SimpleField name="lebar" type="float"></SimpleField>
+</Schema>
+<Folder><name>jalan</name>
+  <Placemark id="jalan.1">
+	<name>Ruas 1</name>
+	<Style><LineStyle><color>ff0000ff</color></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style>
+	<ExtendedData><SchemaData schemaUrl="#jalan">
+		<SimpleData name="lebar">4.5</SimpleData>
+	</SchemaData></ExtendedData>
+      <LineString><altitudeMode>absolute</altitudeMode><coordinates>107.6,-6.91,700.5 107.61,-6.92,701.5 107.62,-6.92,702.5</coordinates></LineString>
+  </Placemark>
+  <Placemark id="jalan.2">
+	<name>Ruas 2</name>
+	<Style><LineStyle><color>ff0000ff</color></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style>
+	<ExtendedData><SchemaData schemaUrl="#jalan">
+		<SimpleData name="lebar">3</SimpleData>
+	</SchemaData></ExtendedData>
+      <MultiGeometry><LineString><altitudeMode>absolute</altitudeMode><coordinates>107.6,-6.93,1 107.61,-6.93,1</coordinates></LineString><LineString><altitudeMode>absolute</altitudeMode><coordinates>107.62,-6.93,1 107.63,-6.94,1</coordinates></LineString></MultiGeometry>
+  </Placemark>
+</Folder>
+</Document></kml>

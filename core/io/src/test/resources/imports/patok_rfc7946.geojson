@@ -1,0 +1,10 @@
+{
+"type": "FeatureCollection",
+"name": "patok",
+"xy_coordinate_resolution": 1e-09,
+"features": [
+{ "type": "Feature", "properties": { "name": "P1", "kode": "001", "tinggi": 701.5, "jumlah": 3, "ket": "Désa Cibiru, \"blok A\"" }, "geometry": { "type": "Point", "coordinates": [ 107.6098, -6.9147 ] } },
+{ "type": "Feature", "properties": { "name": "P2", "kode": "002", "tinggi": 702.25, "jumlah": -4, "ket": null }, "geometry": { "type": "Point", "coordinates": [ 107.6101, -6.915 ] } },
+{ "type": "Feature", "properties": { "name": "P3", "kode": "003", "tinggi": null, "jumlah": null, "ket": "baris 1" }, "geometry": { "type": "Point", "coordinates": [ 107.6105, -6.9153 ] } }
+]
+}
