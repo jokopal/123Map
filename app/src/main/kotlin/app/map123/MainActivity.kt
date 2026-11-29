@@ -93,7 +93,12 @@ class MainActivity : ComponentActivity() {
             onUsbIntent(intent)
             onImportIntent(intent)
         }
-        setContent { MapTheme { CompositionLocalProvider(LocalImport provides ::openImport) { MainRoute(usbAttached) } } }
+        setContent {
+            MapTheme {
+                val prefs by (application as App).settings.prefs.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalImport provides ::openImport, LocalPrefs provides prefs) { MainRoute(usbAttached) }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -150,7 +155,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val track by TrackRecordingService.state.collectAsStateWithLifecycle()
     val ui = rememberCollectUi()
 
-    val prefs by app.settings.prefs.collectAsStateWithLifecycle()
+    val prefs = LocalPrefs.current
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
@@ -263,16 +268,24 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val meanLat = averaging?.meanLat
     val meanLon = averaging?.meanLon
     val openLayer = collected.layers.firstOrNull { it.meta.uuid == collected.open?.layerUuid }
-    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon) {
+    val measured = ui.measure?.points.orEmpty()
+    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, ui.measure) {
         MapData.sketch(
             collected.open, openLayer, collected.liveTrack, Tokens.trackLine.toInt(),
             if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.primary.toInt(),
+            measured, ui.measure?.area == true,
         )
     }
     val toggleTrack = rememberTrackToggle(
         ui, collect, hasLocation = { hasLocationPermission(context) }, askLocation = { locationLauncher.launch(LOCATION_PERMISSIONS) },
         message = { message(it) },
     )
+    val measureHere: () -> Unit = {
+        val p = vm.session.value.position
+        val lat = p.lat
+        val lon = p.lon
+        if (p.hasPosition && lat != null && lon != null) ui.measure = ui.measure?.let { it.copy(points = it.points + LatLon(lat, lon)) } else message(waitingText)
+    }
     val needsProject = stringResource(R.string.msg_export_needs_project)
 
     MainScreen(
@@ -304,12 +317,14 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM)) else null,
         onRecord = toggleTrack,
         onHub = { ui.onHub(collect.state.value) },
+        onSearch = { if (collect.state.value.projectUuid == null) ui.projects = true else ui.search = true },
+        onMeasure = { ui.measure = MeasureState(it) },
         onProjects = { ui.projects = true },
         onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
         onCollectSettings = { ui.settings = true },
         onSettings = { showSettings = true },
         wheelSide = prefs.wheelSide,
-        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected),
+        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected, measureHere),
     ) {
         MapScreen(
             layers = layers,
@@ -364,7 +379,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             ),
         )
     }
-    CollectHost(ui, collect, collected) { message(it) }
+    CollectHost(ui, collect, collected, onGoTo = { points -> goTo(commands, points) }) { message(it) }
     ImportHost(
         imports, importState, collected.projectName.takeIf { collected.projectUuid != null }, preview, commands,
         onMapNeeded = { showLayers = false }, message = { message(it) },
@@ -480,3 +495,12 @@ internal fun GnssSessionState.toBadge() = GnssBadgeState(
 )
 
 private data class DownloadTarget(val source: MapSource, val area: Bounds, val zoom: Int)
+
+/** Shows one place, or frames several. */
+private fun goTo(commands: MapCommands?, points: List<LatLon>) {
+    when (points.size) {
+        0 -> Unit
+        1 -> commands?.centerOn(points[0].lat, points[0].lon, MY_LOCATION_ZOOM)
+        else -> commands?.fitBounds(Bounds(points.minOf { it.lon }, points.minOf { it.lat }, points.maxOf { it.lon }, points.maxOf { it.lat }))
+    }
+}

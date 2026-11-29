@@ -38,8 +38,11 @@ data class MapData(val features: String = EMPTY, val sketch: String = EMPTY) {
             return collection(parts)
         }
 
-        /** The open line/polygon with its vertices, the live track, and the averaging mean. */
-        fun sketch(open: Feature?, layer: Layer?, liveTrack: List<LatLon>, trackColor: Int, mean: LatLon?, meanColor: Int): String {
+        /** The open line/polygon with its vertices, the live track, the averaging mean, and what is being measured. */
+        fun sketch(
+            open: Feature?, layer: Layer?, liveTrack: List<LatLon>, trackColor: Int, mean: LatLon?, meanColor: Int,
+            measured: List<LatLon> = emptyList(), measuredArea: Boolean = false,
+        ): String {
             val parts = ArrayList<String>()
             if (liveTrack.size >= 2) parts += item(geometry(GeometryType.LINE, liveTrack)!!, trackColor, trackColor, TRACK_WIDTH, null, null)
             if (open != null && layer != null) {
@@ -51,6 +54,11 @@ data class MapData(val features: String = EMPTY, val sketch: String = EMPTY) {
                 }
                 points.forEach { parts += item(point(it), layer.color, layer.fillColor, layer.lineWidth, null, null) }
             }
+            if (measured.size >= 2) {
+                val shape = if (measuredArea && measured.size >= 3) GeometryType.POLYGON else GeometryType.LINE
+                parts += item(geometry(shape, measured)!!, meanColor, (meanColor and 0x00FFFFFF) or 0x33000000, TRACK_WIDTH, null, null)
+            }
+            measured.forEach { parts += item(point(it), meanColor, meanColor, TRACK_WIDTH, null, null) }
             mean?.let { parts += item(point(it), meanColor, meanColor, TRACK_WIDTH, null, null) }
             return collection(parts)
         }

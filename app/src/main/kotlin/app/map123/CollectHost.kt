@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.map123.core.designsystem.Tokens
 import app.map123.core.model.AttributeType
 import app.map123.core.model.GeometryType
+import app.map123.core.model.LatLon
 import app.map123.core.model.Layer
 import app.map123.feature.collect.CollectController
 import app.map123.feature.collect.CollectEvent
@@ -57,13 +58,17 @@ internal data class LayerEdit(val layer: Layer?)
 
 /** Which collection UI is showing. The saved part survives rotation and the trip to the camera app. */
 @Stable
-internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form: FeatureRef? = null, capture: List<String>? = null) {
+internal class CollectUi(
+    panel: Boolean = false, tapMode: Boolean = false, form: FeatureRef? = null, capture: List<String>? = null, measure: MeasureState? = null,
+) {
     var panel by mutableStateOf(panel)
     var tapMode by mutableStateOf(tapMode)
     var form by mutableStateOf(form)
 
     /** Media being captured: layer, feature, field, path relative to media/. */
     var capture by mutableStateOf(capture)
+    var measure by mutableStateOf(measure)
+    var search by mutableStateOf(false)
     var mapEdit by mutableStateOf<MapEdit?>(null)
     var projects by mutableStateOf(false)
     var settings by mutableStateOf(false)
@@ -74,7 +79,7 @@ internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form:
     /** Overlay features whose attributes are shown. */
     var identify by mutableStateOf<List<OverlayHit>>(emptyList())
 
-    /** Routes a map tap: pending vertex edit, then tap mode, then the project feature under the finger, then overlay features. */
+    /** Routes a map tap: pending vertex edit, then measuring, then tap mode, then the project feature under the finger, then overlay features. */
     fun onMapClick(c: CollectController, lat: Double, lon: Double, hits: List<MapHit>, overlays: List<OverlayHit> = emptyList()) {
         val edit = mapEdit
         when {
@@ -83,6 +88,7 @@ internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form:
                 if (edit.insert) c.insertVertexAfter(edit.ref, edit.vertex, lat, lon) else c.moveVertex(edit.ref, edit.vertex, lat, lon)
                 form = edit.ref
             }
+            measure != null -> measure = measure?.let { it.copy(points = it.points + LatLon(lat, lon)) }
             panel && tapMode -> c.addManual(lat, lon)
             c.state.value.open == null -> {
                 val hit = hits.firstOrNull()
@@ -101,13 +107,13 @@ internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form:
     companion object {
         val Saver = listSaver<CollectUi, String>(
             save = { u ->
-                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "") + (u.capture ?: emptyList())
+                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "") + (u.capture ?: emptyList())
             },
             restore = { l ->
                 CollectUi(
                     l[0].toBoolean(), l[1].toBoolean(),
                     if (l[2].isEmpty()) null else FeatureRef(l[2], l[3]),
-                    l.drop(4).takeIf { it.size == 4 },
+                    l.drop(5).takeIf { it.size == 4 }, MeasureState.decode(l[4]),
                 )
             },
         )
@@ -119,12 +125,15 @@ internal fun rememberCollectUi(): CollectUi = rememberSaveable(saver = CollectUi
 
 /** The docked panel for the current mode, or null to show the tool wheel. */
 @Composable
-internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectState): (@Composable () -> Unit)? {
+internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectState, onHere: () -> Unit = {}): (@Composable () -> Unit)? {
     val edit = ui.mapEdit
     return when {
         edit != null -> ({
             MapPrompt(stringResource(if (edit.insert) R.string.tap_new_vertex else R.string.tap_new_position)) { ui.mapEdit = null; ui.form = edit.ref }
         })
+        ui.measure != null -> ui.measure?.let { m ->
+            { MeasurePanel(m, { ui.measure = it }, onHere, { ui.measure = null }) }
+        }
         ui.panel && state.activeLayer != null -> ({
             CollectPanel(
                 state, ui.tapMode,
@@ -150,7 +159,7 @@ internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectSta
 
 /** Dialogs, launchers and messages of the collection UI. */
 @Composable
-internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectState, message: (String) -> Unit) {
+internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectState, onGoTo: (List<LatLon>) -> Unit, message: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val say by rememberUpdatedState(message)
@@ -166,8 +175,12 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             }
         }
     }
-    BackHandler(enabled = ui.mapEdit != null || ui.panel) {
-        if (ui.mapEdit != null) ui.mapEdit = null else { ui.panel = false; ui.tapMode = false }
+    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null) {
+        when {
+            ui.mapEdit != null -> ui.mapEdit = null
+            ui.measure != null -> ui.measure = null
+            else -> { ui.panel = false; ui.tapMode = false }
+        }
     }
 
     val noApp = stringResource(R.string.msg_no_app)
@@ -247,6 +260,15 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
     }
 
     if (ui.identify.isNotEmpty()) OverlayInfoDialog(ui.identify) { ui.identify = emptyList() }
+
+    if (ui.search) {
+        FeatureSearchScreen(
+            state,
+            onOpen = { ui.search = false; ui.form = it },
+            onGoTo = { ui.search = false; onGoTo(it) },
+            onClose = { ui.search = false },
+        )
+    }
 
     // ---- projects, layers, settings ----
     if (ui.projects) {

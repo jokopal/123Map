@@ -286,4 +286,20 @@
     <string name="set_wheel_side">Tool wheel side</string>
     <string name="side_left">Left</string>
     <string name="side_right">Right</string>
+    <string name="cd_measure_distance">Measure distance</string>
+    <string name="cd_measure_area">Measure area</string>
+    <string name="measure_hint">Tap the map</string>
+    <string name="measure_last_leg">Last leg: %1$s</string>
+    <string name="measure_here">Add my position</string>
+    <string name="measure_clear">Clear</string>
+    <string name="set_units">Units</string>
+    <string name="units_metric">Metres</string>
+    <string name="units_imperial">Feet</string>
+    <string name="search_title">Find features</string>
+    <string name="search_hint">Name, attribute, or lat, lon</string>
+    <string name="search_newest">Newest first</string>
+    <string name="search_go_to">Go to %1$s</string>
+    <string name="search_count">%1$d features</string>
+    <string name="search_unnamed">(no name)</string>
+    <string name="search_zoom">Zoom to feature</string>
 </resources>

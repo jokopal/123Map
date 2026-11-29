@@ -251,7 +251,7 @@ private fun GeometrySummary(f: Feature) {
     val text = if (f.geometryType == GeometryType.POINT) {
         vs.lastOrNull()?.let(::vertexLine) ?: ""
     } else {
-        stringResource(R.string.collect_vertices, vs.size) + (measure(f)?.let { " · $it" } ?: "")
+        stringResource(R.string.collect_vertices, vs.size) + (measure(f, LocalPrefs.current.units)?.let { " · $it" } ?: "")
     }
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("form_geometry"))
 }

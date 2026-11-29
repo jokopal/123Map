@@ -286,4 +286,20 @@
     <string name="set_wheel_side">Sisi roda alat</string>
     <string name="side_left">Kiri</string>
     <string name="side_right">Kanan</string>
+    <string name="cd_measure_distance">Ukur jarak</string>
+    <string name="cd_measure_area">Ukur luas</string>
+    <string name="measure_hint">Ketuk peta</string>
+    <string name="measure_last_leg">Ruas terakhir: %1$s</string>
+    <string name="measure_here">Tambah posisi saya</string>
+    <string name="measure_clear">Hapus semua</string>
+    <string name="set_units">Satuan</string>
+    <string name="units_metric">Meter</string>
+    <string name="units_imperial">Kaki</string>
+    <string name="search_title">Cari fitur</string>
+    <string name="search_hint">Nama, atribut, atau lat, lon</string>
+    <string name="search_newest">Terbaru dulu</string>
+    <string name="search_go_to">Ke %1$s</string>
+    <string name="search_count">%1$d fitur</string>
+    <string name="search_unnamed">(tanpa nama)</string>
+    <string name="search_zoom">Zoom ke fitur</string>
 </resources>

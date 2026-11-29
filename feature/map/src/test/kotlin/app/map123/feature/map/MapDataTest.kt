@@ -12,6 +12,7 @@ import app.map123.core.model.Track
 import app.map123.core.model.Vertex
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -68,6 +69,10 @@ class MapDataTest {
         val types = items(json).map { it.getJSONObject("geometry").getString("type") }
         assertEquals(listOf("LineString", "LineString", "Point", "Point", "Point"), types)
         assertEquals(MapData.EMPTY, MapData.sketch(null, null, emptyList(), 0, null, 0))
+        val three = listOf(LatLon(0.0, 0.0), LatLon(0.0, 1.0), LatLon(1.0, 1.0))
+        assertEquals(4, items(MapData.sketch(null, null, emptyList(), 0, null, 0, three)).size)
+        assertTrue(MapData.sketch(null, null, emptyList(), 0, null, 0, three, measuredArea = true).contains("Polygon"))
+        assertEquals(1, items(MapData.sketch(null, null, emptyList(), 0, null, 0, three.take(1), measuredArea = true)).size)
     }
 
     @Test fun boundsCoverVisibleDataOnly() {

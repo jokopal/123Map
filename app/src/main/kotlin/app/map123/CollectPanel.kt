@@ -52,8 +52,6 @@ import androidx.compose.ui.unit.sp
 import app.map123.core.designsystem.HairlineBorder
 import app.map123.core.designsystem.MapControlShape
 import app.map123.core.designsystem.Tokens
-import app.map123.core.geo.Geodesy
-import app.map123.core.model.Feature
 import app.map123.core.model.GeometryType
 import app.map123.feature.collect.CollectState
 import java.util.Locale
@@ -72,26 +70,6 @@ data class CollectActions(
     val onSettings: () -> Unit = {},
     val onClose: () -> Unit = {},
 )
-
-internal fun formatLength(m: Double): String =
-    if (m < 1000) String.format(Locale.ROOT, "%.2f m", m) else String.format(Locale.ROOT, "%.3f km", m / 1000)
-
-internal fun formatArea(m2: Double): String =
-    if (m2 < 10_000) String.format(Locale.ROOT, "%.2f m²", m2) else String.format(Locale.ROOT, "%.4f ha", m2 / 10_000)
-
-/** Length of a line; area and perimeter of a polygon. */
-internal fun measure(f: Feature): String? {
-    val p = f.orderedVertices().map { it.toLatLon() }
-    return when (f.geometryType) {
-        GeometryType.POINT -> null
-        GeometryType.LINE -> if (p.size < 2) null else formatLength(Geodesy.length(p))
-        GeometryType.POLYGON -> when {
-            p.size < 2 -> null
-            p.size == 2 -> formatLength(Geodesy.length(p))
-            else -> formatArea(Geodesy.area(p)) + " · " + formatLength(Geodesy.length(p, closed = true))
-        }
-    }
-}
 
 /** Docked recording panel; takes the place of the tool wheel while collecting. */
 @Composable
@@ -125,7 +103,7 @@ fun CollectPanel(state: CollectState, tapMode: Boolean, actions: CollectActions,
             }
             if (open != null) {
                 Text(
-                    stringResource(R.string.collect_vertices, open.vertices.size) + (measure(open)?.let { " · $it" } ?: ""),
+                    stringResource(R.string.collect_vertices, open.vertices.size) + (measure(open, LocalPrefs.current.units)?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("collect_summary"),
                 )
             }

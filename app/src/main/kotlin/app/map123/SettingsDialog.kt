@@ -29,6 +29,10 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onClose: () ->
                     R.string.set_wheel_side, "set_side", prefs.wheelSide,
                     listOf(WheelSide.LEFT to R.string.side_left, WheelSide.RIGHT to R.string.side_right),
                 ) { onChange(prefs.copy(wheelSide = it)) }
+                Choice(
+                    R.string.set_units, "set_units", prefs.units,
+                    listOf(Units.METRIC to R.string.units_metric, Units.IMPERIAL to R.string.units_imperial),
+                ) { onChange(prefs.copy(units = it)) }
             }
         },
         confirmButton = { TextButton(onClose) { Text(stringResource(R.string.action_close)) } },
