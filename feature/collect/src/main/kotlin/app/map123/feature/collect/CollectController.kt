@@ -8,6 +8,7 @@ import app.map123.core.model.Feature
 import app.map123.core.model.GeometryType
 import app.map123.core.model.LatLon
 import app.map123.core.model.Layer
+import app.map123.core.model.ProjectAttribute
 import app.map123.core.model.Track
 import app.map123.core.model.Vertex
 import app.map123.core.storage.ProjectDb
@@ -33,6 +34,9 @@ import kotlinx.coroutines.withContext
 data class FeatureRef(val layer: String, val feature: String)
 
 data class NewField(val name: String, val type: AttributeType, val choices: List<String> = emptyList())
+
+/** Changes to the fields of an existing layer. */
+data class FieldEdits(val added: List<NewField> = emptyList(), val changed: List<AttributeField> = emptyList(), val deleted: List<String> = emptyList())
 
 data class NewLayer(val name: String, val type: GeometryType, val color: Int, val fields: List<NewField> = emptyList())
 
@@ -70,6 +74,8 @@ data class CollectState(
     /** Track being recorded right now, in order. */
     val liveTrack: List<LatLon> = emptyList(),
     val projects: List<ProjectSummary> = emptyList(),
+    /** Filled in once per project (P-04). */
+    val attributes: List<ProjectAttribute> = emptyList(),
 ) {
     val activeLayer: Layer? get() = layers.firstOrNull { it.meta.uuid == activeLayerUuid }
 
@@ -149,12 +155,26 @@ class CollectController(
 
     fun refreshProjects() = background { _state.update { it.copy(projects = store.list()) } }
 
-    fun createProject(name: String, layers: List<NewLayer> = emptyList()) = background {
+    fun createProject(name: String, layers: List<NewLayer> = emptyList()) =
+        createProject { s -> s.create(name).also { db -> layers.forEach { db.add(it) } } }
+
+    /** Opens the project that [make] creates, e.g. from a template. */
+    fun createProject(make: (ProjectStore) -> ProjectDb) = background {
         if (!canSwitch()) return@background
-        val db = store.create(name)
-        layers.forEach { db.add(it) }
-        use(db)
+        use(make(store))
         _state.update { it.copy(projects = store.list()) }
+    }
+
+    /** Work on stored projects (duplicate, back up, restore, templates), in order with all writes; the list is refreshed. */
+    suspend fun <T> onStore(block: (ProjectStore, open: ProjectDb?) -> T): Result<T> = withContext(dispatcher) {
+        runCatching { block(store, handle) }
+            .onFailure { if (it is CancellationException) throw it; Log.e(TAG, "project work failed", it) }
+            .also { _state.update { s -> s.copy(projects = store.list()) } }
+    }
+
+    fun saveAttributes(list: List<ProjectAttribute>) = work { db ->
+        db.saveProjectAttributes(list)
+        reload()
     }
 
     fun openProject(uuid: String) = background {
@@ -205,10 +225,13 @@ class CollectController(
         if (session?.openFeature == null) activate(added.meta.uuid)
     }
 
-    /** Saves changed layer properties and adds [newFields]. */
-    fun updateLayer(layer: Layer, newFields: List<NewField> = emptyList()) = work { db ->
-        db.updateLayer(layer)
-        newFields.forEach { db.addField(layer.meta.uuid, it.name, it.type, it.choices) }
+    fun updateLayer(layer: Layer, edits: FieldEdits = FieldEdits()) = work { db ->
+        db.transaction {
+            db.updateLayer(layer)
+            edits.changed.forEach { db.updateField(it) }
+            edits.added.forEach { db.addField(layer.meta.uuid, it.name, it.type, it.choices) }
+            edits.deleted.forEach { db.deleteField(layer.meta.uuid, it) }
+        }
         reload()
     }
 
@@ -459,7 +482,7 @@ class CollectController(
         _state.update {
             it.copy(
                 projectUuid = project.meta.uuid, projectName = project.name, layers = layers, fields = fields, features = features,
-                tracks = tracks, activeLayerUuid = active,
+                tracks = tracks, activeLayerUuid = active, attributes = db.projectAttributes(),
             )
         }
         refreshOpen()

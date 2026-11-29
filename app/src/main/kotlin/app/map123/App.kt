@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.core.content.edit
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.ProjectStore
+import app.map123.core.storage.TemplateStore
 import app.map123.feature.collect.CollectController
 import app.map123.feature.collect.GnssContext
 import app.map123.feature.collect.TrackRecordingHost
@@ -54,6 +55,8 @@ class App : Application(), TrackRecordingHost, AreaDownloadHost {
             dispatcher = Dispatchers.IO.limitedParallelism(1),
         )
     }
+
+    val templates: TemplateStore by lazy { TemplateStore(File(filesDir, "templates")) }
 
     /** The import in progress; keeps going when the screen rotates. */
     internal val imports: ImportController by lazy {
