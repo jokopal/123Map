@@ -12,7 +12,7 @@ internal object FormatDetector {
         // The .shx shares the magic number of the .shp.
         if (n >= 4 && head[0].toInt() == 0 && head[1].toInt() == 0 && head[2].toInt() == 0x27 && head[3].toInt() == 0x0A && extension != "shx") return ImportFormat.SHAPEFILE
         if (n >= 16 && String(head, 0, 16, Charsets.ISO_8859_1) == "SQLite format 3\u0000") return sqlite(String(head, 68, 4, Charsets.ISO_8859_1), extension)
-        val text = TextFiles.head(file).trimStart('﻿', ' ', '\t', '\r', '\n')
+        val text = TextFiles.head(file).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         if (text.startsWith("{")) return json(text, extension)
         if (text.startsWith("<")) return xml(text, extension)
         if (extension in ImportFormat.SWMAPS.extensions) return ImportFormat.SWMAPS

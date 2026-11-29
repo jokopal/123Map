@@ -190,6 +190,14 @@ class ShapefileReaderTest : ImportTest() {
         assertEquals(1, (g as ImportedGeometry.Polygons).polygons.size)
     }
 
+    @Test fun holeInAnIslandInALakeGoesToTheIsland() {
+        val content = poly(
+            square(0.0, 0.0, 10.0, true), square(1.0, 1.0, 8.0, false), square(2.0, 2.0, 6.0, true), square(3.0, 3.0, 1.0, false),
+        )
+        val g = read(file("i.shp", shp(5, content))).layers.single().features.single().geometry as ImportedGeometry.Polygons
+        assertEquals(listOf(listOf(0.0, 1.0), listOf(2.0, 3.0)), g.polygons.map { p -> p.map { r -> r.minOf { it.lon } } })
+    }
+
     @Test fun partWrittenTheWrongWayRoundIsNotAHole() {
         val g = read(file("w.shp", shp(5, poly(square(0.0, 0.0, 1.0, true), square(5.0, 0.0, 1.0, false))))).layers.single().features.single().geometry
         assertEquals(listOf(1, 1), (g as ImportedGeometry.Polygons).polygons.map { it.size })

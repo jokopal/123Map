@@ -102,7 +102,7 @@ internal class DbfReader(file: File, cpg: String?, private val ctx: ImportContex
             'I' -> ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt().toString()
             'B' -> ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getDouble().takeIf { it.isFinite() }?.let { FieldTypes.tidyNumber(it.toString()) }
             else -> {
-                val text = decode(bytes).trim { it <= ' ' }
+                val text = decode(bytes).trim { it <= ' ' } // NUL padding too, unlike trim()
                 when (f.type) {
                     'N', 'F' -> number(text)
                     'D' -> if (DATE.matches(text)) "${text.take(4)}-${text.substring(4, 6)}-${text.drop(6)}" else text.takeIf { it.any { c -> c in '1'..'9' } }
@@ -122,7 +122,7 @@ internal class DbfReader(file: File, cpg: String?, private val ctx: ImportContex
 
     private fun decode(bytes: ByteArray): String {
         if (bytes.all { it >= 0 }) return String(bytes, Charsets.US_ASCII)
-        if (declared != null) return String(bytes, declared).trimEnd('�') // cut inside a character
+        if (declared != null) return String(bytes, declared).trimEnd('\uFFFD') // cut inside a character
         if (guessing && !guessReported) {
             guessReported = true
             ctx.warnings.add(ImportWarningKind.ENCODING_GUESSED)

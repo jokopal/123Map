@@ -32,7 +32,7 @@ internal object CrsWkt {
     fun byCode(epsg: Int): Result = CrsRegistry.byEpsg(epsg)?.let { Known(it) } ?: Unsupported("EPSG:$epsg")
 
     fun parse(text: String): Result {
-        val t = text.trim().trimStart('﻿')
+        val t = text.trim().trimStart('\uFEFF')
         if (t.isEmpty() || t.length > MAX_LENGTH) return None
         val root = try {
             Parser(t).node(0)

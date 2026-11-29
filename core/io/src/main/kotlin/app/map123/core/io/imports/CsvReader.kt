@@ -150,7 +150,7 @@ internal object Numbers {
 
     /** A number with a decimal point or comma, thousands separators allowed when they cannot be mistaken. */
     fun parse(text: String): Double? {
-        var t = text.trim().filter { it != ' ' && it != ' ' && it != ' ' }
+        var t = text.trim().filter { it != ' ' && it != '\u00A0' && it != '\u202F' }
         if (t.isEmpty() || t.length > 40 || text.trim().contains(' ') && !GROUPED.matches(text.trim())) return null
         val commas = t.count { it == ',' }
         val dots = t.count { it == '.' }
@@ -232,7 +232,7 @@ internal object Delimiters {
 
     /** The delimiter that splits the first rows evenly, else the one that splits the first row most. */
     fun detect(head: String): Found {
-        val text = head.trimStart('﻿', '\r', '\n', ' ')
+        val text = head.trimStart('\uFEFF', '\r', '\n', ' ')
         if (text.startsWith("sep=", ignoreCase = true) && text.length > 4) return Found(text[4])
         val split = CANDIDATES.associateWith { counts(text, it) }
         for ((c, n) in split) if (n.isNotEmpty() && n[0] > 1 && n.all { it == n[0] }) return Found(c)

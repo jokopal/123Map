@@ -145,7 +145,7 @@ class KmlReaderTest : ImportTest() {
 
     @Test fun undefinedEntitiesAndPrefixesAreTolerated() {
         val f = file("x.kml", "\n  " + kml(point("A&nbsp;&copyright; &lt;B&gt;"), head = "<?xml version='1.0'?>\n"))
-        assertEquals("A &copyright; <B>", read(f).layers[0].features[0].name)
+        assertEquals("A\u00A0&copyright; <B>", read(f).layers[0].features[0].name)
     }
 
     @Test fun encodings() {

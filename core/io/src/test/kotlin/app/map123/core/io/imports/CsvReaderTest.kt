@@ -112,7 +112,7 @@ class CsvReaderTest : ImportTest() {
         assertEquals("Désa", old.layers[0].features[0].name)
         assertEquals(1, old.warned(ImportWarningKind.ENCODING_GUESSED))
         assertEquals("Désa", read(file("u.csv", byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE))).layers[0].features[0].name)
-        assertEquals("Désa", read(file("b.csv", "﻿$text")).layers[0].features[0].name)
+        assertEquals("Désa", read(file("b.csv", "\uFEFF$text")).layers[0].features[0].name)
     }
 
     @Test fun unknownColumnsAreAskedFor() {
