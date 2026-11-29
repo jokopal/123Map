@@ -8,7 +8,9 @@ internal object FormatDetector {
         val extension = displayName.substringAfterLast('.', "").lowercase().trim()
         val head = ByteArray(16)
         val n = file.inputStream().use { it.readUpTo(head) }
-        if (n >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() && head[2].toInt() in setOf(3, 5)) return zip(file, extension, limits)
+        if (isZip(head, n)) return zip(file, extension, limits)
+        // The .shx shares the magic number of the .shp.
+        if (n >= 4 && head[0].toInt() == 0 && head[1].toInt() == 0 && head[2].toInt() == 0x27 && head[3].toInt() == 0x0A && extension != "shx") return ImportFormat.SHAPEFILE
         val text = TextFiles.head(file).trimStart('﻿', ' ', '\t', '\r', '\n')
         if (text.startsWith("{")) return json(text, extension)
         if (text.startsWith("<")) return xml(text, extension)
@@ -18,8 +20,22 @@ internal object FormatDetector {
     private fun zip(file: File, extension: String, limits: Limits): ImportFormat? {
         if (extension == "swmz") return ImportFormat.SWMAPS
         val extensions = ZipArchive(file, limits).use { z -> z.entries.map { it.extension } }
-        return if ("kml" in extensions) ImportFormat.KMZ else null
+        return when {
+            extension == "kmz" && "kml" in extensions -> ImportFormat.KMZ
+            "shp" in extensions -> ImportFormat.SHAPEFILE
+            "kml" in extensions -> ImportFormat.KMZ
+            "swmaps" in extensions -> ImportFormat.SWMAPS
+            else -> null
+        }
     }
+
+    fun isZip(file: File): Boolean {
+        val head = ByteArray(4)
+        return isZip(head, file.inputStream().use { it.readUpTo(head) })
+    }
+
+    private fun isZip(head: ByteArray, n: Int) =
+        n >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() && (head[2].toInt() == 3 || head[2].toInt() == 5)
 
     private fun xml(text: String, extension: String): ImportFormat? {
         val root = ROOT.find(text)?.groupValues?.get(1)?.lowercase()
