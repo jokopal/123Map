@@ -17,7 +17,7 @@ internal class SwV1(db: SwDb, out: SwAssembler, limits: SwLimits) : SwVersion(db
 
     override fun read() {
         readLayers()
-        report("project_attributes", "attr", "project attributes")
+        readProjectAttributes()
         report("layers", "name", "external layers")
         report("shp_style", "layername", "styles by value")
         if (db.has("points") || db.has("polylines") || db.has("polyline_points")) readContent() // else a template

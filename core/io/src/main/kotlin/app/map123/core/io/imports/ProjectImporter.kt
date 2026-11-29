@@ -18,7 +18,7 @@ object ProjectImporter {
     const val ELEVATION_FIELD = "elev_file"
 
     /** Fill of layers made in the app. */
-    private const val FILL_ALPHA = 0x40000000
+    internal const val FILL_ALPHA = 0x40000000
 
     /** Replaced by ProjectDb. */
     private val NO_META = SyncMeta("", 0, 0, "")

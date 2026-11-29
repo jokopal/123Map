@@ -2,6 +2,7 @@ package app.map123.core.io.imports
 
 import app.map123.core.model.AttributeType
 import app.map123.core.model.GeometryType
+import app.map123.core.model.ProjectAttributeType
 
 /** Formats the import button and "open with" accept (I-03, I-05). */
 enum class ImportFormat(val extensions: List<String>) {
@@ -54,8 +55,28 @@ enum class ImportWarningKind {
 
 data class ImportWarning(val kind: ImportWarningKind, val count: Int = 1, val detail: String = "")
 
-/** [crs] is what the file declared or the user chose, for display. */
-data class ImportResult(val format: ImportFormat, val layers: List<ImportedLayer>, val crs: String, val warnings: List<ImportWarning>)
+/** Definition of a project attribute (P-04). */
+data class ImportedProjectAttribute(
+    val name: String,
+    val type: ProjectAttributeType,
+    val choices: List<String> = emptyList(),
+    val required: Boolean = false,
+    val maxLength: Int = 0,
+)
+
+/**
+ * [crs] is what the file declared or the user chose, for display. [projectAttributes], [templateName] and
+ * [templateAuthor] come from SW Maps files and serve templates only ([importTemplate]).
+ */
+data class ImportResult(
+    val format: ImportFormat,
+    val layers: List<ImportedLayer>,
+    val crs: String,
+    val warnings: List<ImportWarning>,
+    val projectAttributes: List<ImportedProjectAttribute> = emptyList(),
+    val templateName: String = "",
+    val templateAuthor: String = "",
+)
 
 /** Columns of a CSV, 0-based, as chosen by the user or detected. */
 data class CsvColumns(val x: Int, val y: Int, val height: Int? = null)
