@@ -86,8 +86,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The top bar is dark teal, so the status bar needs light icons.
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
+        // The header is paper, so the status bar needs dark icons.
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         // After rotation or a process restart the same intent comes again; it was handled the first time.
         if (savedInstanceState == null) {
             onUsbIntent(intent)
@@ -150,6 +150,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val track by TrackRecordingService.state.collectAsStateWithLifecycle()
     val ui = rememberCollectUi()
 
+    val prefs by app.settings.prefs.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
     var showTcp by remember { mutableStateOf(false) }
@@ -305,6 +307,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onProjects = { ui.projects = true },
         onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
         onCollectSettings = { ui.settings = true },
+        onSettings = { showSettings = true },
+        wheelSide = prefs.wheelSide,
         panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected),
     ) {
         MapScreen(
@@ -318,6 +322,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         )
     }
 
+    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }) { showSettings = false }
     if (showLayers) {
         val notReady = stringResource(R.string.msg_map_not_ready)
         val busy = stringResource(R.string.download_busy)

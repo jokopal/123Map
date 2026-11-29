@@ -12,14 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -31,19 +26,23 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.ImportExport
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SquareFoot
 import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.ZoomOutMap
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -52,20 +51,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.map123.core.designsystem.FieldBookHeader
 import app.map123.core.designsystem.GnssBadgeState
-import app.map123.core.designsystem.GnssStatusBar
+import app.map123.core.designsystem.ProjectTab
+import app.map123.core.designsystem.RotaryWheel
+import app.map123.core.designsystem.WheelSide
+import app.map123.core.designsystem.WheelTool
 import app.map123.core.designsystem.ControlAction
-import app.map123.core.designsystem.HairlineBorder
-import app.map123.core.designsystem.MapControlButton
 import app.map123.core.designsystem.MapControlGroup
-import app.map123.core.designsystem.ToolWheel
-import app.map123.core.designsystem.WheelItem
-import app.map123.core.designsystem.MapTopBar
 import app.map123.core.designsystem.ScaleBarView
 import app.map123.core.designsystem.Tokens
 import app.map123.core.geo.ScaleBarSpec
@@ -107,6 +106,8 @@ fun MainScreen(
     onProjects: () -> Unit = {},
     onExport: () -> Unit = {},
     onCollectSettings: () -> Unit = {},
+    onSettings: () -> Unit = {},
+    wheelSide: WheelSide = WheelSide.RIGHT,
     /** Docked below the map in place of the tool wheel (collecting data). */
     panel: (@Composable () -> Unit)? = null,
     mapContent: @Composable () -> Unit,
@@ -119,14 +120,23 @@ fun MainScreen(
         if (snackbar.currentSnackbarData == null) scope.launch { snackbar.showSnackbar(comingSoonText) }
     }
 
+    var transfer by remember { mutableStateOf(false) }
+    val tools = listOf(
+        WheelTool(Icons.Outlined.Edit, stringResource(R.string.tool_record), Icons.Outlined.Add, onHub ?: comingSoon),
+        WheelTool(Icons.Outlined.Timeline, stringResource(R.string.tool_track), onClick = onRecord ?: comingSoon),
+        WheelTool(Icons.Outlined.Layers, stringResource(R.string.tool_layers), onClick = onLayers ?: comingSoon),
+        WheelTool(Icons.Outlined.Search, stringResource(R.string.tool_search), onClick = comingSoon),
+        WheelTool(Icons.Outlined.ImportExport, stringResource(R.string.tool_transfer), onClick = { transfer = true }),
+        WheelTool(Icons.Outlined.AddAPhoto, stringResource(R.string.tool_photo), onClick = comingSoon),
+        WheelTool(Icons.Outlined.SquareFoot, stringResource(R.string.tool_area), onClick = comingSoon),
+        WheelTool(Icons.Outlined.Straighten, stringResource(R.string.tool_distance), onClick = comingSoon),
+    )
+
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            MapTopBar(
-                title = stringResource(R.string.app_name),
-                subtitle = recording ?: projectName ?: stringResource(R.string.no_project),
-                recording = recording != null,
-                onLayers = onLayers ?: comingSoon,
-                onRecord = onRecord ?: comingSoon,
+            FieldBookHeader(
+                state = gnss,
+                onGnss = onGnssClick ?: comingSoon,
                 onMenu = { menuOpen = true },
                 menu = {
                     GnssSourceMenu(
@@ -140,6 +150,7 @@ fun MainScreen(
                         onProjects = { menuOpen = false; onProjects() },
                         onExport = { menuOpen = false; onExport() },
                         onCollectSettings = { menuOpen = false; onCollectSettings() },
+                        onSettings = { menuOpen = false; onSettings() },
                         onDismiss = { menuOpen = false },
                     )
                 },
@@ -153,89 +164,60 @@ fun MainScreen(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     mapContent()
                     MapOverlay(
-                        gnss = gnss,
-                        onGnssClick = onGnssClick ?: comingSoon,
                         scale = scale,
                         attribution = attribution ?: stringResource(app.map123.feature.map.R.string.osm_attribution),
                         actions = actions,
-                        comingSoon = comingSoon,
-                        onHub = onHub ?: comingSoon,
-                        showWheel = panel == null,
+                        side = wheelSide,
+                        tools = if (panel != null) emptyList() else tools,
+                        projectTab = {
+                            ProjectTab(
+                                recording ?: projectName ?: stringResource(R.string.no_project), recording != null, onProjects, it,
+                            )
+                        },
                     )
+                    // Below the project tab: messages never cover the wheel.
+                    SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(top = 48.dp))
                 }
                 panel?.invoke()
             }
         }
-        SnackbarHost(
-            snackbar,
-            Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(bottom = 140.dp),
-        )
     }
+    if (transfer) TransferDialog(onExport, { transfer = false })
 }
 
 private val BaselineHeight = 24.dp
-private val SideColumn = 48.dp
+private val MaxWheel = 214.dp
 
 /**
  * Floating layer over the map:
- *  - GNSS status card on top,
- *  - baseline strip at the bottom (attribution left, scale right),
- *  - half tool wheel standing on the baseline, primary record/edit in its hub,
- *  - my location bottom-left, navigation cards bottom-right.
+ *  - project tab hanging from the header,
+ *  - tool wheel in the bottom corner of [side], map buttons on the other side,
+ *  - baseline strip at the bottom (attribution left, scale right).
  */
 @Composable
 private fun MapOverlay(
-    gnss: GnssBadgeState,
-    onGnssClick: () -> Unit,
     scale: ScaleBarSpec?,
     attribution: String,
     actions: MapActions,
-    comingSoon: () -> Unit,
-    onHub: () -> Unit,
-    showWheel: Boolean,
+    side: WheelSide,
+    tools: List<WheelTool>,
+    projectTab: @Composable (Modifier) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Short map areas (landscape phones): navigation cards go side by side.
+        // Short map areas (landscape phones): map buttons go side by side.
         val compact = maxHeight < 340.dp
-        val cardShape = RoundedCornerShape(14.dp)
-        GnssStatusBar(
-            state = gnss,
-            onClick = onGnssClick,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-                .widthIn(max = 560.dp) // landscape/tablet: an instrument card, not a banner
-                .fillMaxWidth()
-                .clip(cardShape)
-                .border(HairlineBorder, cardShape),
+        val right = side == WheelSide.RIGHT
+        // Room above the rim for the index, and for the project tab when the wheel reaches under it.
+        val room = maxHeight - BaselineHeight - if (compact) 16.dp else 56.dp
+        val radius = min(min(MaxWheel, maxWidth * 0.55f), room)
+        projectTab(Modifier.align(AbsoluteAlignment.TopLeft))
+        RotaryWheel(
+            tools, side,
+            Modifier.align(if (right) AbsoluteAlignment.BottomRight else AbsoluteAlignment.BottomLeft).padding(bottom = BaselineHeight),
+            radius,
         )
 
-        val sideRoom = (if (compact) SideColumn * 2 + 8.dp else SideColumn) + Gap * 2
-        val radius = min(min(112.dp, (maxWidth - sideRoom * 2) / 2), maxHeight * 0.42f)
-        if (showWheel) ToolWheel(
-            items = listOf(
-                WheelItem(Icons.Outlined.Straighten, stringResource(R.string.cd_measure_distance), comingSoon),
-                WheelItem(Icons.Outlined.SquareFoot, stringResource(R.string.cd_measure_area), comingSoon),
-                WheelItem(Icons.Outlined.AddAPhoto, stringResource(R.string.cd_geo_photo), comingSoon),
-                WheelItem(Icons.Outlined.Search, stringResource(R.string.cd_search), comingSoon),
-            ),
-            hubIcon = Icons.Outlined.Edit,
-            hubContentDescription = stringResource(R.string.cd_edit),
-            onHub = onHub,
-            radius = radius,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = BaselineHeight),
-        )
-
-        MapControlButton(
-            Icons.Outlined.MyLocation,
-            stringResource(R.string.cd_my_location),
-            actions.myLocation,
-            Modifier.align(Alignment.BottomStart).padding(start = Gap, bottom = BaselineHeight + Gap),
-        )
-
+        val locate = listOf(ControlAction(Icons.Outlined.MyLocation, stringResource(R.string.cd_my_location), actions.myLocation))
         val navigation = listOf(
             ControlAction(Icons.Outlined.Explore, stringResource(R.string.cd_north), actions.resetNorth),
             ControlAction(Icons.Outlined.ZoomOutMap, stringResource(R.string.cd_zoom_data), actions.zoomToData),
@@ -244,17 +226,15 @@ private fun MapOverlay(
             ControlAction(Icons.Outlined.Add, stringResource(R.string.cd_zoom_in), actions.zoomIn),
             ControlAction(Icons.Outlined.Remove, stringResource(R.string.cd_zoom_out), actions.zoomOut),
         )
-        val navModifier = Modifier.align(Alignment.BottomEnd).padding(end = Gap, bottom = BaselineHeight + Gap)
+        val buttons = Modifier.align(if (right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight)
+            .padding(start = Gap, end = Gap, bottom = BaselineHeight + Gap)
         if (compact) {
-            Row(navModifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                MapControlGroup(navigation)
-                MapControlGroup(zoom)
+            Row(buttons, Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+                val groups = listOf(locate, zoom, navigation)
+                (if (right) groups else groups.reversed()).forEach { MapControlGroup(it) }
             }
         } else {
-            Column(navModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MapControlGroup(navigation)
-                MapControlGroup(zoom)
-            }
+            Column(buttons, Arrangement.spacedBy(8.dp)) { listOf(navigation, zoom, locate).forEach { MapControlGroup(it) } }
         }
 
         BaselineStrip(attribution, scale, Modifier.align(Alignment.BottomCenter))
@@ -299,6 +279,7 @@ private fun GnssSourceMenu(
     onProjects: () -> Unit,
     onExport: () -> Unit,
     onCollectSettings: () -> Unit,
+    onSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -306,6 +287,7 @@ private fun GnssSourceMenu(
         DropdownMenuItem(text = { Text(stringResource(R.string.menu_export)) }, onClick = onExport)
         ImportMenuItem(onDismiss)
         DropdownMenuItem(text = { Text(stringResource(R.string.collect_settings)) }, onClick = onCollectSettings)
+        DropdownMenuItem(text = { Text(stringResource(R.string.menu_settings)) }, onClick = onSettings)
         HorizontalDivider()
         Text(
             stringResource(R.string.menu_gnss_source),
@@ -339,4 +321,21 @@ private fun GnssSourceMenu(
         HorizontalDivider()
         DropdownMenuItem(text = { Text(stringResource(R.string.menu_ntrip)) }, onClick = onNtrip)
     }
+}
+
+/** Import or export, from the wheel. */
+@Composable
+private fun TransferDialog(onExport: () -> Unit, onDismiss: () -> Unit) {
+    val openImport = LocalImport.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.tool_transfer)) },
+        text = {
+            Column {
+                TextButton({ onDismiss(); openImport() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.menu_import)) }
+                TextButton({ onDismiss(); onExport() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.menu_export)) }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }

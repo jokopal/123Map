@@ -4,7 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,17 +21,6 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class MapComponentsTest {
     @get:Rule val rule = createComposeRule()
-
-    @Test fun topBarShowsTitleSubtitleAndActions() {
-        var layers = 0; var rec = 0; var menu = 0
-        rule.setContent { MapTheme { MapTopBar("123Map", "No project", { layers++ }, { rec++ }, { menu++ }) } }
-        rule.onNodeWithText("123Map").assertIsDisplayed()
-        rule.onNodeWithText("No project").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Layers").assertHasClickAction().performClick()
-        rule.onNodeWithContentDescription("Record track").assertHasClickAction().performClick()
-        rule.onNodeWithContentDescription("Menu").assertHasClickAction().performClick()
-        assertEquals(listOf(1, 1, 1), listOf(layers, rec, menu))
-    }
 
     @Test fun controlButtonClicks() {
         var n = 0

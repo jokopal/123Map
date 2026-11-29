@@ -1,6 +1,6 @@
 # 123Map: Layout layar utama ala SW Maps (desain singkat)
 
-- Tanggal: 2026-11-27. Status: **disetujui pemilik** ("oke baik silahkan lanjutkan").
+- Tanggal: 2026-11-27. Status: **diganti 2026-11-29** oleh PRD 8.1 ("Buku ukur + roda sudut").
 - Mengubah: PRD bagian 8.1 (layar utama). Bar aksi bawah diganti tombol bulat ✎.
 
 ## Maksud

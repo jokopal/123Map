@@ -3,11 +3,6 @@
     <string name="app_name">123Map</string>
     <string name="no_project">No project</string>
     <string name="cd_my_location">My location</string>
-    <string name="cd_search">Search</string>
-    <string name="cd_geo_photo">Geotagged photo</string>
-    <string name="cd_measure_distance">Measure distance</string>
-    <string name="cd_measure_area">Measure area</string>
-    <string name="cd_edit">Record / edit</string>
     <string name="cd_zoom_in">Zoom in</string>
     <string name="cd_zoom_out">Zoom out</string>
     <string name="cd_north">Reset north</string>
@@ -278,4 +273,17 @@
     <string name="crs_place">Data location: %1$s (marked on the map)</string>
     <string name="overlay_info_title">Overlay attributes</string>
     <string name="overlay_info_none">No attributes</string>
+    <string name="tool_record">Record</string>
+    <string name="tool_track">Track</string>
+    <string name="tool_layers">Layers</string>
+    <string name="tool_search">Search</string>
+    <string name="tool_transfer">Import / export</string>
+    <string name="tool_photo">Photo</string>
+    <string name="tool_area">Area</string>
+    <string name="tool_distance">Distance</string>
+    <string name="menu_settings">Settings…</string>
+    <string name="settings_title">Settings</string>
+    <string name="set_wheel_side">Tool wheel side</string>
+    <string name="side_left">Left</string>
+    <string name="side_right">Right</string>
 </resources>

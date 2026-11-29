@@ -159,10 +159,14 @@ class CollectUiTest {
         }
         rule.onNodeWithText("REC · 5 points · 12.00 m").assertIsDisplayed()
         rule.onNodeWithTag("tool_wheel_hub").performClick()
-        rule.onNodeWithContentDescription("Record track").performClick()
+        rule.onNodeWithContentDescription("Track").performClick() // turns the wheel
+        rule.onNodeWithTag("tool_wheel_hub").performClick()
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText("Projects…").performClick()
         assertEquals(listOf("hub", "rec", "projects"), hits)
+        rule.onNodeWithTag("project_tab").performClick()
+        assertEquals("projects", hits.last())
+        assertEquals(4, hits.size)
     }
 
     private fun field(id: String, name: String, type: AttributeType, vararg choices: String) = AttributeField(meta(id), "p", name, type, choices.toList(), 0)

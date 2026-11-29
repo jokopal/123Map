@@ -1,25 +1,37 @@
 package app.map123
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import org.robolectric.RuntimeEnvironment
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
+import app.map123.core.designsystem.WheelSide
 import app.map123.core.geo.ScaleBarSpec
 import app.map123.core.model.FixQuality
 import app.map123.gnss.nmea.PositionState
 import app.map123.gnss.transport.GnssSourceKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,22 +43,21 @@ import org.robolectric.annotation.Config
 class MainScreenTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun set(actions: MapActions = MapActions()) = rule.setContent {
+    private fun set(actions: MapActions = MapActions(), side: WheelSide = WheelSide.RIGHT) = rule.setContent {
         MapTheme {
-            MainScreen(GnssBadgeState(FixQuality.NONE, null, null, null), ScaleBarSpec(1000.0, 120, "1 km"), actions) {
+            MainScreen(GnssBadgeState(FixQuality.NONE, null, null, null), ScaleBarSpec(1000.0, 120, "1 km"), actions, wheelSide = side) {
                 Box(Modifier.testTag("map_slot"))
             }
         }
     }
 
     private val allButtons = listOf(
-        "My location", "Search", "Geotagged photo", "Measure distance", "Measure area", "Record / edit",
-        "Zoom in", "Zoom out", "Reset north", "Zoom to data",
+        "My location", "Record", "Track", "Distance", "Zoom in", "Zoom out", "Reset north", "Zoom to data",
     )
 
     @Test fun layoutHasAllRegions() {
         set()
-        rule.onNodeWithTag("map_top_bar").assertIsDisplayed()
+        rule.onNodeWithTag("field_book_header").assertIsDisplayed()
         rule.onNodeWithText("No project").assertIsDisplayed()
         rule.onNodeWithTag("gnss_status_bar").assertIsDisplayed()
         rule.onNodeWithTag("map_slot").assertExists()
@@ -58,6 +69,66 @@ class MainScreenTest {
     @Test @Config(qualifiers = "w640dp-h360dp-land") fun landscapeStillShowsEveryButton() {
         set()
         allButtons.forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
+    }
+
+    @Test fun leftHandedMirrorsWheelAndButtons() {
+        set(side = WheelSide.LEFT)
+        val root = rule.onRoot().getBoundsInRoot()
+        assertEquals(0f, rule.onNodeWithTag("tool_wheel").getBoundsInRoot().left.value, 0.5f)
+        assertEquals(root.right.value - 12f, rule.onNodeWithContentDescription("My location").getBoundsInRoot().right.value, 1f)
+        allButtons.forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
+    }
+
+    @Test @Config(qualifiers = "w640dp-h360dp-land") fun landscapeRegionsDoNotOverlap() {
+        set()
+        val wheel = rule.onNodeWithTag("tool_wheel").getBoundsInRoot()
+        val label = rule.onNodeWithTag("tool_wheel_label").getBoundsInRoot()
+        val zoom = rule.onNodeWithContentDescription("Reset north").getBoundsInRoot()
+        assertTrue(zoom.right < label.left && zoom.right < wheel.left)
+        assertTrue(rule.onNodeWithTag("project_tab").getBoundsInRoot().bottom < zoom.top)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp") fun smallPhoneRegionsDoNotOverlap() {
+        set()
+        val wheel = rule.onNodeWithTag("tool_wheel").getBoundsInRoot()
+        val here = rule.onNodeWithContentDescription("My location").getBoundsInRoot()
+        val north = rule.onNodeWithContentDescription("Reset north").getBoundsInRoot()
+        assertTrue(here.right < wheel.left)
+        assertTrue(rule.onNodeWithTag("project_tab").getBoundsInRoot().bottom < north.top)
+        allButtons.forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
+    }
+
+    @Test fun transferToolOffersImportAndExport() {
+        val hits = mutableListOf<String>()
+        rule.setContent {
+            MapTheme {
+                CompositionLocalProvider(LocalImport provides { hits += "import" }) {
+                    MainScreen(GnssBadgeState(FixQuality.NONE, null, null, null), null, MapActions(), onExport = { hits += "export" }) {}
+                }
+            }
+        }
+        fun open() = rule.onNodeWithTag("tool_wheel_hub").performClick()
+        for (tool in listOf("Track", "Layers", "Search", "Import / export")) rule.onNodeWithContentDescription(tool).performClick()
+        open()
+        rule.onNodeWithText("Import…").performClick()
+        open()
+        rule.onNodeWithText("Export…").performClick()
+        assertEquals(listOf("import", "export"), hits)
+    }
+
+    @Test fun settingsSwitchTheSide() {
+        var prefs by mutableStateOf(AppPrefs())
+        rule.setContent { MapTheme { SettingsDialog(prefs, { prefs = it }) {} } }
+        rule.onNodeWithTag("set_side_LEFT").performClick()
+        assertEquals(WheelSide.LEFT, prefs.wheelSide)
+        rule.onNodeWithTag("set_side_LEFT").assertIsSelected()
+    }
+
+    @Test fun settingsSurviveAndDefaultToTheRight() {
+        val store = RuntimeEnvironment.getApplication().getSharedPreferences("t", Context.MODE_PRIVATE)
+        assertEquals(WheelSide.RIGHT, AppSettings(store).prefs.value.wheelSide)
+        AppSettings(store).save(AppPrefs(WheelSide.LEFT))
+        assertEquals(WheelSide.LEFT, AppSettings(store).prefs.value.wheelSide)
     }
 
     @Test fun workingButtonsCallActions() {
@@ -72,8 +143,8 @@ class MainScreenTest {
 
     @Test fun unfinishedButtonShowsComingSoonOnce() {
         set()
-        rule.onNodeWithContentDescription("Search").performClick()
-        rule.onNodeWithContentDescription("Search").performClick()
+        rule.onNodeWithContentDescription("Distance").performClick()
+        repeat(2) { rule.onNodeWithTag("tool_wheel_hub").performClick() }
         rule.onAllNodesWithText("Coming in a later stage").assertCountEquals(1)
     }
 
@@ -107,7 +178,7 @@ class MainScreenTest {
         }
         rule.onNodeWithContentDescription("Menu").performClick()
         rule.onNodeWithText("GNSS source").assertIsDisplayed()
-        rule.onNodeWithText("Simulator (RTK demo)").performClick()
+        rule.onNodeWithText("Simulator (RTK demo)").performScrollTo().performClick()
         assertEquals(GnssSourceKind.SIMULATOR, picked)
         rule.onNodeWithText("GNSS source").assertDoesNotExist()
     }

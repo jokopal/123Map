@@ -11,10 +11,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
+import app.map123.core.designsystem.WheelSide
 import app.map123.core.geo.ScaleBarSpec
 import app.map123.core.model.FixQuality
 import org.junit.Rule
@@ -34,14 +36,14 @@ class MainScreenSnapshotTest {
 
     private val engine = FakeEngine { _, _, _ -> result(patok) }
 
-    private fun render(name: String, panel: (@Composable () -> Unit)? = null, before: () -> Unit = {}) {
+    private fun render(name: String, panel: (@Composable () -> Unit)? = null, side: WheelSide = WheelSide.RIGHT, recording: String? = null, before: () -> Unit = {}) {
         rule.setContent {
             MapTheme {
                 MainScreen(
                     GnssBadgeState(FixQuality.RTK_FLOAT, 0.021, 0.034, 18, 33, receiverConnected = true, ntripConnected = true, correctionAgeS = 2.0),
                     ScaleBarSpec(10_000.0, 150, "10 km"),
                     MapActions(),
-                    panel = panel,
+                    panel = panel, projectName = "Desa Cibiru", wheelSide = side, recording = recording,
                 ) {
                     // Stand-in for map tiles: land/sea gradient so glass surfaces and hairlines can be judged.
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFEDEAE2), Color(0xFFB9D7E8), Color(0xFFCFE3C3)))))
@@ -63,6 +65,12 @@ class MainScreenSnapshotTest {
     ) { rule.onNodeWithTag("crs_32748").performClick() }
 
     @Test fun portrait() = render("main-portrait")
+
+    @Test fun leftHanded() = render("main-left", side = WheelSide.LEFT, recording = "REC · 128 points · 1.42 km") {
+        rule.onNodeWithContentDescription("Distance").performClick()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallPhone() = render("main-small")
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi") fun landscape() = render("main-landscape")
 }
