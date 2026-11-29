@@ -49,7 +49,7 @@ import app.map123.feature.map.ImportException as RasterException
 sealed interface ImportProblem {
     data class Read(val error: ImportError) : ImportProblem
 
-    enum class Host : ImportProblem { UNREADABLE, SEVERAL_FILES, NOT_ARCHIVE, VECTOR_TILES, SAVE_FAILED }
+    enum class Host : ImportProblem { UNREADABLE, SEVERAL_FILES, NOT_ARCHIVE, VECTOR_TILES, NO_SPACE, SAVE_FAILED }
 }
 
 enum class ImportTarget { OVERLAY, PROJECT, RASTER }
@@ -94,7 +94,8 @@ internal class ImportController(
     private val cacheDir: File,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
-    private val maxBytes: Long = MAX_BYTES,
+    private val limit: (name: String) -> Long = ::maxBytesFor,
+    private val freeBytes: () -> Long = { cacheDir.usableSpace },
 ) {
     private val _state = MutableStateFlow<ImportState>(ImportState.Idle)
     val state: StateFlow<ImportState> = _state.asStateFlow()
@@ -249,7 +250,7 @@ internal class ImportController(
                 } catch (e: Throwable) {
                     ensureActive()
                     failed(s, e)
-                }
+                }.also { if (it is ImportState.Done || it is ImportState.Failed && !it.canGoBack) s.dir.deleteRecursively() }
             }
             publish(s, next)
         }
@@ -267,15 +268,30 @@ internal class ImportController(
             }
             saving -> ImportProblem.Host.SAVE_FAILED
             e is OutOfMemoryError -> ImportProblem.Read(ImportError.TOO_LARGE)
+            e is NoSpaceException -> ImportProblem.Host.NO_SPACE
             e is UnreadableException -> ImportProblem.Host.UNREADABLE
             else -> ImportProblem.Read(ImportError.CORRUPT)
         }
-        return ImportState.Failed(s.name, problem, (e as? ImportException)?.detail.orEmpty(), canGoBack = s.previous != null)
+        // The other details are technical (exception texts, entry names).
+        val detail = (e as? ImportException)?.takeIf { it.error in SHOWN_DETAILS }?.detail.orEmpty()
+        return ImportState.Failed(s.name, problem, detail, canGoBack = s.previous != null)
     }
 
     // ---- fetching ----
 
     private class UnreadableException(cause: Throwable?) : Exception(cause)
+
+    private class NoSpaceException : Exception()
+
+    /** How much may be copied: the limit of the format, and some storage must stay free. */
+    private class Budget(val limit: Long, val space: Long) {
+        fun check(bytes: Long) {
+            if (bytes > limit) throw ImportException(ImportError.TOO_LARGE)
+            if (bytes > space) throw NoSpaceException()
+        }
+    }
+
+    private fun budget(name: String) = Budget(limit(name), freeBytes() - RESERVE_BYTES)
 
     /** Anything another app's provider throws. */
     private inline fun <T> fromProvider(block: () -> T): T = try {
@@ -283,6 +299,8 @@ internal class ImportController(
     } catch (e: CancellationException) {
         throw e
     } catch (e: ImportException) {
+        throw e
+    } catch (e: NoSpaceException) {
         throw e
     } catch (e: Exception) {
         throw UnreadableException(e)
@@ -301,13 +319,13 @@ internal class ImportController(
         if (uris.size > 1) {
             val base = shapefileBase(names) ?: return severalFiles(s)
             s.name = "$base.zip"
-            if (sizes.sum() > maxBytes) throw ImportException(ImportError.TOO_LARGE)
+            val budget = budget(s.name).apply { check(sizes.sum()) }
             var done = 0L
             fromProvider {
                 ZipOutputStream(s.file.outputStream().buffered()).use { zip ->
                     uris.forEachIndexed { i, uri ->
                         zip.putNextEntry(ZipEntry("$base.${extensionOf(names[i])}"))
-                        done = open(s, uri).use { copy(s, it, zip, done, total) }
+                        done = open(s, uri).use { copy(s, it, zip, done, total, budget) }
                         zip.closeEntry()
                     }
                 }
@@ -316,6 +334,9 @@ internal class ImportController(
         }
         publish(s, ImportState.Copying(s.name, 0, total))
         val head = ByteArray(HEADER)
+        // A tile archive named as one skips the limits below, so its size is not judged yet.
+        val budget = budget(s.name)
+        if (extensionOf(s.name) !in TILE_EXTENSIONS) budget.check(total ?: 0)
         fromProvider {
             open(s, uris[0]).use { input ->
                 var n = 0
@@ -330,10 +351,10 @@ internal class ImportController(
                     s.raster = { documents.open(uris[0]) }
                     return ImportState.Raster(s.name)
                 }
-                if ((total ?: 0) > maxBytes) throw ImportException(ImportError.TOO_LARGE)
+                budget.check(total ?: 0)
                 s.file.outputStream().use { out ->
                     out.write(head, 0, n)
-                    copy(s, input, out, n.toLong(), total)
+                    copy(s, input, out, n.toLong(), total, budget)
                 }
             }
         }
@@ -353,12 +374,12 @@ internal class ImportController(
 
     private fun open(s: Session, uri: Uri): InputStream = documents.open(uri).also { s.input = it }
 
-    private suspend fun copy(s: Session, input: InputStream, out: OutputStream, already: Long, total: Long?): Long {
+    private suspend fun copy(s: Session, input: InputStream, out: OutputStream, already: Long, total: Long?, budget: Budget): Long {
         val buffer = ByteArray(BUFFER)
         var done = already
         var report = done
         while (true) {
-            if (done > maxBytes) throw ImportException(ImportError.TOO_LARGE)
+            budget.check(done)
             if (done >= report) {
                 publish(s, ImportState.Copying(s.name, done, total))
                 report = done + PROGRESS_STEP
@@ -388,22 +409,33 @@ internal class ImportController(
         return ImportState.Review(s.name, result)
     }
 
-    private companion object {
-        const val TAG = "Import"
-        const val MAX_BYTES = 200L * 1024 * 1024
-        const val MAX_PARTS = 12
-        const val HEADER = 16
-        const val BUFFER = 64 * 1024
-        const val PROGRESS_STEP = 512L * 1024
-        val SHAPE_PARTS = setOf("shp", "shx", "dbf", "prj", "cpg", "qpj", "sbn", "sbx", "qix", "fbn", "fbx", "xml")
+    companion object {
+        private const val TAG = "Import"
+        private const val MAX_BYTES = 200L * 1024 * 1024
 
-        fun isPmtiles(head: ByteArray) = String(head, 0, 7, Charsets.US_ASCII) == "PMTiles"
-        fun isSqlite(head: ByteArray) = String(head, 0, 15, Charsets.US_ASCII) == "SQLite format 3"
+        /** A .swmz is mostly photos; only the database inside is unpacked. */
+        private const val MAX_SWMZ_BYTES = 2_000_000_000L
 
-        fun opaque(color: Int) = color or 0xFF000000.toInt()
+        /** Storage left for the system and for recording while a copy is in the cache. */
+        const val RESERVE_BYTES = 100L * 1024 * 1024
+
+        fun maxBytesFor(name: String) = if (extensionOf(name) == "swmz") MAX_SWMZ_BYTES else MAX_BYTES
+
+        private val TILE_EXTENSIONS = setOf("mbtiles", "pmtiles")
+        private val SHOWN_DETAILS = setOf(ImportError.CRS_UNSUPPORTED, ImportError.VERSION_UNSUPPORTED)
+        private const val MAX_PARTS = 12
+        private const val HEADER = 16
+        private const val BUFFER = 64 * 1024
+        private const val PROGRESS_STEP = 512L * 1024
+        private val SHAPE_PARTS = setOf("shp", "shx", "dbf", "prj", "cpg", "qpj", "sbn", "sbx", "qix", "fbn", "fbx", "xml")
+
+        private fun isPmtiles(head: ByteArray) = String(head, 0, 7, Charsets.US_ASCII) == "PMTiles"
+        private fun isSqlite(head: ByteArray) = String(head, 0, 15, Charsets.US_ASCII) == "SQLite format 3"
+
+        private fun opaque(color: Int) = color or 0xFF000000.toInt()
 
         /** The common base name when the files are the parts of exactly one shapefile. */
-        fun shapefileBase(names: List<String>): String? {
+        private fun shapefileBase(names: List<String>): String? {
             val lower = names.map { it.lowercase(Locale.ROOT) }
             val base = names[lower.indexOfFirst { it.endsWith(".shp") }.takeIf { it >= 0 } ?: return null].dropLast(4)
             val parts = lower.map { it.substringBeforeLast('.').removeSuffix(".shp") to extensionOf(it) }
@@ -411,9 +443,9 @@ internal class ImportController(
             return if (ok) base else null
         }
 
-        fun ImportResult.chosen(selected: Set<Int>) = layers.withIndex().filter { it.index in selected }
+        private fun ImportResult.chosen(selected: Set<Int>) = layers.withIndex().filter { it.index in selected }
 
-        fun ImportedLayer.features() = features.asSequence().flatMap { f ->
+        private fun ImportedLayer.features() = features.asSequence().flatMap { f ->
             when (val g = f.geometry) {
                 null -> emptySequence()
                 is ImportedGeometry.Points -> g.points.asSequence()
@@ -422,7 +454,7 @@ internal class ImportController(
             }
         }
 
-        fun boundsOf(points: Sequence<ImportedPoint>): Bounds? {
+        private fun boundsOf(points: Sequence<ImportedPoint>): Bounds? {
             var w = Double.MAX_VALUE
             var s = Double.MAX_VALUE
             var e = -Double.MAX_VALUE

@@ -99,6 +99,7 @@ internal fun problemText(p: ImportProblem): Int = when (p) {
     ImportProblem.Host.SEVERAL_FILES -> R.string.import_err_several
     ImportProblem.Host.NOT_ARCHIVE -> R.string.msg_import_not_archive
     ImportProblem.Host.VECTOR_TILES -> R.string.msg_import_vector
+    ImportProblem.Host.NO_SPACE -> R.string.import_err_no_space
     ImportProblem.Host.SAVE_FAILED -> R.string.import_err_save
 }
 

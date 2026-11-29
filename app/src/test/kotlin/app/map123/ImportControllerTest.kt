@@ -71,7 +71,7 @@ class ImportControllerTest {
     }
 
     private fun controller(limit: Long = 1_000_000, dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) =
-        ImportController(engine, docs, { maps }, { write -> refusal ?: ImportOutcome.Done(write(db)) }, cache, scope, dispatcher, limit)
+        ImportController(engine, docs, { maps }, { write -> refusal ?: ImportOutcome.Done(write(db)) }, cache, scope, dispatcher, { limit })
 
     private fun leftovers() = cache.walkTopDown().filter { it.isFile }.map { it.name }.toList()
 
@@ -111,6 +111,74 @@ class ImportControllerTest {
         assertTrue(engine.reads.isEmpty())
         c.dismiss()
         assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test fun limitsAre200MbAndTwoGigabytesForSwmz() {
+        assertEquals(200L * 1024 * 1024, ImportController.maxBytesFor("a.kmz"))
+        assertEquals(200L * 1024 * 1024, ImportController.maxBytesFor("a.swmaps"))
+        assertEquals(2_000_000_000L, ImportController.maxBytesFor("proyek.SWMZ"))
+    }
+
+    private fun limited() = ImportController(
+        engine, docs, { maps }, { write -> ImportOutcome.Done(write(db)) }, cache, scope, Dispatchers.Unconfined,
+        limit = { if (it.endsWith(".swmz")) 100L else 10L },
+    )
+
+    @Test fun swmzMayBeLargerThanTheOtherFormats() {
+        val c = limited()
+        c.start(listOf(docs.add("a.swmz", "x".repeat(60), size = 60)))
+        assertTrue(c.state.value is ImportState.Review)
+        c.dismiss()
+        c.start(listOf(docs.add("a.kmz", "x".repeat(60))))
+        assertEquals(ImportProblem.Read(ImportError.TOO_LARGE), failure(c))
+        c.start(listOf(docs.add("a.swmz", "x".repeat(101))))
+        assertEquals(ImportProblem.Read(ImportError.TOO_LARGE), failure(c))
+    }
+
+    /** Declared size is checked before anything is written; an undeclared one while copying. */
+    @Test fun freeSpaceIsCheckedAndSomeIsLeft() {
+        var opened = 0
+        docs.stream = { uri -> opened++; docs.docs.getValue(uri).bytes.inputStream() }
+        val c = ImportController(
+            engine, docs, { maps }, { write -> ImportOutcome.Done(write(db)) }, cache, scope, Dispatchers.Unconfined,
+            limit = { 1000L }, freeBytes = { ImportController.RESERVE_BYTES + 50 },
+        )
+        c.start(listOf(docs.add("a.swmz", "x".repeat(51), size = 51)))
+        assertEquals(ImportProblem.Host.NO_SPACE, failure(c))
+        assertEquals(0, opened)
+        c.start(listOf(docs.add("a.swmz", "x".repeat(51))))
+        assertEquals(ImportProblem.Host.NO_SPACE, failure(c))
+        assertEquals(emptyList<String>(), leftovers())
+        c.start(listOf(docs.add("a.swmz", "x".repeat(50), size = 50)))
+        assertTrue(c.state.value is ImportState.Review)
+    }
+
+    @Test fun theCopyIsGoneAsSoonAsTheImportEnds() {
+        engine.importer = { _, _, _ -> listOf(ImportWarning(ImportWarningKind.PARTS_SPLIT, 1)) }
+        val c = controller()
+        c.start(listOf(docs.add("a.swmz", "x")))
+        assertEquals(listOf("document"), leftovers())
+        c.addToProject(setOf(0))
+        assertTrue(c.state.value is ImportState.Done) // its warnings are still on screen
+        assertEquals(emptyList<String>(), leftovers())
+        c.start(listOf(docs.add("a.swmz", "x")))
+        c.dismiss()
+        assertEquals(emptyList<String>(), leftovers())
+        engine.reader = { _, _, _ -> throw ImportException(ImportError.CORRUPT) }
+        c.start(listOf(docs.add("a.swmz", "x")))
+        assertTrue(c.state.value is ImportState.Failed)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    /** Only the CRS and version details are written for users; others are technical. */
+    @Test fun technicalDetailsAreNotShown() {
+        val c = controller()
+        engine.reader = { _, _, _ -> throw ImportException(ImportError.CORRUPT, "java.lang.Foo") }
+        c.start(listOf(docs.add("a.kml", "x")))
+        assertEquals("", (c.state.value as ImportState.Failed).detail)
+        engine.reader = { _, _, _ -> throw ImportException(ImportError.CRS_UNSUPPORTED, "ED50") }
+        c.start(listOf(docs.add("a.kml", "x")))
+        assertEquals("ED50", (c.state.value as ImportState.Failed).detail)
     }
 
     @Test fun unreadableDocument() {

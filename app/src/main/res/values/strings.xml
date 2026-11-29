@@ -244,7 +244,7 @@
     <string name="import_err_unknown">This file type is not supported. Supported: KML, KMZ, Shapefile (zip), GeoJSON, GPX, GeoPackage, CSV, SW Maps, MBTiles, PMTiles.</string>
     <string name="import_err_corrupt">The file is damaged or incomplete.</string>
     <string name="import_err_empty">The file contains no usable features.</string>
-    <string name="import_err_too_large">The file is too large to import (limit 200 MB, 200,000 features, 5 million vertices).</string>
+    <string name="import_err_too_large">The file is too large to import (limit 200 MB, SW Maps .swmz 2 GB, 200,000 features, 5 million vertices).</string>
     <string name="import_err_encrypted">The file is encrypted or password protected. Remove the protection first.</string>
     <string name="import_err_crs_needed">The file does not say which coordinate system it uses.</string>
     <string name="import_err_crs_unsupported">The coordinate system of this file is not supported. Convert it to WGS 84 (EPSG:4326) first.</string>
@@ -252,6 +252,7 @@
     <string name="import_err_version">The file was made by a newer or unknown version of its app.</string>
     <string name="import_err_unreadable">The file could not be read. The other app may not have given access; save the file and use Import… instead.</string>
     <string name="import_err_several">Choose one file, or all parts of one Shapefile together (.shp, .dbf, .shx, .prj).</string>
+    <string name="import_err_no_space">There is not enough free storage to copy this file. Free some space and try again.</string>
     <string name="import_err_save">The data could not be saved. Check the storage space.</string>
     <string name="import_warn_no_geometry">%1$s features without geometry are skipped</string>
     <string name="import_warn_range">Coordinates out of range are skipped (%1$s)</string>
