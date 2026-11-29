@@ -59,6 +59,8 @@ class RasterImporter internal constructor(private val crs: RasterCrs, private va
             return open(file, options).let { r -> r.source.use { write(r, name, dest, options, progress, check) } }
         } catch (e: OutOfMemoryError) {
             throw RasterException(RasterError.TOO_LARGE, "out of memory", e)
+        } catch (e: StackOverflowError) {
+            throw RasterException(RasterError.CORRUPT, "nested too deeply", e)
         }
     }
 
