@@ -44,6 +44,7 @@ object Importer {
             ImportFormat.GEOJSON -> GeoJsonReader(ctx).read(file, base)
             ImportFormat.KML -> KmlReader(ctx).read(file, base)
             ImportFormat.KMZ -> KmlReader(ctx).readKmz(file, base)
+            ImportFormat.GPX -> GpxReader(ctx).read(file, base)
             ImportFormat.SWMAPS -> throw ImportException(ImportError.UNKNOWN_FORMAT, displayName) // merged with t3c-sw
             else -> throw ImportException(ImportError.UNKNOWN_FORMAT, displayName)
         }

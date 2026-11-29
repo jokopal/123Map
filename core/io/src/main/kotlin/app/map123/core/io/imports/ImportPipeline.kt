@@ -193,8 +193,8 @@ internal class LayerAssembler(private val ctx: ImportContext) {
         }.filter { it.lon.isFinite() && it.lat.isFinite() }
 
     private fun convert(layer: RawLayer, crs: Crs): List<ImportedLayer> {
-        val byKind = LinkedHashMap<GeometryType, MutableList<ImportedFeature>>()
-        val without = ArrayList<Pair<GeometryType?, ImportedFeature>>()
+        val byKind = LinkedHashMap<GeometryType, MutableList<IndexedValue<ImportedFeature>>>()
+        val without = ArrayList<Pair<GeometryType?, IndexedValue<ImportedFeature>>>()
         var outOfRange = 0
         var incomplete = 0
         for (i in layer.features.indices) {
@@ -218,12 +218,12 @@ internal class LayerAssembler(private val ctx: ImportContext) {
                     continue
                 }
                 kept = true
-                byKind.getOrPut(kind) { ArrayList() } += ImportedFeature(f.name, f.remarks, clean, f.attributes)
+                byKind.getOrPut(kind) { ArrayList() } += IndexedValue(i, ImportedFeature(f.name, f.remarks, clean, f.attributes))
             }
             if (bad) outOfRange++
             if (short) incomplete++
             if (!kept) {
-                without += lost to ImportedFeature(f.name, f.remarks, null, f.attributes)
+                without += lost to IndexedValue(i, ImportedFeature(f.name, f.remarks, null, f.attributes))
                 if (!bad && !short) ctx.warnings.add(ImportWarningKind.FEATURES_WITHOUT_GEOMETRY)
             }
         }
@@ -236,7 +236,9 @@ internal class LayerAssembler(private val ctx: ImportContext) {
         }
         val kinds = byKind.keys.sorted()
         return kinds.map { kind ->
-            val features = byKind.getValue(kind)
+            val indexed = byKind.getValue(kind)
+            if (without.isNotEmpty()) indexed.sortBy { it.index } // file order
+            val features = indexed.map { it.value }
             val name = if (kinds.size == 1) layer.name else "${layer.name}_${kind.name.lowercase()}"
             ImportedLayer(name, kind, FieldTypes.fields(layer.fields, features, layer.textFields), features, layer.colors[kind])
         }
