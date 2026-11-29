@@ -1,17 +1,17 @@
 package app.map123
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +20,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -42,14 +43,13 @@ import app.map123.core.designsystem.MapTheme
 import app.map123.core.designsystem.fixColor
 import app.map123.core.designsystem.Tokens
 import app.map123.core.geo.ScaleBar
+import app.map123.core.io.imports.ImportedPoint
 import app.map123.core.model.LatLon
 import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.BaseMapStyles
 import app.map123.feature.map.Bounds
 import app.map123.feature.map.DownloadForbiddenException
 import app.map123.feature.map.DownloadStatus
-import app.map123.feature.map.ImportError
-import app.map123.feature.map.ImportException
 import app.map123.feature.map.LayerStyle
 import app.map123.feature.map.MapSource
 import app.map123.feature.map.CameraInfo
@@ -65,8 +65,6 @@ import app.map123.gnss.transport.GnssSourceKind
 import app.map123.gnss.transport.UsbGnssSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private const val MY_LOCATION_ZOOM = 17.0
 private const val FIRST_FIX_ZOOM = 16.0
@@ -90,13 +88,35 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // The top bar is dark teal, so the status bar needs light icons.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
-        if (savedInstanceState == null) onUsbIntent(intent)
-        setContent { MapTheme { MainRoute(usbAttached) } }
+        // After rotation or a process restart the same intent comes again; it was handled the first time.
+        if (savedInstanceState == null) {
+            onUsbIntent(intent)
+            onImportIntent(intent)
+        }
+        setContent { MapTheme { CompositionLocalProvider(LocalImport provides ::openImport) { MainRoute(usbAttached) } } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         onUsbIntent(intent)
+        onImportIntent(intent)
+    }
+
+    /** Several documents at once: the parts of one shapefile. */
+    private val pickDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) (application as App).imports.start(uris)
+    }
+
+    private fun openImport() {
+        try {
+            pickDocuments.launch(arrayOf("*/*"))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.msg_no_app, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun onImportIntent(intent: Intent?) {
+        importUris(intent)?.let { (application as App).imports.start(it) }
     }
 
     private fun onUsbIntent(intent: Intent?) {
@@ -141,11 +161,11 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val download by layersRepo.download.collectAsStateWithLifecycle()
     var showLayers by rememberSaveable { mutableStateOf(false) }
     var showOnline by remember { mutableStateOf(false) }
-    var pendingImport by remember { mutableStateOf<Pair<Uri, String>?>(null) }
     var downloadTarget by remember { mutableStateOf<DownloadTarget?>(null) }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pendingImport = uri to displayName(context, uri)
-    }
+    val imports = app.imports
+    val importState by imports.state.collectAsStateWithLifecycle()
+    val openImport = LocalImport.current
+    var preview by remember { mutableStateOf<ImportedPoint?>(null) }
 
     fun message(text: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) }
 
@@ -285,7 +305,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onProjects = { ui.projects = true },
         onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
         onCollectSettings = { ui.settings = true },
-        panel = collectPanel(ui, collect, collected),
+        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected),
     ) {
         MapScreen(
             layers = layers,
@@ -293,7 +313,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             showAttribution = false,
             onReady = { commands = it },
             onCameraChanged = { camera = it },
-            onMapClick = { lat, lon, hits -> ui.onMapClick(collect, lat, lon, hits) },
+            // While the CRS panel covers the collect panel, taps must not add vertices.
+            onMapClick = { lat, lon, hits, overlays -> if (importState !is ImportState.NeedCrs) ui.onMapClick(collect, lat, lon, hits, overlays) },
         )
     }
 
@@ -324,12 +345,13 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                         else -> downloadTarget = DownloadTarget(source, area, c.zoom().toInt())
                     }
                 },
-                onZoomTo = { s -> s.bounds?.let { b -> commands?.fitBounds(b); showLayers = false } },
+                onZoomTo = { b -> commands?.fitBounds(b); showLayers = false },
                 onOverlayVisible = layersRepo::setVisible,
                 onOverlayOpacity = layersRepo::setOpacity,
+                onOverlayColor = layersRepo::setColor,
                 onMoveOverlay = layersRepo::moveOverlay,
                 onRemoveOverlay = layersRepo::removeOverlay,
-                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                onImport = openImport,
                 onAddOnline = { showOnline = true },
                 onCancelDownload = layersRepo::cancelDownload,
                 onResumeDownload = { download?.let { layersRepo.startDownload(it.request) } },
@@ -338,42 +360,13 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         )
     }
     CollectHost(ui, collect, collected) { message(it) }
+    ImportHost(
+        imports, importState, collected.projectName.takeIf { collected.projectUuid != null }, preview, commands,
+        onMapNeeded = { showLayers = false }, message = { message(it) },
+    )
 
     if (showOnline) {
         OnlineSourceDialog(onAdd = { s, overlay -> layersRepo.addSource(s, overlay); showOnline = false }, onDismiss = { showOnline = false })
-    }
-    pendingImport?.let { (uri, name) ->
-        val imported = stringResource(R.string.msg_imported)
-        val notArchive = stringResource(R.string.msg_import_not_archive)
-        val vector = stringResource(R.string.msg_import_vector)
-        val ioError = stringResource(R.string.msg_import_io)
-        ImportTargetDialog(
-            fileName = name,
-            onPick = { asOverlay ->
-                pendingImport = null
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val input = context.contentResolver.openInputStream(uri) ?: throw ImportException(ImportError.IO)
-                            layersRepo.importArchive(input, name, asOverlay)
-                        }
-                    }
-                    result.onSuccess { s ->
-                        message(imported.format(s.name))
-                        s.bounds?.let { commands?.fitBounds(it) }
-                    }.onFailure { e ->
-                        message(
-                            when ((e as? ImportException)?.reason) {
-                                ImportError.NOT_AN_ARCHIVE -> notArchive
-                                ImportError.VECTOR_TILES -> vector
-                                else -> ioError
-                            },
-                        )
-                    }
-                }
-            },
-            onDismiss = { pendingImport = null },
-        )
     }
     downloadTarget?.let { t ->
         val forbidden = stringResource(R.string.download_forbidden)
@@ -482,10 +475,3 @@ internal fun GnssSessionState.toBadge() = GnssBadgeState(
 )
 
 private data class DownloadTarget(val source: MapSource, val area: Bounds, val zoom: Int)
-
-private fun displayName(context: Context, uri: Uri): String =
-    runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        }
-    }.getOrNull() ?: uri.lastPathSegment ?: "map"

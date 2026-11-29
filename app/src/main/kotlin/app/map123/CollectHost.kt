@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -39,6 +40,7 @@ import app.map123.feature.collect.FeatureRef
 import app.map123.feature.collect.NewLayer
 import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.MapHit
+import app.map123.feature.map.OverlayHit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,8 +71,11 @@ internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form:
     var layerEdit by mutableStateOf<LayerEdit?>(null)
     var confirmStopTrack by mutableStateOf(false)
 
-    /** Routes a map tap: pending vertex edit, then tap mode, then opening the feature under the finger. */
-    fun onMapClick(c: CollectController, lat: Double, lon: Double, hits: List<MapHit>) {
+    /** Overlay features whose attributes are shown. */
+    var identify by mutableStateOf<List<OverlayHit>>(emptyList())
+
+    /** Routes a map tap: pending vertex edit, then tap mode, then the project feature under the finger, then overlay features. */
+    fun onMapClick(c: CollectController, lat: Double, lon: Double, hits: List<MapHit>, overlays: List<OverlayHit> = emptyList()) {
         val edit = mapEdit
         when {
             edit != null -> {
@@ -79,7 +84,10 @@ internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form:
                 form = edit.ref
             }
             panel && tapMode -> c.addManual(lat, lon)
-            c.state.value.open == null -> hits.firstOrNull()?.let { form = FeatureRef(it.layerUuid, it.featureUuid) }
+            c.state.value.open == null -> {
+                val hit = hits.firstOrNull()
+                if (hit != null) form = FeatureRef(hit.layerUuid, hit.featureUuid) else identify = overlays
+            }
         }
     }
 
@@ -238,6 +246,8 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
         }
     }
 
+    if (ui.identify.isNotEmpty()) OverlayInfoDialog(ui.identify) { ui.identify = emptyList() }
+
     // ---- projects, layers, settings ----
     if (ui.projects) {
         LaunchedEffect(Unit) { c.refreshProjects() }
@@ -343,16 +353,15 @@ private fun defaultLayers(): List<NewLayer> = listOf(
 )
 
 @Composable
-private fun collectMessageTexts(): Map<CollectMessage, String> = CollectMessage.entries.associateWith {
-    stringResource(
-        when (it) {
-            CollectMessage.NO_POSITION -> R.string.msg_waiting_position
-            CollectMessage.FIX_TOO_LOW -> R.string.msg_fix_too_low
-            CollectMessage.INCOMPLETE_GEOMETRY -> R.string.msg_incomplete
-            CollectMessage.SAVE_FAILED -> R.string.msg_save_failed
-            CollectMessage.PROJECT_TOO_NEW -> R.string.msg_project_too_new
-            CollectMessage.TRACK_RECORDING -> R.string.msg_track_recording
-            CollectMessage.FINISH_FIRST -> R.string.msg_finish_first
-        },
-    )
+private fun collectMessageTexts(): Map<CollectMessage, String> = CollectMessage.entries.associateWith { stringResource(collectMessageText(it)) }
+
+@StringRes
+internal fun collectMessageText(message: CollectMessage): Int = when (message) {
+    CollectMessage.NO_POSITION -> R.string.msg_waiting_position
+    CollectMessage.FIX_TOO_LOW -> R.string.msg_fix_too_low
+    CollectMessage.INCOMPLETE_GEOMETRY -> R.string.msg_incomplete
+    CollectMessage.SAVE_FAILED -> R.string.msg_save_failed
+    CollectMessage.PROJECT_TOO_NEW -> R.string.msg_project_too_new
+    CollectMessage.TRACK_RECORDING -> R.string.msg_track_recording
+    CollectMessage.FINISH_FIRST -> R.string.msg_finish_first
 }

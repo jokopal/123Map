@@ -30,12 +30,13 @@ data class OverlayLayer(val source: MapSource, val opacity: Float = 1f, val visi
 
 /**
  * What the map shows: one basemap picked from [sources] (built-ins + user sources) and overlays,
- * drawn in list order (last = top).
+ * drawn in list order (last = top). [vectors] lie above all raster overlays.
  */
 data class MapLayers(
     val userSources: List<MapSource> = emptyList(),
     val basemapId: String = OSM_ID,
     val overlays: List<OverlayLayer> = emptyList(),
+    val vectors: List<VectorOverlay> = emptyList(),
 ) {
     val sources: List<MapSource> get() = BUILT_IN + userSources
     val basemap: MapSource get() = sources.firstOrNull { it.id == basemapId } ?: BUILT_IN.first()
@@ -50,6 +51,7 @@ data class MapLayers(
                 overlays.forEach { put(JSONObject().put("source", it.source.toJson()).put("opacity", it.opacity.toDouble()).put("visible", it.visible)) }
             },
         )
+        .put("vectors", JSONArray().apply { vectors.forEach { put(it.toJson()) } })
         .toString(2)
 
     companion object {
@@ -71,7 +73,11 @@ data class MapLayers(
                     OverlayLayer(sourceFromJson(ov.getJSONObject("source")), ov.optDouble("opacity", 1.0).toFloat(), ov.optBoolean("visible", true))
                 }
             }.orEmpty()
-            return MapLayers(sources, o.optString("basemap", OSM_ID), overlays)
+            // Absent in files written before vector overlays; one unreadable entry must not lose the rest.
+            val vectors = o.optJSONArray("vectors")?.let { a ->
+                (0 until a.length()).mapNotNull { runCatching { VectorOverlay.fromJson(a.getJSONObject(it)) }.getOrNull() }
+            }.orEmpty()
+            return MapLayers(sources, o.optString("basemap", OSM_ID), overlays, vectors)
         }
 
         private fun MapSource.toJson() = JSONObject()

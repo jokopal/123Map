@@ -19,6 +19,11 @@ interface MapCommands {
 
     fun hidePosition()
 
+    /** Marks a place being previewed (choosing the CRS of an import). */
+    fun showMarker(lat: Double, lon: Double) = Unit
+
+    fun hideMarker() = Unit
+
     /** Frames [bounds] (zoom to layer). */
     fun fitBounds(bounds: Bounds)
 

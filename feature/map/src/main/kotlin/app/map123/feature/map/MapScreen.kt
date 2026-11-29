@@ -37,17 +37,22 @@ import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
+import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
 import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import kotlin.math.max
@@ -61,8 +66,8 @@ fun MapScreen(
     showAttribution: Boolean = true,
     onReady: (MapCommands) -> Unit = {},
     onCameraChanged: (CameraInfo) -> Unit = {},
-    /** A tap, with the collected features under it (topmost first). */
-    onMapClick: (lat: Double, lon: Double, hits: List<MapHit>) -> Unit = { _, _, _ -> },
+    /** A tap, with the collected features under it (topmost first), or else the overlay features. */
+    onMapClick: (lat: Double, lon: Double, hits: List<MapHit>, overlays: List<OverlayHit>) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -93,7 +98,9 @@ fun MapScreen(
                 map.addOnCameraMoveListener { holder.emitCamera() }
                 map.addOnCameraIdleListener { holder.emitCamera() }
                 map.addOnMapClickListener { at ->
-                    currentOnClick(at.latitude, at.longitude, holder.hits(at, TOUCH_DP * density))
+                    val hits = holder.hits(at, TOUCH_DP * density)
+                    val overlays = if (hits.isEmpty()) holder.overlayHits(at, TOUCH_DP * density) else emptyList()
+                    currentOnClick(at.latitude, at.longitude, hits, overlays)
                     true
                 }
                 holder.load(currentLayers, first = true)
@@ -135,8 +142,11 @@ fun MapScreen(
 }
 
 private const val TOUCH_DP = 14f
+private const val MAX_HITS = 20
 private const val MIN_SPAN_DEG = 0.0002 // about 20 m
 private const val TINY_ZOOM = 18.0
+private const val MARKER_SOURCE = "app-marker"
+private const val MARKER_COLOR = 0xFF4A1F5E.toInt() // brand plum, Tokens.primary
 private const val POSITION_SOURCE = "app-position"
 private const val POSITION_LAYER = "app-position-dot"
 
@@ -148,6 +158,7 @@ private class MapHolder {
     var onReady: (MapCommands) -> Unit = {}
     var appliedKey: String? = null
     var lastPosition: Triple<Double, Double, Int>? = null
+    var marker: LatLng? = null
     private var latest: MapLayers? = null
     private var data = MapData()
     private var shown: MapData? = null
@@ -170,11 +181,23 @@ private class MapHolder {
         shown = data
     }
 
+    private fun touchBox(map: MapLibreMap, at: LatLng, radiusPx: Float): RectF {
+        val p = map.projection.toScreenLocation(at)
+        return RectF(p.x - radiusPx, p.y - radiusPx, p.x + radiusPx, p.y + radiusPx)
+    }
+
+    /** Overlay features under the finger, topmost overlay first. */
+    fun overlayHits(at: LatLng, radiusPx: Float): List<OverlayHit> {
+        val map = map ?: return emptyList()
+        val box = touchBox(map, at, radiusPx)
+        return latest?.vectors.orEmpty().asReversed().filter { it.visible }.flatMap { v ->
+            map.queryRenderedFeatures(box, *LayerStyle.vectorLayerIds(v).toTypedArray()).take(MAX_HITS).map { OverlayHit.of(v, it.properties()) }
+        }.distinct().take(MAX_HITS)
+    }
+
     fun hits(at: LatLng, radiusPx: Float): List<MapHit> {
         val map = map ?: return emptyList()
-        val p = map.projection.toScreenLocation(at)
-        val box = RectF(p.x - radiusPx, p.y - radiusPx, p.x + radiusPx, p.y + radiusPx)
-        return map.queryRenderedFeatures(box, *DATA_LAYERS).mapNotNull { f ->
+        return map.queryRenderedFeatures(touchBox(map, at, radiusPx), *DATA_LAYERS).mapNotNull { f ->
             val layer = f.getStringProperty(MapData.LAYER) ?: return@mapNotNull null
             MapHit(layer, f.getStringProperty(MapData.FEATURE) ?: return@mapNotNull null)
         }.distinct()
@@ -188,6 +211,15 @@ private class MapHolder {
         shown = null
         map.setStyle(Style.Builder().fromJson(LayerStyle.build(layers, includeCamera = first))) { style ->
             addDataLayers(style)
+            style.addSource(GeoJsonSource(MARKER_SOURCE))
+            style.addLayer(
+                CircleLayer("app-marker-ring", MARKER_SOURCE).withProperties(
+                    circleRadius(9f),
+                    circleColor(MARKER_COLOR),
+                    circleStrokeColor(android.graphics.Color.WHITE),
+                    circleStrokeWidth(4f),
+                ),
+            )
             style.addSource(GeoJsonSource(POSITION_SOURCE))
             style.addLayer(
                 CircleLayer(POSITION_LAYER, POSITION_SOURCE).withProperties(
@@ -208,6 +240,7 @@ private class MapHolder {
             latest?.takeIf { LayerStyle.structureKey(it) == appliedKey }?.let { applyPaint(style, it) }
             val commands = MapLibreMapCommands(map, style, this)
             lastPosition?.let { (lat, lon, c) -> commands.showPosition(lat, lon, c) }
+            commands.drawMarker()
             emitCamera()
             onReady(commands)
         }
@@ -220,6 +253,14 @@ private class MapHolder {
                 rasterOpacity(o.opacity),
                 visibility(if (o.visible) Property.VISIBLE else Property.NONE),
             )
+        }
+        for (v in layers.vectors) {
+            val shown = visibility(if (v.visible) Property.VISIBLE else Property.NONE)
+            val color = LayerStyle.hex(v.color)
+            val (fill, line, point) = LayerStyle.vectorLayerIds(v)
+            style.getLayer(fill)?.setProperties(fillColor(color), fillOpacity(LayerStyle.vectorFillOpacity(v)), shown)
+            style.getLayer(line)?.setProperties(lineColor(color), lineOpacity(v.opacity), shown)
+            style.getLayer(point)?.setProperties(circleColor(color), circleOpacity(v.opacity), circleStrokeOpacity(v.opacity), shown)
         }
     }
 }
@@ -293,6 +334,22 @@ private class MapLibreMapCommands(private val map: MapLibreMap, private val styl
         if (!style.isFullyLoaded) return
         style.getSourceAs<GeoJsonSource>(POSITION_SOURCE)?.setGeoJson(Point.fromLngLat(lon, lat))
         style.getLayerAs<CircleLayer>(POSITION_LAYER)?.setProperties(circleColor(colorArgb))
+    }
+
+    override fun showMarker(lat: Double, lon: Double) {
+        holder.marker = LatLng(lat, lon)
+        drawMarker()
+    }
+
+    override fun hideMarker() {
+        holder.marker = null
+        drawMarker()
+    }
+
+    fun drawMarker() {
+        if (!style.isFullyLoaded) return
+        val points = listOfNotNull(holder.marker?.let { Point.fromLngLat(it.longitude, it.latitude) })
+        style.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(points.map(Feature::fromGeometry)))
     }
 
     override fun hidePosition() {

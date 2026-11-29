@@ -30,8 +30,11 @@ class MapLayersStore(val dir: File) {
 
     /** Deletes a tile file the store owns (never anything outside [dir]). */
     fun deleteArchive(source: MapSource) {
-        if (!source.kind.isFile) return
-        val f = File(source.url)
+        if (source.kind.isFile) deleteFile(source.url)
+    }
+
+    fun deleteFile(path: String) {
+        val f = File(path)
         if (f.parentFile?.canonicalFile == dir.canonicalFile) {
             for (suffix in listOf("", "-journal", "-wal", "-shm")) File(f.path + suffix).delete()
         }

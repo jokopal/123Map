@@ -2,14 +2,21 @@ package app.map123.feature.collect
 
 import android.app.Application
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import app.map123.core.model.FixQuality
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.ProjectStore
 import app.map123.gnss.nmea.PositionState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +104,16 @@ class TrackRecordingTest {
         assertEquals("Track uji", track.name)
         assertEquals(3, track.vertices.size)
         assertEquals(track.meta.uuid, TrackRecordingService.state.value.trackUuid)
+
+        // While recording, an import into the project is refused.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val prefs = app.getSharedPreferences("import", Context.MODE_PRIVATE)
+        val collect = CollectController(ProjectStore(root, "dev"), emptyFlow(), { PositionState() }, prefs, scope, Dispatchers.Unconfined)
+        prefs.edit().putString("project", db.project.meta.uuid).commit()
+        collect.restore()
+        assertEquals(ImportOutcome.Refused(CollectMessage.TRACK_RECORDING), runBlocking { collect.importLayers { it.layers() } })
+        collect.currentDb()?.close()
+        scope.cancel()
 
         controller.destroy()
         assertFalse(TrackRecordingService.state.value.recording)
