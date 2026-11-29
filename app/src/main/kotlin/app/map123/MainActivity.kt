@@ -293,7 +293,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             showAttribution = false,
             onReady = { commands = it },
             onCameraChanged = { camera = it },
-            onMapClick = { lat, lon, hits -> ui.onMapClick(collect, lat, lon, hits) },
+            onMapClick = { lat, lon, hits, _ -> ui.onMapClick(collect, lat, lon, hits) },
         )
     }
 

@@ -97,6 +97,57 @@ class MapLayersRepositoryTest {
         assertEquals(listOf("a"), r.layers.value.overlays.map { it.source.id })
     }
 
+    private fun vector(name: String, color: Int = 0xFF1E88E5.toInt()) =
+        NewVector(name, color, Bounds(107.0, -7.0, 107.1, -6.9), listOf("nib")) { it.writeText("{$name}") }
+
+    @Test fun vectorOverlaysAreStoredEditedAndRemoved() {
+        val r = repo()
+        val (a, b) = r.addVectors(listOf(vector("A"), vector("B")))
+        assertEquals("{A}", File(a.path).readText())
+        assertEquals(dir.canonicalFile, File(a.path).parentFile!!.canonicalFile)
+        assertEquals(listOf(a, b), repo().layers.value.vectors)
+        r.setColor(a.id, 0xFF00FF00.toInt())
+        r.setOpacity(a.id, 0.4f, persist = true)
+        r.setVisible(b.id, false)
+        r.moveOverlay(a.id, +1)
+        val saved = repo().layers.value.vectors
+        assertEquals(listOf("B", "A"), saved.map { it.name })
+        assertEquals(0xFF00FF00.toInt(), saved[1].color)
+        assertEquals(0.4f, saved[1].opacity)
+        assertFalse(saved[0].visible)
+        r.removeOverlay(a.id)
+        assertFalse(File(a.path).exists())
+        assertEquals(listOf("B"), r.layers.value.vectors.map { it.name })
+    }
+
+    @Test fun rasterAndVectorOrderAreSeparate() {
+        val r = repo()
+        r.addSource(MapSource("x", "X", SourceKind.XYZ, "https://a/{z}/{x}/{y}.png"), true)
+        val v = r.addVectors(listOf(vector("A"))).single()
+        r.moveOverlay(v.id, -1)
+        r.moveOverlay("x", +1)
+        assertEquals(listOf("x"), r.layers.value.overlays.map { it.source.id })
+        assertEquals(listOf(v), r.layers.value.vectors)
+    }
+
+    @Test fun failedVectorWriteLeavesNothing() {
+        val r = repo()
+        assertThrows(java.io.IOException::class.java) {
+            r.addVectors(listOf(vector("A"), NewVector("B", 1, null) { it.writeText("half"); throw java.io.IOException("full") }))
+        }
+        assertEquals(emptyList<String>(), dir.list()!!.filter { it != "layers.json" })
+        assertEquals(MapLayers(), r.layers.value)
+    }
+
+    @Test fun neverDeletesAFileOutsideTheStore() {
+        val outside = File(Files.createTempDirectory("src").toFile(), "o.geojson").apply { writeText("{}") }
+        val r = repo()
+        r.update { it.copy(vectors = listOf(VectorOverlay("o", "O", outside.path, 1))) }
+        r.removeOverlay("o")
+        assertTrue(outside.exists())
+        assertTrue(r.layers.value.vectors.isEmpty())
+    }
+
     @Test fun importsRasterMbtilesIntoTheStore() {
         val r = repo()
         val src = rasterMbtiles("desa.mbtiles")
