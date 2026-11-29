@@ -32,3 +32,11 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------
+
+EGM96 geoid grid, 15 minute (core/geo/src/main/resources/app/map123/core/geo/egm96-15.pgm)
+
+Derived from work by NGA (U.S. National Geospatial-Intelligence Agency). Public domain.
+Converted by scripts/make-egm96.sh from us_nga_egm96_15.tif of PROJ-data
+(https://cdn.proj.org/us_nga_egm96_15.tif, sha256 db493027562c9b004d7220fa881f5603adada4e1c5029b933fa7de4547b0e78d).
