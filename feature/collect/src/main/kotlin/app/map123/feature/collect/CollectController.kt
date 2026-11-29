@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class FeatureRef(val layer: String, val feature: String)
 
@@ -42,6 +43,15 @@ sealed interface CollectEvent {
     data class OpenForm(val ref: FeatureRef) : CollectEvent
 
     data class Message(val message: CollectMessage) : CollectEvent
+}
+
+/** What became of an import into the open project. */
+sealed interface ImportOutcome<out T> {
+    data class Done<T>(val value: T) : ImportOutcome<T>
+
+    data class Refused(val message: CollectMessage) : ImportOutcome<Nothing>
+
+    data object NoProject : ImportOutcome<Nothing>
 }
 
 data class CollectState(
@@ -166,10 +176,13 @@ class CollectController(
         _state.update { it.copy(projects = store.list()) }
     }
 
-    private fun canSwitch(): Boolean = when {
-        TrackRecordingService.state.value.recording -> { tell(CollectMessage.TRACK_RECORDING); false }
-        session?.openFeature != null -> { tell(CollectMessage.FINISH_FIRST); false }
-        else -> true
+    private fun canSwitch(): Boolean = blocker()?.let { tell(it); false } ?: true
+
+    /** Why the project cannot be switched or imported into right now. */
+    private fun blocker(): CollectMessage? = when {
+        TrackRecordingService.state.value.recording -> CollectMessage.TRACK_RECORDING
+        session?.openFeature != null -> CollectMessage.FINISH_FIRST
+        else -> null
     }
 
     private fun use(db: ProjectDb?) {
@@ -197,6 +210,25 @@ class CollectController(
         db.updateLayer(layer)
         newFields.forEach { db.addField(layer.meta.uuid, it.name, it.type, it.choices) }
         reload()
+    }
+
+    /**
+     * Runs [write] (which must be all or nothing) on the open project, in order with all other writes, and reloads.
+     * The refusal is returned rather than sent as an event: the import dialog that covers the screen shows it.
+     */
+    suspend fun <T> importLayers(write: (ProjectDb) -> T): ImportOutcome<T> = withContext(dispatcher) {
+        val db = handle ?: return@withContext ImportOutcome.NoProject
+        blocker()?.let { return@withContext ImportOutcome.Refused(it) }
+        try {
+            val result = write(db)
+            reload()
+            ImportOutcome.Done(result)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "import failed", e)
+            ImportOutcome.Refused(CollectMessage.SAVE_FAILED)
+        }
     }
 
     fun deleteLayer(uuid: String) = work { db ->
