@@ -37,6 +37,9 @@ internal class Meter(val limits: Limits) {
         keep(64L * count)
     }
 
+    /** An XML element held in memory. */
+    fun node() = keep(1)
+
     fun text(value: String): String {
         keep(64L + 2L * value.length)
         return value
@@ -83,6 +86,8 @@ internal class RawLayer(
     /** The format says WGS84 unless stated otherwise (GeoJSON, lat/lon columns): no warning for assuming it. */
     val wgs84ByDefault: Boolean = false,
     val colors: Map<GeometryType, Int> = emptyMap(),
+    /** Fields the file declares as text, even if every value looks like a number. */
+    val textFields: Set<String> = emptySet(),
 )
 
 /** Field names that become the feature name and remarks. */
@@ -105,8 +110,8 @@ internal fun rawFeature(ctx: ImportContext, values: List<Pair<String, String?>>,
         if (v.isNullOrEmpty()) continue
         ctx.meter.text(v)
         when {
-            name.isEmpty() && NameFields.isName(key) -> name = v
-            remarks.isEmpty() && NameFields.isRemarks(key) -> remarks = v
+            NameFields.isName(key) && (name.isEmpty() || name == v) -> name = v
+            NameFields.isRemarks(key) && (remarks.isEmpty() || remarks == v) -> remarks = v
             else -> attributes[key] = v
         }
     }
@@ -233,7 +238,7 @@ internal class LayerAssembler(private val ctx: ImportContext) {
         return kinds.map { kind ->
             val features = byKind.getValue(kind)
             val name = if (kinds.size == 1) layer.name else "${layer.name}_${kind.name.lowercase()}"
-            ImportedLayer(name, kind, FieldTypes.fields(layer.fields, features), features, layer.colors[kind])
+            ImportedLayer(name, kind, FieldTypes.fields(layer.fields, features, layer.textFields), features, layer.colors[kind])
         }
     }
 
@@ -310,10 +315,10 @@ internal object FieldTypes {
     private val PLAIN = Regex("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d{1,3})?")
     private const val MAX_DIGITS = 15
 
-    fun fields(declared: List<ImportedField>?, features: List<ImportedFeature>): List<ImportedField> {
+    fun fields(declared: List<ImportedField>?, features: List<ImportedFeature>, text: Set<String>): List<ImportedField> {
         val numeric = LinkedHashMap<String, Boolean>()
         for (f in features) for ((key, value) in f.attributes) {
-            numeric[key] = (numeric[key] ?: true) && isNumber(value, strict = declared == null)
+            numeric[key] = (numeric[key] ?: (key !in text)) && isNumber(value, strict = declared == null)
         }
         if (declared == null) return numeric.map { (name, n) -> ImportedField(name, if (n) AttributeType.NUMERIC else AttributeType.TEXT) }
         return declared.map { if (it.type == AttributeType.NUMERIC && numeric[it.name] == false) it.copy(type = AttributeType.TEXT) else it }
