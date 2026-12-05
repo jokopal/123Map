@@ -14,6 +14,9 @@ enum class ImportFormat(val extensions: List<String>) {
     GEOPACKAGE(listOf("gpkg")),
     CSV(listOf("csv", "txt")),
     SWMAPS(listOf("swmz", "swmaps", "swmt")),
+
+    /** ASCII DXF of CAD programs; it names no CRS, so one is always asked for. */
+    DXF(listOf("dxf")),
 }
 
 /** WGS84 degrees; [height] in metres as written in the file, meaning unknown. */
