@@ -205,7 +205,7 @@ private fun trackRow(t: Track): ExportRow {
 }
 
 /** Media attribute values are paths relative to the project media/ folder (a leading "media/" is tolerated). */
-private fun resolveMedia(root: File, value: String, isPhoto: Boolean): MediaRef? {
+internal fun resolveMedia(root: File, value: String, isPhoto: Boolean): MediaRef? {
     val rel = value.trim().replace('\\', '/').removePrefix("/").removePrefix("$MEDIA_DIR/")
     if (rel.isEmpty()) return null
     val file = File(root, rel)

@@ -312,6 +312,45 @@ except Exception as e:
     failures.append(f"dxf: {e}")
     print(f"FAIL dxf: {e}")
 
+# ---- SWMZ: stock SQLite opens the database of the archive, with SwMapsV2Writer's tables ----
+
+
+def swmz_check():
+    global checked
+    checked += 1
+    import sqlite3
+    import tempfile
+    import zipfile
+    with zipfile.ZipFile(os.path.join(ROOT, "swmz/Contoh_Ekspor.swmz")) as z:
+        names = z.namelist()
+        if names != ["Projects/Contoh_Ekspor.swm2"]:
+            raise AssertionError(f"entries {names}")
+        data = z.read(names[0])
+    with tempfile.NamedTemporaryFile(suffix=".swm2", delete=False) as t:
+        t.write(data)
+    c = sqlite3.connect(t.name)
+    integrity = c.execute("PRAGMA integrity_check").fetchone()[0]
+    version = c.execute("PRAGMA user_version").fetchone()[0]
+    tables = sorted(r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'"))
+    want = ["attribute_fields", "attribute_values", "external_layers", "feature_layers", "features", "layer_style", "photos", "points",
+            "project_attributes", "project_info", "tracks"]
+    counts = {n: c.execute(f"SELECT count(*) FROM {n}").fetchone()[0] for n in ("feature_layers", "features", "points", "photos", "tracks")}
+    c.close()
+    os.remove(t.name)
+    if integrity != "ok" or version != 115 or tables != want:
+        raise AssertionError(f"integrity {integrity}, user_version {version}, tables {tables}")
+    # 3 points, 1 line of 3, polygons of 4 and 1, a photo point, a track of 4
+    if counts != {"feature_layers": 3, "features": 6, "points": 16, "photos": 1, "tracks": 1}:
+        raise AssertionError(f"rows {counts}")
+    print(f"OK   swmz: integrity ok, user_version 115, SwMapsV2Writer's 11 tables, rows {counts}")
+
+
+try:
+    swmz_check()
+except Exception as e:
+    failures.append(f"swmz: {e}")
+    print(f"FAIL swmz: {e}")
+
 print(f"\n{checked} layer checks, {len(failures)} failure(s)")
 if failures:
     for f in failures:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks every export format against GDAL/OGR (what QGIS uses).
 # 0. the CRS definitions of core:geo (build/crs-wkt, by CrsTest): GDAL must recognise every one (verify_export_crs.py)
-# 1. writes core/io/build/export-sample/ via ExporterTest.writeSamplesForGdal (GeoJSON, CSV, GPX, KML, KMZ, SHP, GPKG, DXF)
+# 1. writes core/io/build/export-sample/ via ExporterTest.writeSamplesForGdal (GeoJSON, CSV, GPX, KML, KMZ, SHP, GPKG, DXF, SWMZ)
 # 2. in the pinned GDAL image: ogrinfo -al -so of every file, validate_gpkg.py on the GeoPackage copy, then
 #    scripts/verify_export.py (feature counts, geometry types, fields/values, validity, ogr2ogr round trip;
 #    exports in other CRSs against ogr2ogr and cs2cs)

@@ -26,6 +26,9 @@ enum class ExportFormat {
     GEOPACKAGE,
     /** One .dxf (R12) for CAD, in a projected CRS: layers, points, polylines and the feature names as text. */
     DXF,
+
+    /** One .swmz, a SW Maps project archive as SwMapsLib writes it, media inside when [ExportOptions.includeMedia]. */
+    SWMZ,
 }
 
 /**
@@ -87,6 +90,7 @@ object Exporter {
         val usedNames = mutableSetOf<String>()
         fun fileFor(name: String, ext: String) = File(outDir, uniqueIn(safeFileName(name, "layer"), usedNames) + ".$ext")
 
+        if (format == ExportFormat.SWMZ) return listOf(fileFor(base, "swmz").also { SwmzWriter.write(db, options, it.nameWithoutExtension, it) })
         if (format == ExportFormat.GEOPACKAGE) {
             val out = fileFor(base, "gpkg")
             db.writeCleanCopy(out, options.layerUuids, options.includeTracks, options.from, options.to, epsg, options.includePhotos)
@@ -105,7 +109,7 @@ object Exporter {
             ExportFormat.KML -> listOf(fileFor(base, "kml").also { f -> f.bufferedWriter().use { KmlWriter.write(db.project.name, tables, it) } })
             ExportFormat.KMZ -> listOf(fileFor(base, "kmz").also { writeKmz(db.project.name, tables, options.includeMedia, it) })
             ExportFormat.DXF -> listOf(fileFor(base, "dxf").also { f -> f.writer(Charsets.ISO_8859_1).buffered().use { DxfWriter.write(tables, it) } })
-            ExportFormat.GEOPACKAGE -> error("handled above")
+            ExportFormat.GEOPACKAGE, ExportFormat.SWMZ -> error("handled above")
         }
         val media = if (options.includeMedia && format != ExportFormat.KMZ) mediaZip(tables, fileFor("${base}_media", "zip")) else null
         val note = if (epsg != WGS84_SRS_ID) fileFor("${base}_crs", "txt").also { it.writeText(crsNote(epsg)) } else null
