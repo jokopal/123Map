@@ -72,12 +72,14 @@ class ProjectAttributesAndFieldsTest : StorageTestBase() {
         val uuid = store.create("P").use { p ->
             p.db.execSQL("DROP TABLE m123_project_attributes")
             p.db.execSQL("DELETE FROM gpkg_contents WHERE table_name = 'm123_project_attributes'")
+            p.db.execSQL("DROP TABLE m123_photos")
+            p.db.execSQL("DELETE FROM gpkg_geometry_columns WHERE table_name = 'm123_photos'")
+            p.db.execSQL("DELETE FROM gpkg_contents WHERE table_name = 'm123_photos'")
             p.db.execSQL("UPDATE m123_project SET schema_version = 2")
             p.addLayer("Patok", GeometryType.POINT, 0)
             p.project.meta.uuid
         }
         store.open(uuid).use { p ->
-            assertEquals(3, p.schemaVersion)
             assertEquals(SCHEMA_VERSION, p.schemaVersion)
             assertEquals("Patok", p.layers().single().name)
             p.saveProjectAttributes(listOf(attribute("A", "1")))
@@ -242,7 +244,7 @@ class ProjectAttributesAndFieldsTest : StorageTestBase() {
             val out = File(dir, "c.gpkg")
             p.writeCleanCopy(out, epsg = 32748)
             sql(out) { db ->
-                assertEquals(listOf("32748", "32748", "32748"), db.strings("SELECT srs_id FROM gpkg_geometry_columns"))
+                assertEquals(listOf("32748", "32748", "32748", "32748"), db.strings("SELECT srs_id FROM gpkg_geometry_columns")) // with tracks and photos
                 assertEquals(listOf("32748"), db.strings("SELECT DISTINCT srs_id FROM gpkg_contents WHERE data_type = 'features'"))
                 assertEquals(1, db.int("SELECT COUNT(*) FROM gpkg_spatial_ref_sys WHERE srs_id = 32748 AND organization = 'EPSG' AND definition LIKE 'PROJCS[\"WGS 84 / UTM zone 48S\"%'"))
                 val geom = db.rawQuery("SELECT geom FROM Patok", null).use { it.moveToFirst(); it.getBlob(0) }

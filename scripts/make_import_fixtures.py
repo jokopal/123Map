@@ -162,5 +162,40 @@ ogr(f"{OUT}/patok_xy.csv", points, "-f", "CSV", "-lco", "GEOMETRY=AS_XY")
 ogr(f"{OUT}/patok_utm_semicolon.csv", points, "-f", "CSV", "-lco", "GEOMETRY=AS_XY", "-lco", "SEPARATOR=SEMICOLON", "-t_srs", "EPSG:32748")
 ogr(f"{OUT}/bidang_wkt.csv", polygons, "-f", "CSV", "-lco", "GEOMETRY=AS_WKT")
 ogr(f"{OUT}/patok_yx_tab.csv", points, "-f", "CSV", "-lco", "GEOMETRY=AS_YX", "-lco", "SEPARATOR=TAB", "-lco", "WRITE_BOM=YES")
+# ---- DXF: GDAL's own writer (R2000 template), an independent writer for the DXF reader ----
+from osgeo import ogr, osr  # noqa: E402
+
+wgs84 = osr.SpatialReference()
+wgs84.ImportFromEPSG(4326)
+utm = osr.SpatialReference()
+utm.ImportFromEPSG(32748)
+for s in (wgs84, utm):
+    s.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+to_utm = osr.CoordinateTransformation(wgs84, utm)
+dxf_path = f"{OUT}/gambar_32748.dxf"
+if os.path.exists(dxf_path):
+    os.remove(dxf_path)
+dxf = ogr.GetDriverByName("DXF").CreateDataSource(dxf_path)
+entities = dxf.CreateLayer("entities")
+
+
+def put(layer, wkt, style=None):
+    f = ogr.Feature(entities.GetLayerDefn())
+    f.SetField("Layer", layer)
+    g = ogr.CreateGeometryFromWkt(wkt)
+    g.Transform(to_utm)
+    f.SetGeometry(g)
+    if style:
+        f.SetStyleString(style)
+    entities.CreateFeature(f)
+
+
+for label, lon, lat in (("P1", 107.6098, -6.9147), ("P2", 107.6101, -6.915), ("Désa 3", 107.6105, -6.9153)):
+    put("PATOK", f"POINT ({lon} {lat})")
+    put("PATOK", f"POINT ({lon} {lat})", f'LABEL(f:"Arial",t:"{label}",s:2g)')
+put("JALAN", "LINESTRING (107.6 -6.91,107.61 -6.92,107.62 -6.92)")
+put("BIDANG", "POLYGON ((107.60 -6.92,107.62 -6.92,107.62 -6.90,107.60 -6.90,107.60 -6.92))")
+dxf = entities = None
+
 for n in sorted(os.listdir(OUT)):
     print(n, os.path.getsize(f"{OUT}/{n}"))

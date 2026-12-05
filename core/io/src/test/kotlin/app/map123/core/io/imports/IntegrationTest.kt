@@ -59,7 +59,8 @@ class IntegrationTest : ImportTest() {
             // The photo was not imported: exporting must neither fail nor reach outside the project.
             File(dir, "rahasia.jpg").writeBytes(byteArrayOf(9))
             for (format in ExportFormat.entries) {
-                val files = Exporter.export(db, format, ExportOptions(), File(dir, "out-$format"))
+                val epsg = if (format == ExportFormat.DXF) 32748 else 4326 // DXF needs a projected CRS
+                val files = Exporter.export(db, format, ExportOptions(epsg = epsg), File(dir, "out-$format"))
                 assertTrue("$format", files.isNotEmpty())
                 if (format == ExportFormat.KMZ) ZipFile(files.single()).use { z -> assertTrue(z.entries().asSequence().none { "rahasia" in it.name }) }
             }

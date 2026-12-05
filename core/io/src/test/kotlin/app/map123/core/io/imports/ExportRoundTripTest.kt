@@ -131,6 +131,30 @@ class ExportRoundTripTest : ImportTest() {
         checkTrack(r.layer("Tracks"))
     }
 
+    /** DXF holds no CRS: it is asked for, and with the one written the positions come back to 0.1 mm. */
+    @Test fun dxf() {
+        val f = Exporter.export(sample.db, ExportFormat.DXF, ExportOptions(epsg = 32748), File(dir, "out")).first()
+        assertEquals(ImportError.CRS_NEEDED, error(f).error)
+        val r = read(f, ImportOptions(epsg = 32748))
+        assertEquals(ImportFormat.DXF, r.format)
+        fun near(lat: Double, lon: Double, p: ImportedPoint) = assertPoint(lat, lon, p, 1e-8)
+        val patok = r.layer("PATOK_BATAS")
+        val marks = patok.features.filter { it.attributes["entity"] == "POINT" }.map { (it.geometry as ImportedGeometry.Points).points.single() }
+        assertEquals(3, marks.size)
+        near(-6.9148, 107.6099, marks[0])
+        assertEquals(687.245, marks[0].height!!, 1e-9)
+        assertEquals(listOf("P1", "P2", "P3"), patok.features.filter { it.attributes["entity"] == "TEXT" }.map { it.name })
+        val jalan = (r.layer("JALAN_line").features.single().geometry as ImportedGeometry.Lines).lines.single()
+        assertEquals(3, jalan.size)
+        near(-6.9150, 107.6102, jalan[1])
+        assertEquals(listOf("Ruas 1"), r.layer("JALAN_point").features.map { it.name })
+        val ring = (r.layer("BIDANG_TANAH_polygon").features.single().geometry as ImportedGeometry.Polygons).polygons.single().single()
+        val corners = listOf(-6.9147 to 107.6098, -6.9147 to 107.6108, -6.9155 to 107.6108, -6.9155 to 107.6098)
+        assertEquals(4, ring.size)
+        for (p in ring) assertTrue(corners.any { (lat, lon) -> kotlin.math.abs(p.lat - lat) < 1e-8 && kotlin.math.abs(p.lon - lon) < 1e-8 })
+        assertEquals(4, (r.layer("TRACKS_line").features.single().geometry as ImportedGeometry.Lines).lines.single().size)
+    }
+
     /** The project file itself, with soft-deleted rows, as a user might pick it from a backup. */
     @Test fun rawProjectFileHidesDeletedRows() {
         sample.db.checkpoint()

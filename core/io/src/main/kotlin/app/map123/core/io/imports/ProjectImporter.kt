@@ -10,6 +10,7 @@ import app.map123.core.model.SyncMeta
 import app.map123.core.model.Vertex
 import app.map123.core.storage.NewFeature
 import app.map123.core.storage.ProjectDb
+import java.io.File
 import kotlin.math.abs
 
 /** Turns imported layers into ordinary, editable layers of a project (I-06). */
@@ -27,17 +28,41 @@ object ProjectImporter {
      * Adds the layers with the given indices of [result] to [db], all in one transaction or none. Multipart
      * features are split, holes dropped, incomplete geometries kept as far as they go. Returns the warnings of this
      * step only, not those of [result]. Run off the main thread; other writers of the project wait meanwhile.
+     *
+     * [media] is the file [result] was read from: of a SW Maps archive, the photos, audio and video the chosen layers
+     * use are copied to media/swmaps/ and the values point there. Values whose file the archive holds but that could not
+     * be copied, or all of them without [media], count as MEDIA_MISSING. Other formats bring no media.
      */
     fun import(
         db: ProjectDb,
         result: ImportResult,
         layers: Set<Int> = result.layers.indices.toSet(),
         defaultColor: Int,
-    ): List<ImportWarning> {
+        media: File? = null,
+    ): List<ImportWarning> = import(db, result, layers, defaultColor, media, MediaLimits())
+
+    internal fun import(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int, media: File?, limits: MediaLimits): List<ImportWarning> {
         val warnings = Warnings()
         val chosen = result.layers.filterIndexed { i, _ -> i in layers }
-        db.transaction { chosen.forEach { layer(db, it, defaultColor, warnings) } }
+        val copied = MediaImport.copy(db, chosen, result, media, limits, warnings)
+        try {
+            db.transaction { chosen.forEach { layer(db, remap(it, copied.paths), defaultColor, warnings) } }
+        } catch (e: Throwable) {
+            copied.files.forEach { it.delete() }
+            throw e
+        }
         return warnings.toList()
+    }
+
+    /** Media values that now have a file of the project. */
+    private fun remap(layer: ImportedLayer, paths: Map<String, String>): ImportedLayer {
+        val keys = layer.fields.filter { it.type.isMedia }.map { it.name }.toSet()
+        if (paths.isEmpty() || keys.isEmpty()) return layer
+        return layer.copy(
+            features = layer.features.map { f ->
+                if (keys.none { paths.containsKey(f.attributes[it]) }) f else f.copy(attributes = f.attributes.mapValues { (k, v) -> if (k in keys) paths[v] ?: v else v })
+            },
+        )
     }
 
     private fun layer(db: ProjectDb, source: ImportedLayer, defaultColor: Int, warnings: Warnings) {

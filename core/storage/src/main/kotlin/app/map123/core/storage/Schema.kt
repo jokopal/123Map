@@ -4,7 +4,7 @@ import android.database.sqlite.SQLiteDatabase
 import app.map123.core.model.AttributeType
 
 /** Current app schema version, stored in m123_project.schema_version. */
-const val SCHEMA_VERSION = 3
+const val SCHEMA_VERSION = 4
 
 /** GeoPackage 1.4: application_id "GPKG" and user_version 10400. */
 internal const val GPKG_APPLICATION_ID = 0x47504B47
@@ -20,6 +20,12 @@ internal const val META_COLUMNS =
     "created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, device_id TEXT NOT NULL, deleted BOOLEAN NOT NULL DEFAULT 0"
 
 internal const val TRACKS_TABLE = "tracks"
+
+/** Photo points (C-09); the m123_ prefix keeps it apart from layer tables. */
+internal const val PHOTOS_TABLE = "m123_photos"
+
+/** What GIS programs show for [PHOTOS_TABLE]. */
+internal const val PHOTOS_IDENTIFIER = "Foto"
 
 /** Names a layer table can never take. */
 internal fun isReservedTableName(name: String): Boolean {
@@ -97,7 +103,21 @@ internal fun createSchema(db: SQLiteDatabase) {
     )
     projectAttributesTable(db)
     featureTable(db, TRACKS_TABLE, "Tracks", "LINESTRING", "color INTEGER NOT NULL")
+    photosTable(db)
 }
+
+/** Path relative to media/; the location is a vertex of kind photo. */
+private fun photosTable(db: SQLiteDatabase) {
+    val taken = db.rawQuery("SELECT identifier FROM gpkg_contents WHERE identifier IS NOT NULL", null).use { c ->
+        List(c.count) { c.moveToNext(); c.getString(0) }.toSet()
+    }
+    featureTable(db, PHOTOS_TABLE, uniqueName(PHOTOS_IDENTIFIER, taken), "POINT", "path TEXT NOT NULL")
+}
+
+/** A relative path below media/ that cannot leave it: no empty, "." or ".." parts, no backslash or control characters. */
+internal fun isSafeMediaPath(path: String): Boolean =
+    path.isNotBlank() && path.length <= 1000 && path.none { it == '\\' || it.code < 32 } &&
+        path.split('/').none { it.isBlank() || it == "." || it == ".." }
 
 private fun projectAttributesTable(db: SQLiteDatabase) = attributesTable(
     db, "m123_project_attributes", "Project attributes (123Map)",
@@ -144,6 +164,8 @@ internal val MIGRATIONS: List<(SQLiteDatabase) -> Unit> = listOf(
     { db -> db.execSQL("ALTER TABLE m123_vertices ADD COLUMN averaged_epochs INTEGER") },
     // 2 -> 3: project attributes (P-04).
     { db -> projectAttributesTable(db) },
+    // 3 -> 4: photo points (C-09).
+    { db -> photosTable(db) },
 )
 
 /**

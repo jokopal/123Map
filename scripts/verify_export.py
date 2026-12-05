@@ -84,6 +84,7 @@ check("geojson/Patok_Batas.geojson", "Patok Batas", 3, ["POINT"], POINT_FIELDS,
 check("geojson/Jalan.geojson", "Jalan", 1, ["LINESTRING"], ("n_vertices", "length_m", "vertices"))
 check("geojson/Bidang_Tanah.geojson", "Bidang Tanah", 2, ["None", "POLYGON"], ("area_m2", "perim_m"))
 check("geojson/Tracks.geojson", "Tracks", 1, ["LINESTRING"], ("n_vertices", "start", "end"))
+check("geojson/Foto.geojson", "Foto", 1, ["POINT"], ("photo", "fix", "acc_h"), {"photo": "foto/titik1.jpg", "name": "titik1.jpg"})
 
 # CSV: points via lat/lon columns, lines/polygons via the WKT column
 XY = ("X_POSSIBLE_NAMES=lon", "Y_POSSIBLE_NAMES=lat")
@@ -91,9 +92,10 @@ check("csv/Patok_Batas.csv", "Patok_Batas", 3, ["POINT"], POINT_FIELDS, {"Kode P
 check("csv/Jalan.csv", "Jalan", 1, ["LINESTRING"])
 check("csv/Bidang_Tanah.csv", "Bidang_Tanah", 2, ["None", "POLYGON"])
 check("csv/Tracks.csv", "Tracks", 1, ["LINESTRING"])
+check("csv/Foto.csv", "Foto", 1, ["POINT"], ("photo",), {"photo": "foto/titik1.jpg"}, oo=XY)
 
 # GPX 1.1
-check("gpx/Contoh_Ekspor.gpx", "waypoints", 3, ["POINT"], ("name", "ele", "time", "fix", "sat", "hdop", "pdop", "m123_fix", "m123_acc_h", "m123_Kode_Patok"),
+check("gpx/Contoh_Ekspor.gpx", "waypoints", 4, ["POINT"], ("name", "ele", "time", "fix", "sat", "hdop", "pdop", "m123_fix", "m123_acc_h", "m123_Kode_Patok"),
       {"name": "P1", "fix": "dgps", "m123_fix": "RTK_FIX"})
 check("gpx/Contoh_Ekspor.gpx", "tracks", 3, ["MULTILINESTRING"])
 check("gpx/Contoh_Ekspor.gpx", "track_points", 12, ["POINT"], ("ele", "time", "m123_acc_h"))
@@ -104,16 +106,17 @@ for src in ("kml/Contoh_Ekspor.kml", "/vsizip/" + os.path.join(ROOT, "kmz/Contoh
     check(src, "Jalan", 1, ["LINESTRING"])
     check(src, "Bidang Tanah", 1, ["POLYGON"])
     check(src, "Tracks", 1, ["LINESTRING"])
+    check(src, "Foto", 1, ["POINT"])
 with zipfile.ZipFile(os.path.join(ROOT, "kmz/Contoh_Ekspor.kmz")) as z:
     names = z.namelist()
-    if names[0] != "doc.kml" or "files/foto/p1.jpg" not in names:
+    if names[0] != "doc.kml" or "files/foto/p1.jpg" not in names or "files/foto/titik1.jpg" not in names:
         failures.append(f"kmz entries wrong: {names}")
     else:
         print("OK   kmz: doc.kml first, photo embedded")
 
 # Shapefile, one zip per layer
 for name, count, types in (("Patok_Batas", 3, ["POINT"]), ("Jalan", 1, ["LINESTRING"]),
-                           ("Bidang_Tanah", 2, ["None", "POLYGON"]), ("Tracks", 1, ["LINESTRING"])):
+                           ("Bidang_Tanah", 2, ["None", "POLYGON"]), ("Tracks", 1, ["LINESTRING"]), ("Foto", 1, ["POINT"])):
     zpath = os.path.join(ROOT, f"shapefile/{name}.zip")
     with zipfile.ZipFile(zpath) as z:
         exts = sorted(n.rsplit(".", 1)[1] for n in z.namelist())
@@ -136,6 +139,7 @@ check("geopackage/Contoh_Ekspor.gpkg", "Patok_Batas", 3, ["POINT"])
 check("geopackage/Contoh_Ekspor.gpkg", "Jalan", 1, ["LINESTRING"])
 check("geopackage/Contoh_Ekspor.gpkg", "Bidang_Tanah", 2, ["None", "POLYGON"])
 check("geopackage/Contoh_Ekspor.gpkg", "tracks", 1, ["LINESTRING"])
+check("geopackage/Contoh_Ekspor.gpkg", "m123_photos", 1, ["POINT"], ("path",), {"path": "foto/titik1.jpg"})
 
 ds = gdal.OpenEx(os.path.join(ROOT, "geopackage/Contoh_Ekspor.gpkg"), gdal.OF_VECTOR)
 jalan = ds.GetLayerByName("Jalan").GetNextFeature()
@@ -195,7 +199,7 @@ def datum_shift(point, epsg):
 
 
 wgs = gdal.OpenEx(os.path.join(ROOT, "geopackage/Contoh_Ekspor.gpkg"), gdal.OF_VECTOR)
-TABLES = ("Patok_Batas", "Jalan", "Bidang_Tanah", "tracks")
+TABLES = ("Patok_Batas", "Jalan", "Bidang_Tanah", "tracks", "m123_photos")
 for epsg in sorted(int(d) for d in os.listdir(os.path.join(ROOT, "crs"))):
     geographic = BASE[epsg] == epsg
     tolerance = 1e-9 if geographic else 1e-5
@@ -208,7 +212,7 @@ for epsg in sorted(int(d) for d in os.listdir(os.path.join(ROOT, "crs"))):
         print(f"NOTE EPSG:{epsg}: the datum is taken as WGS84; PROJ would shift by about {shift * 111000:.2f} m")
     own = gdal.OpenEx(f"{ROOT}/crs/{epsg}/geopackage/Contoh_Ekspor.gpkg", gdal.OF_VECTOR)
     for table in TABLES:
-        name = "Tracks" if table == "tracks" else table
+        name = {"tracks": "Tracks", "m123_photos": "Foto"}.get(table, table)
         shp = gdal.OpenEx(f"/vsizip/{ROOT}/crs/{epsg}/shapefile/{name}.zip", gdal.OF_VECTOR)
         expected = coords(ref.GetLayerByName(table))
         for kind, layer in (("gpkg", own.GetLayerByName(table)), ("shp", shp.GetLayer(0))):
@@ -248,6 +252,104 @@ for epsg in sorted(int(d) for d in os.listdir(os.path.join(ROOT, "crs"))):
     except Exception as e:
         failures.append(f"EPSG:{epsg} csv: {e}")
         print(f"FAIL EPSG:{epsg} csv: {e}")
+
+# ---- DXF (EPSG:32748): what GDAL reads must be where the checked 32748 GeoPackage puts it ----
+
+
+def dxf_check():
+    global checked
+    checked += 1
+    ds = gdal.OpenEx(os.path.join(ROOT, "dxf/Contoh_Ekspor.dxf"), gdal.OF_VECTOR)
+    lyr = ds.GetLayer(0)
+    by_layer = {}
+    for f in lyr:
+        g = f.GetGeometryRef()
+        kind = "TEXT" if f.GetField("Text") else g.GetGeometryName()
+        pts = [g.GetPoint(i) for i in range(g.GetPointCount())] if g.GetGeometryName() != "POLYGON" else \
+            [g.GetGeometryRef(0).GetPoint(i) for i in range(g.GetGeometryRef(0).GetPointCount())]
+        by_layer.setdefault(f.GetField("Layer"), []).append((kind, pts, f.GetField("Text"), f.GetStyleString()))
+    want = {"PATOK_BATAS": "Patok_Batas", "JALAN": "Jalan", "BIDANG_TANAH": "Bidang_Tanah", "TRACKS": "tracks", "FOTO": "m123_photos"}
+    if sorted(by_layer) != sorted(want):
+        raise AssertionError(f"layers {sorted(by_layer)}")
+    ref = gdal.OpenEx(f"{ROOT}/crs/32748/geopackage/Contoh_Ekspor.gpkg", gdal.OF_VECTOR)
+    worst_d = 0.0
+    for dxf_layer, table in want.items():
+        expected = [v for v in coords(ref.GetLayerByName(table)).values() if v]
+        shapes = [e for e in by_layer[dxf_layer] if e[0] != "TEXT"]
+        texts = [e for e in by_layer[dxf_layer] if e[0] == "TEXT"]
+        if len(shapes) != len(expected) or len(texts) != len(expected):
+            raise AssertionError(f"{dxf_layer}: {len(shapes)} shapes, {len(texts)} texts, expected {len(expected)} of each")
+        for (kind, pts, _, _), exp in zip(shapes, expected):
+            got = [p[:2] for p in pts]
+            if table == "Bidang_Tanah":
+                got = sorted(set(got))
+            if len(got) != len(exp):
+                raise AssertionError(f"{dxf_layer}: {len(got)} vertices, expected {len(exp)}")
+            worst_d = max([worst_d] + [max(abs(a[0] - b[0]), abs(a[1] - b[1])) for a, b in zip(got, exp)])
+    if worst_d > 1e-4:
+        raise AssertionError(f"off by {worst_d}")
+    z = by_layer["PATOK_BATAS"][0][1][0][2]
+    if abs(z - 687.245) > 1e-9:
+        raise AssertionError(f"point height {z}")
+    if [e[2] for e in by_layer["PATOK_BATAS"] if e[0] == "TEXT"] != ["P1", "P2", "P3"]:
+        raise AssertionError("texts of PATOK_BATAS")
+    closed = [e for e in by_layer["BIDANG_TANAH"] if e[0] != "TEXT"][0]
+    if closed[0] not in ("POLYGON", "LINESTRING") or closed[1][0] != closed[1][-1] and closed[0] == "LINESTRING":
+        raise AssertionError(f"polygon read as {closed[0]} {closed[1]}")
+    print(f"OK   dxf: 5 layers, positions within {worst_d:.1e} m of the checked GeoPackage, polygon read as closed {closed[0]}")
+    print(f"     styles: " + ", ".join(f"{k}={by_layer[k][0][3]}" for k in ("PATOK_BATAS", "JALAN", "BIDANG_TANAH")))
+    ds = gdal.OpenEx(os.path.join(ROOT, "dxf-text/Contoh_Ekspor.dxf"), gdal.OF_VECTOR)
+    # GDAL decodes the ISO-8859-1 letters and "^ ", but not AutoCAD's \U+XXXX.
+    texts = [f.GetField("Text") for f in ds.GetLayer(0) if f.GetField("Layer") == "TEKS" and f.GetField("Text")]
+    if texts != ["Tugu é \\U+2013 ^J \\P 100%"]:
+        raise AssertionError(f"text decoded as {texts!r}")
+    print(f"OK   dxf: escaped text decoded by GDAL as {texts[0]!r}")
+
+
+try:
+    dxf_check()
+except Exception as e:
+    failures.append(f"dxf: {e}")
+    print(f"FAIL dxf: {e}")
+
+# ---- SWMZ: stock SQLite opens the database of the archive, with SwMapsV2Writer's tables ----
+
+
+def swmz_check():
+    global checked
+    checked += 1
+    import sqlite3
+    import tempfile
+    import zipfile
+    with zipfile.ZipFile(os.path.join(ROOT, "swmz/Contoh_Ekspor.swmz")) as z:
+        names = z.namelist()
+        if names != ["Projects/Contoh_Ekspor.swm2"]:
+            raise AssertionError(f"entries {names}")
+        data = z.read(names[0])
+    with tempfile.NamedTemporaryFile(suffix=".swm2", delete=False) as t:
+        t.write(data)
+    c = sqlite3.connect(t.name)
+    integrity = c.execute("PRAGMA integrity_check").fetchone()[0]
+    version = c.execute("PRAGMA user_version").fetchone()[0]
+    tables = sorted(r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'"))
+    want = ["attribute_fields", "attribute_values", "external_layers", "feature_layers", "features", "layer_style", "photos", "points",
+            "project_attributes", "project_info", "tracks"]
+    counts = {n: c.execute(f"SELECT count(*) FROM {n}").fetchone()[0] for n in ("feature_layers", "features", "points", "photos", "tracks")}
+    c.close()
+    os.remove(t.name)
+    if integrity != "ok" or version != 115 or tables != want:
+        raise AssertionError(f"integrity {integrity}, user_version {version}, tables {tables}")
+    # 3 points, 1 line of 3, polygons of 4 and 1, a photo point, a track of 4
+    if counts != {"feature_layers": 3, "features": 6, "points": 16, "photos": 1, "tracks": 1}:
+        raise AssertionError(f"rows {counts}")
+    print(f"OK   swmz: integrity ok, user_version 115, SwMapsV2Writer's 11 tables, rows {counts}")
+
+
+try:
+    swmz_check()
+except Exception as e:
+    failures.append(f"swmz: {e}")
+    print(f"FAIL swmz: {e}")
 
 print(f"\n{checked} layer checks, {len(failures)} failure(s)")
 if failures:
