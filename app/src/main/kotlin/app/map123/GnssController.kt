@@ -2,6 +2,7 @@ package app.map123
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.map123.core.geo.GeoidGrid
 import app.map123.gnss.ntrip.NtripClient
@@ -75,6 +76,12 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
     private val _usbBaud = MutableStateFlow(prefs.getInt(KEY_USB_BAUD, USB_DEFAULT_BAUD))
     val usbBaud: StateFlow<Int> = _usbBaud.asStateFlow()
 
+    // Before the profile: loading the password may set it.
+    private val _passwordNotice = MutableStateFlow<Int?>(null)
+
+    /** Something to tell about the NTRIP password: it could not be opened (new phone, Keystore reset), or not be kept. */
+    val passwordNotice: StateFlow<Int?> = _passwordNotice.asStateFlow()
+
     private val _ntripProfile = MutableStateFlow(loadNtrip())
     val ntripProfile: StateFlow<NtripConfig?> = _ntripProfile.asStateFlow()
 
@@ -145,8 +152,7 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
             putInt(KEY_NTRIP_PORT, config.port)
             putString(KEY_NTRIP_MOUNT, config.mountpoint)
             putString(KEY_NTRIP_USER, config.username)
-            putString(KEY_NTRIP_SEALED, secrets.seal(config.password))
-            remove(KEY_NTRIP_PASS)
+            storePassword(config.password)
             putString(KEY_NTRIP_VERSION, config.version.name)
         }
         _ntripEnabled.value = true
@@ -158,13 +164,29 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
 
     suspend fun fetchMountpoints(config: NtripConfig): List<SourcetableEntry> = NtripClient(config).fetchSourcetable()
 
+    /** Sealed by the Keystore, never plain: without a working Keystore it is used this session only, and the user is told. */
+    private fun SharedPreferences.Editor.storePassword(password: String) {
+        val sealed = secrets.seal(password)
+        if (sealed != null) putString(KEY_NTRIP_SEALED, sealed) else remove(KEY_NTRIP_SEALED)
+        remove(KEY_NTRIP_PASS)
+        if (sealed == null && password.isNotEmpty()) _passwordNotice.value = R.string.msg_ntrip_password_not_kept
+    }
+
+    fun passwordNoticeSeen() {
+        _passwordNotice.value = null
+    }
+
     private fun loadPassword(): String {
         val plain = prefs.getString(KEY_NTRIP_PASS, null)
         if (plain != null) {
-            prefs.edit { putString(KEY_NTRIP_SEALED, secrets.seal(plain)); remove(KEY_NTRIP_PASS) }
+            prefs.edit { storePassword(plain) }
             return plain
         }
-        return prefs.getString(KEY_NTRIP_SEALED, null)?.let(secrets::open).orEmpty()
+        val sealed = prefs.getString(KEY_NTRIP_SEALED, null) ?: return ""
+        return secrets.open(sealed) ?: "".also {
+            prefs.edit { remove(KEY_NTRIP_SEALED) }
+            _passwordNotice.value = R.string.msg_ntrip_password_lost
+        }
     }
 
     /** Names the receiver in use, for settings kept per receiver (G-09). */

@@ -72,6 +72,37 @@ class DuplicateAndRestoreTest : StorageTestBase() {
 
     // ---- duplicate ----
 
+    @Test fun duplicateOfTheOpenProjectUsesItsHandle() {
+        sample().use { p ->
+            val d = store.duplicate(p, "Salinan")
+            p.startTrack("Baru", 0) // still writable
+            store.open(d.uuid).use { copy -> assertEquals(content(p).take(4).dropLast(1), content(copy).take(4).dropLast(1)) }
+            assertTrue(File(root, d.uuid + "/$MEDIA_DIR/foto/a b.jpg").exists())
+            assertEquals(setOf(p.project.meta.uuid, d.uuid), root.list()!!.toSet())
+        }
+    }
+
+    @Test fun backupFromASnapshotRestores() {
+        sample().use { p ->
+            val snap = File(dir, "s.gpkg")
+            store.snapshot(p, snap)
+            val zip = File(dir, "s.zip")
+            store.backup(snap, store.mediaDir(p.project.meta.uuid), zip)
+            val r = store.restore(zip)
+            store.open(r.uuid).use { assertEquals(content(p), content(it)) }
+        }
+    }
+
+    @Test fun newLayersGoOnTop() {
+        store.create("Z").use { p ->
+            val a = p.addLayer("A", GeometryType.POINT, 0)
+            val b = p.addLayer("B", GeometryType.POINT, 0)
+            p.updateLayer(a.copy(zIndex = 1)); p.updateLayer(b.copy(zIndex = 0))
+            p.addLayer("C", GeometryType.POINT, 0)
+            assertEquals(listOf("B", "A", "C"), p.layers().map { it.name })
+        }
+    }
+
     @Test fun duplicateCopiesEverythingUnderANewUuid() {
         val p = sample() // stays open
         val uuid = p.project.meta.uuid

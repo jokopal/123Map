@@ -377,4 +377,8 @@
     <string name="import_converting">Mengubah gambar menjadi ubin peta. Bisa beberapa menit.</string>
     <string name="import_err_no_georef">Gambar ini tidak punya posisi di peta (tanpa georeferensi).</string>
     <string name="import_err_compression">Piksel gambar ini disimpan dengan cara yang belum bisa dibaca 123Map.</string>
+    <string name="msg_working">Dikerjakan di latar belakang; pengukuran bisa dilanjutkan.</string>
+    <string name="msg_ntrip_password_lost">Password NTRIP tidak bisa dibaca di HP ini. Silakan isi lagi.</string>
+    <string name="geoid_failed">Geoid ini gagal dimuat; tinggi diambil dari receiver.</string>
+    <string name="msg_ntrip_password_not_kept">HP ini tidak bisa menyimpan password NTRIP dengan aman; password dipakai sampai 123Map ditutup.</string>
 </resources>

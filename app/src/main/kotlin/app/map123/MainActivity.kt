@@ -332,7 +332,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         attribution = LayerStyle.attribution(layers),
         snackbar = snackbar,
         projectName = collected.projectName.takeIf { collected.projectUuid != null },
-        recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM)) else null,
+        recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM, prefs.units)) else null,
         onRecord = toggleTrack,
         onHub = { ui.onHub(collect.state.value) },
         onSearch = { if (collect.state.value.projectUuid == null) ui.projects = true else ui.search = true },
@@ -369,7 +369,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             }
         }
     }
-    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
+    val geoidFailed by app.geoids.failed.collectAsStateWithLifecycle()
+    val passwordNotice by app.gnss.passwordNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(passwordNotice) { passwordNotice?.let { message(context.getString(it)); app.gnss.passwordNoticeSeen() } }
+    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, geoidFailed = geoidFailed, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
     crash?.let { report ->
         val noApp = stringResource(R.string.msg_no_app)
@@ -378,7 +381,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             onShare = {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
                 runCatching { context.startActivity(Intent.createChooser(send, null)) }.onFailure { message(noApp) }
-                app.crashReports.delete()
+                app.crashReports.shared()
                 crash = null
             },
             onDelete = { app.crashReports.delete(); crash = null },
@@ -429,7 +432,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             ),
         )
     }
-    CollectHost(ui, collect, collected, app.templates, onGoTo = { points -> goTo(commands, points) }) { message(it) }
+    CollectHost(ui, collect, collected, app.projectWork, onGoTo = { points -> goTo(commands, points) }) { message(it) }
     ImportHost(
         imports, importState, collected.projectName.takeIf { collected.projectUuid != null }, preview, commands,
         onMapNeeded = { showLayers = false }, message = { message(it) },

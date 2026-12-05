@@ -65,7 +65,7 @@ internal fun searchFeatures(state: CollectState, query: String, layerUuid: Strin
         }
     }
     return when (sort) {
-        FeatureSort.NAME -> found.sortedWith(compareBy(NaturalOrder) { it.name })
+        FeatureSort.NAME -> found.map { NaturalOrder.key(it.name) to it }.sortedWith { a, b -> NaturalOrder.compareKeys(a.first, b.first) }.map { it.second }
         FeatureSort.NEWEST -> found.sortedByDescending { it.updatedAt }
     }
 }
@@ -74,9 +74,12 @@ internal fun searchFeatures(state: CollectState, query: String, layerUuid: Strin
 internal object NaturalOrder : Comparator<String> {
     private val parts = Regex("\\d+|\\D+")
 
-    override fun compare(a: String, b: String): Int {
-        val x = parts.findAll(a.lowercase()).map { it.value }.toList()
-        val y = parts.findAll(b.lowercase()).map { it.value }.toList()
+    /** Split once per name, not once per comparison. */
+    fun key(s: String): List<String> = parts.findAll(s.lowercase()).map { it.value }.toList()
+
+    override fun compare(a: String, b: String): Int = compareKeys(key(a), key(b))
+
+    fun compareKeys(x: List<String>, y: List<String>): Int {
         for (i in 0 until minOf(x.size, y.size)) {
             val c = if (x[i][0] in '0'..'9' && y[i][0] in '0'..'9') x[i].toBigInteger().compareTo(y[i].toBigInteger()) else x[i].compareTo(y[i])
             if (c != 0) return c
@@ -131,7 +134,7 @@ internal fun FeatureSearchScreen(state: CollectState, onOpen: (FeatureRef) -> Un
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
-                    items(found, key = { it.ref.feature }) { f ->
+                    items(found, key = { it.ref.layer + "/" + it.ref.feature }) { f ->
                         ListItem(
                             headlineContent = { Text(f.name.ifEmpty { stringResource(R.string.search_unnamed) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(f.layer.name + (f.found?.let { " · $it" } ?: ""), maxLines = 1, overflow = TextOverflow.Ellipsis) },

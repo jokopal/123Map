@@ -377,4 +377,8 @@
     <string name="import_converting">Turning the image into map tiles. This can take a few minutes.</string>
     <string name="import_err_no_georef">This image has no position on the map (no georeference).</string>
     <string name="import_err_compression">The pixels of this image are stored in a way 123Map cannot read.</string>
+    <string name="msg_working">Working in the background; you can keep collecting.</string>
+    <string name="msg_ntrip_password_lost">The NTRIP password could not be read on this phone. Please enter it again.</string>
+    <string name="geoid_failed">This geoid could not be loaded; heights come from the receiver.</string>
+    <string name="msg_ntrip_password_not_kept">This phone cannot store the NTRIP password safely; it is used until 123Map closes.</string>
 </resources>

@@ -29,7 +29,7 @@ import app.map123.core.designsystem.WheelSide
 
 /** Every choice applies at once. */
 @Composable
-fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: () -> Unit = {}, onPickGeoid: () -> Unit = {}, onClose: () -> Unit) {
+fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: () -> Unit = {}, onPickGeoid: () -> Unit = {}, geoidFailed: Boolean = false, onClose: () -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -54,6 +54,9 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
                     listOf(GeoidChoice.RECEIVER to R.string.geoid_receiver, GeoidChoice.EGM96 to R.string.geoid_egm96, GeoidChoice.FILE to R.string.geoid_file),
                 ) { if (it == GeoidChoice.FILE && prefs.geoidName.isEmpty()) onPickGeoid() else onChange(prefs.copy(geoid = it)) }
                 if (prefs.geoid == GeoidChoice.FILE) TextButton(onPickGeoid, Modifier.testTag("set_geoid_pick")) { Text(prefs.geoidName) }
+                if (geoidFailed && prefs.geoid != GeoidChoice.RECEIVER) {
+                    Text(stringResource(R.string.geoid_failed), Modifier.testTag("set_geoid_failed"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(
                     Modifier.toggleable(prefs.crashReports, role = Role.Switch) { onChange(prefs.copy(crashReports = it)) }.testTag("set_crash"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),

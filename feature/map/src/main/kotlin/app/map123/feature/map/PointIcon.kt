@@ -17,7 +17,8 @@ class PointIcon private constructor(val key: String, private val shape: PointSha
     fun bitmap(density: Float): Bitmap {
         val px = (SIZE_DP * density).toInt().coerceAtLeast(8)
         png?.let { bytes ->
-            val image = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+            // A shared template may carry a huge image: never decode it at full size.
+            val image = runCatching { decodeAtMost(bytes, (PNG_DP * density).toInt().coerceAtLeast(8)) }.getOrNull()
             if (image != null) {
                 val scale = PNG_DP * density / max(image.width, image.height)
                 return Bitmap.createScaledBitmap(image, (image.width * scale).toInt().coerceAtLeast(1), (image.height * scale).toInt().coerceAtLeast(1), true)
@@ -47,6 +48,17 @@ class PointIcon private constructor(val key: String, private val shape: PointSha
     }
 
     companion object {
+        /** Decoded with the largest power-of-two reduction that keeps the longest side at least [px]. */
+        internal fun decodeAtMost(bytes: ByteArray, px: Int): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val side = max(bounds.outWidth, bounds.outHeight)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (side / (sample * 2) >= px) sample *= 2
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+
         private const val SIZE_DP = 20f
         private const val PNG_DP = 28f
 

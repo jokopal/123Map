@@ -31,16 +31,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.map123.core.designsystem.Tokens
 import app.map123.core.io.ExportException
-import app.map123.core.io.imports.importTemplate
 import app.map123.core.model.AttributeType
 import app.map123.core.model.GeometryType
 import app.map123.core.model.LatLon
 import app.map123.core.model.Layer
 import app.map123.core.storage.ProjectDb
-import app.map123.core.storage.ProjectTooNewException
-import app.map123.core.storage.RestoreError
-import app.map123.core.storage.RestoreException
-import app.map123.core.storage.TemplateStore
 import app.map123.core.storage.TemplateSummary
 import app.map123.feature.collect.CollectController
 import app.map123.feature.collect.CollectEvent
@@ -118,14 +113,14 @@ internal class CollectUi(
     companion object {
         val Saver = listSaver<CollectUi, String>(
             save = { u ->
-                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "") + (u.capture ?: emptyList())
+                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "", u.projects.toString()) + (u.capture ?: emptyList())
             },
             restore = { l ->
                 CollectUi(
                     l[0].toBoolean(), l[1].toBoolean(),
                     if (l[2].isEmpty()) null else FeatureRef(l[2], l[3]),
-                    l.drop(5).takeIf { it.size == 4 }, MeasureState.decode(l[4]),
-                )
+                    l.drop(6).takeIf { it.size == 4 }, MeasureState.decode(l[4]),
+                ).also { it.projects = l[5].toBoolean() }
             },
         )
     }
@@ -171,7 +166,7 @@ internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectSta
 /** Dialogs, launchers and messages of the collection UI. */
 @Composable
 internal fun CollectHost(
-    ui: CollectUi, c: CollectController, state: CollectState, templates: TemplateStore, onGoTo: (List<LatLon>) -> Unit, message: (String) -> Unit,
+    ui: CollectUi, c: CollectController, state: CollectState, work: ProjectWork, onGoTo: (List<LatLon>) -> Unit, message: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -202,9 +197,23 @@ internal fun CollectHost(
 
     val outside = stringResource(R.string.msg_export_outside)
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { saveToFolder(context, tree) } }
+        val files = work.forFolder
+        work.forFolder = emptyList()
+        if (tree != null && files.isNotEmpty()) scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { saveToFolder(context, tree, files) } }
             say(r.fold({ saved.format(it) }, { failed }))
+        }
+    }
+    // Always registered: a document picked while the activity was recreated still arrives.
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) work.restore(uri) }
+    val importTemplate = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) work.importTemplate(uri, LAYER_COLORS.first()) }
+    LaunchedEffect(work) {
+        work.events.collect { e ->
+            when (e) {
+                is ProjectWork.Event.Say -> say(if (e.arg == null) context.getString(e.text) else context.getString(e.text, e.arg))
+                is ProjectWork.Event.Share -> runCatching { context.startActivity(shareIntent(context, e.files)) }.onFailure { say(noApp) }
+                is ProjectWork.Event.ToFolder -> runCatching { pickFolder.launch(null) }.onFailure { work.forFolder = emptyList(); say(noApp) }
+            }
         }
     }
 
@@ -302,7 +311,15 @@ internal fun CollectHost(
             onRename = { c.renameProject(it) },
             onDelete = { c.deleteProject(it) },
             onClose = { ui.projects = false },
-            more = rememberProjectActions(ui, c, templates, pickFolder = { pickFolder.launch(null) }, say = { say(it) }),
+            more = run {
+                LaunchedEffect(Unit) { work.refreshTemplates() }
+                val list by work.templateList.collectAsStateWithLifecycle()
+                projectActions(
+                    ui, c, work, list, pickFolder = { pickFolder.launch(null) },
+                    launch = { block -> runCatching(block).onFailure { say(noApp) } },
+                    restore = { restore.launch(arrayOf("*/*")) }, importTemplate = { importTemplate.launch(arrayOf("*/*")) },
+                )
+            },
         )
     }
     if (ui.attributes) {
@@ -355,10 +372,7 @@ internal fun CollectHost(
                 val db = c.currentDb()
                 if (db != null) scope.launch {
                     val r = withContext(Dispatchers.IO) { runCatching { exportProject(context, db, format, options) } }
-                    r.onSuccess { files ->
-                        runCatching { if (toFolder) pickFolder.launch(null) else context.startActivity(shareIntent(context, files)) }
-                            .onFailure { say(noApp) }
-                    }.onFailure { say((it as? ExportException)?.let { e -> outside.format(e.count) } ?: failed) }
+                    r.onSuccess { files -> work.deliver(files, toFolder) }.onFailure { say((it as? ExportException)?.let { e -> outside.format(e.count) } ?: failed) }
                 }
             },
             onDismiss = { ui.export = false },
@@ -380,110 +394,20 @@ internal fun CollectHost(
 
 private const val MAX_SYMBOL_BYTES = 8 shl 20
 
-/** Duplicate, back up, restore and templates (P-01, P-05, P-07). */
-@Composable
-private fun rememberProjectActions(ui: CollectUi, c: CollectController, templates: TemplateStore, pickFolder: () -> Unit, say: (String) -> Unit): ProjectActions {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var list by remember { mutableStateOf(emptyList<TemplateSummary>()) }
-    suspend fun refresh() { list = withContext(Dispatchers.IO) { templates.list() } }
-    LaunchedEffect(Unit) { refresh() }
-    val failed = stringResource(R.string.msg_project_failed)
-    val notAProject = stringResource(R.string.msg_not_a_backup)
-    val damaged = stringResource(R.string.msg_backup_damaged)
-    val tooNew = stringResource(R.string.msg_project_too_new)
-    val notATemplate = stringResource(R.string.msg_not_a_template)
-    val restored = stringResource(R.string.msg_restored)
-    val duplicated = stringResource(R.string.msg_duplicated)
-    val templateSaved = stringResource(R.string.msg_template_saved)
-    val noApp = stringResource(R.string.msg_no_app)
-    val color = LAYER_COLORS.first()
-
-    /** The document as a file in the cache. */
-    suspend fun <T> withCopy(uri: Uri, use: suspend (File, String) -> T): T {
-        val dir = File(context.cacheDir, "restore")
-        val tmp = withContext(Dispatchers.IO) {
-            dir.mkdirs()
-            File.createTempFile("in", null, dir).also { f ->
-                try {
-                    ContentDocuments(context.contentResolver).open(uri).use { i -> f.outputStream().use { i.copyTo(it) } }
-                } catch (e: Throwable) {
-                    f.delete()
-                    throw e
-                }
-            }
-        }
-        try {
-            return use(tmp, safeName(ContentDocuments(context.contentResolver).info(uri)))
-        } finally {
-            tmp.delete()
-        }
-    }
-
-    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val r = runCatching { withCopy(uri) { f, _ -> c.onStore { s, _ -> s.restore(f) }.getOrThrow() } }
-            say(
-                r.fold({ restored.format(it.name) }) { e ->
-                    when {
-                        e is ProjectTooNewException -> tooNew
-                        e is RestoreException && e.error == RestoreError.NOT_A_PROJECT -> notAProject
-                        e is RestoreException && e.error != RestoreError.NO_SPACE -> damaged
-                        else -> failed
-                    }
-                },
-            )
-        }
-    }
-    val importTemplate = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val r = runCatching { withCopy(uri) { f, name -> withContext(Dispatchers.IO) { templates.importTemplate(f, name, color) } } }
-            refresh()
-            say(r.fold({ templateSaved.format(it.summary.name) }, { notATemplate }))
-        }
-    }
-    fun launch(block: () -> Unit) = runCatching(block).onFailure { say(noApp) }
-    return ProjectActions(
-        templates = list,
+/** Duplicate, back up, restore and templates (P-01, P-05, P-07); the work itself runs in [ProjectWork]. */
+private fun projectActions(ui: CollectUi, c: CollectController, work: ProjectWork, templates: List<TemplateSummary>, pickFolder: () -> Unit, launch: (() -> Unit) -> Unit, restore: () -> Unit, importTemplate: () -> Unit) =
+    ProjectActions(
+        templates = templates,
         onAttributes = { ui.attributes = true },
-        onDuplicate = { uuid, name -> scope.launch { say(c.onStore { s, _ -> s.duplicate(uuid, name) }.fold({ duplicated.format(it.name) }, { failed })) } },
-        onBackup = { uuid, toFolder ->
-            scope.launch {
-                c.onStore { s, open ->
-                    val dir = exportDir(context)
-                    dir.deleteRecursively()
-                    dir.mkdirs()
-                    fun zip(db: ProjectDb) = File(dir, backupName(db.project.name)).also { s.backup(db, it) }
-                    if (open != null && open.project.meta.uuid == uuid) zip(open) else s.open(uuid).use(::zip)
-                }.onSuccess { f -> launch { if (toFolder) pickFolder() else context.startActivity(shareIntent(context, listOf(f))) } }
-                    .onFailure { say(failed) }
-            }
-        },
-        onRestore = { launch { restore.launch(arrayOf("*/*")) } },
-        onSaveTemplate = { uuid, name ->
-            scope.launch {
-                val r = c.onStore { s, open -> if (open != null && open.project.meta.uuid == uuid) templates.save(open, name, "") else s.open(uuid).use { templates.save(it, name, "") } }
-                refresh()
-                say(r.fold({ templateSaved.format(it.name) }, { failed }))
-            }
-        },
-        onCreateFrom = { id, name -> c.createProject { s -> templates.create(s, id, name) }; ui.projects = false },
-        onImportTemplate = { launch { importTemplate.launch(arrayOf("*/*")) } },
-        onShareTemplate = { id ->
-            scope.launch {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val dir = exportDir(context)
-                        dir.deleteRecursively()
-                        dir.mkdirs()
-                        File(dir, safeFile(templates.read(id).name) + ".m123t.json").also { templates.export(id, it) }
-                    }
-                }.onSuccess { f -> launch { context.startActivity(shareIntent(context, listOf(f))) } }.onFailure { say(failed) }
-            }
-        },
-        onDeleteTemplate = { id -> scope.launch { withContext(Dispatchers.IO) { templates.delete(id) }; refresh() } },
+        onDuplicate = work::duplicate,
+        onBackup = { uuid, toFolder -> work.backup(uuid, toFolder) },
+        onRestore = { launch(restore) },
+        onSaveTemplate = work::saveTemplate,
+        onCreateFrom = { id, name -> c.createProject { s -> work.createFromTemplate(s, id, name) }; ui.projects = false },
+        onImportTemplate = { launch(importTemplate) },
+        onShareTemplate = work::shareTemplate,
+        onDeleteTemplate = work::deleteTemplate,
     )
-}
 
 internal fun safeFile(name: String): String = name.map { if (it.isLetterOrDigit() || it in " -_.") it else '_' }.joinToString("").trim(' ', '.').take(60).ifEmpty { "123map" }
 

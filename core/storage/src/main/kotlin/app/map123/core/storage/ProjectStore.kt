@@ -102,11 +102,46 @@ class ProjectStore(private val root: File, private val deviceId: String, private
     fun duplicate(uuid: String, newName: String): ProjectSummary {
         require(newName.isNotBlank()) { "project name must not be blank" }
         requireId(uuid)
+        return open(uuid).use { duplicate(it, newName) }
+    }
+
+    /** [duplicate] of an open project: writers on the same handle wait for the copy instead of failing on a lock. */
+    fun duplicate(source: ProjectDb, newName: String): ProjectSummary {
+        require(newName.isNotBlank()) { "project name must not be blank" }
+        return withSnapshot(source) { duplicate(it, File(source.file.parentFile, MEDIA_DIR), newName) }
+    }
+
+    /**
+     * Self-contained copy of the GeoPackage of [project] (WAL folded in, journal_mode=DELETE), without media. Writers on
+     * [project] wait while the file is copied. With [duplicate] and [backup] from a snapshot, the slow media copy can
+     * run while the project keeps being written.
+     */
+    fun snapshot(project: ProjectDb, dest: File) = project.snapshotTo(dest)
+
+    /** The media folder of a stored project. */
+    fun mediaDir(uuid: String): File {
+        requireId(uuid)
+        return File(File(root, uuid), MEDIA_DIR)
+    }
+
+    /** [duplicate] from a [snapshot] and the media folder of the original. */
+    fun duplicate(snapshot: File, media: File, newName: String): ProjectSummary {
+        require(newName.isNotBlank()) { "project name must not be blank" }
         return staged { staging ->
-            open(uuid).use { it.snapshotTo(File(staging, PROJECT_FILE)) }
-            val media = File(File(root, uuid), MEDIA_DIR)
+            snapshot.copyTo(File(staging, PROJECT_FILE))
             if (media.isDirectory) media.copyRecursively(File(staging, MEDIA_DIR))
             rename(staging, newUuid(), newName.trim(), clock())
+        }
+    }
+
+    private fun <T> withSnapshot(project: ProjectDb, use: (File) -> T): T {
+        root.mkdirs()
+        val tmp = File.createTempFile("snapshot", ".gpkg", root)
+        try {
+            project.snapshotTo(tmp)
+            return use(tmp)
+        } finally {
+            for (suffix in listOf("", "-journal", "-wal", "-shm")) File(tmp.path + suffix).delete()
         }
     }
 
@@ -181,24 +216,19 @@ class ProjectStore(private val root: File, private val deviceId: String, private
      * Writes a zip with a self-contained copy of the GeoPackage (WAL folded in, journal_mode=DELETE) plus media/.
      * The open [project] keeps working during and after the backup.
      */
-    fun backup(project: ProjectDb, dest: File) {
-        val dir = project.file.parentFile!!
-        val tmp = File.createTempFile("backup", ".gpkg", dest.absoluteFile.parentFile)
-        try {
-            project.snapshotTo(tmp)
-            ZipOutputStream(dest.outputStream().buffered()).use { zip ->
-                zip.putNextEntry(ZipEntry(PROJECT_FILE))
-                tmp.inputStream().use { it.copyTo(zip) }
+    fun backup(project: ProjectDb, dest: File) = withSnapshot(project) { backup(it, File(project.file.parentFile, MEDIA_DIR), dest) }
+
+    /** [backup] from a [snapshot] and the media folder of the project. */
+    fun backup(snapshot: File, media: File, dest: File) {
+        ZipOutputStream(dest.outputStream().buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry(PROJECT_FILE))
+            snapshot.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+            media.walkTopDown().filter { it.isFile }.forEach { f ->
+                zip.putNextEntry(ZipEntry("$MEDIA_DIR/" + f.relativeTo(media).invariantSeparatorsPath))
+                f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
-                val media = File(dir, MEDIA_DIR)
-                media.walkTopDown().filter { it.isFile }.forEach { f ->
-                    zip.putNextEntry(ZipEntry("$MEDIA_DIR/" + f.relativeTo(media).invariantSeparatorsPath))
-                    f.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
-                }
             }
-        } finally {
-            for (suffix in listOf("", "-journal", "-wal", "-shm")) File(tmp.path + suffix).delete()
         }
     }
 

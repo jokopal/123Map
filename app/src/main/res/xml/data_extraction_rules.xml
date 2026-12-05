@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. The NTRIP password is sealed by this phone's Keystore and cannot be opened elsewhere. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="gnss.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="gnss.xml" />
+    </device-transfer>
+</data-extraction-rules>
