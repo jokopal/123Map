@@ -204,7 +204,7 @@ class ExporterTest {
         assertEquals(listOf("Contoh_Ekspor.gpkg", "Contoh_Ekspor_media.zip"), files.map { it.name })
         SQLiteDatabase.openDatabase(files[0].path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
             db.rawQuery("SELECT COUNT(*) FROM Patok_Batas", null).use { it.moveToFirst(); assertEquals(3, it.getInt(0)) }
-            db.rawQuery("SELECT COUNT(*) FROM gpkg_contents WHERE data_type = 'features'", null).use { it.moveToFirst(); assertEquals(2, it.getInt(0)) } // layer + empty tracks table
+            db.rawQuery("SELECT COUNT(*) FROM gpkg_contents WHERE data_type = 'features'", null).use { it.moveToFirst(); assertEquals(3, it.getInt(0)) } // layer + empty tracks and photo tables
         }
         ZipFile(files[1]).use { assertNotNull(it.getEntry("media/foto/p1.jpg")) }
     }
@@ -236,6 +236,7 @@ class ExporterTest {
     /** Writes every format to build/export-sample for scripts/verify-export.sh (GDAL checks). */
     @Test fun writeSamplesForGdal() {
         val dir = File("build/export-sample").apply { deleteRecursively(); mkdirs() }
+        sample.addPhotos()
         for (format in ExportFormat.entries) {
             Exporter.export(sample.db, format, ExportOptions(includeMedia = format == ExportFormat.KMZ), File(dir, format.name.lowercase()))
         }

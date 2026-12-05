@@ -127,7 +127,8 @@ internal fun loadTables(db: ProjectDb, options: ExportOptions, epsg: Int): List<
         val rows = db.features(layer.meta.uuid).filter { (it.orderedVertices().firstOrNull()?.time ?: it.meta.createdAt) in range }.map { f -> featureRow(f, fields.map { it.meta.uuid to it.type }, layer.geometryType, mediaRoot) }
         ExportTable(layer.name, layer.geometryType, layer, core + attrColumns + tail, rows, epsg = epsg)
     }
-    if (!options.includeTracks) return tables
+    val photos = if (options.includePhotos) photoTable(db, range, mediaRoot, tables.map { it.name } + "Tracks", epsg) else null
+    if (!options.includeTracks) return tables + listOfNotNull(photos)
     val tracks = db.tracks().filter { (trackVertices(it).firstOrNull()?.time ?: it.meta.createdAt) in range }
     val trackTable = ExportTable(
         name = "Tracks",
@@ -141,7 +142,24 @@ internal fun loadTables(db: ProjectDb, options: ExportOptions, epsg: Int): List<
         rowColors = tracks.map { it.color },
         epsg = epsg,
     )
-    return tables + trackTable
+    return tables + trackTable + listOfNotNull(photos)
+}
+
+/** Colour of photo points in KML. */
+private const val PHOTO_COLOR = 0xFFD81B60.toInt()
+
+/** Null when no photo point is chosen. */
+private fun photoTable(db: ProjectDb, range: LongRange, mediaRoot: File, taken: List<String>, epsg: Int): ExportTable? {
+    val photos = db.photos().filter { it.location.time in range }
+    if (photos.isEmpty()) return null
+    val name = uniqueIn("Foto", taken.mapTo(mutableSetOf()) { it.lowercase() })
+    val columns = listOf(Column("name", Kind.TEXT), Column("remarks", Kind.TEXT), Column("uuid", Kind.TEXT), Column("created", Kind.TEXT), Column("photo", Kind.TEXT)) + VERTEX_COLUMNS
+    val rows = photos.map { p ->
+        val label = p.fileName.substringAfterLast('/')
+        val values = listOf(label, p.remarks, p.meta.uuid, isoTime(p.meta.createdAt), p.fileName) + vertexValues(p.location)
+        ExportRow(label, p.remarks, values, listOf(p.location), listOfNotNull(resolveMedia(mediaRoot, p.fileName, isPhoto = true)))
+    }
+    return ExportTable(name, GeometryType.POINT, null, columns, rows, rows.map { PHOTO_COLOR }, epsg)
 }
 
 private fun featureRow(f: Feature, fields: List<Pair<String, AttributeType>>, type: GeometryType, mediaRoot: File): ExportRow {

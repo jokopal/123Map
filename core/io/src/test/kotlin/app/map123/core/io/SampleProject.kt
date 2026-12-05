@@ -95,4 +95,11 @@ internal class SampleProject(store: ProjectStore) {
         val t = db.startTrack("Track pagi", 0xFF1565C0.toInt())
         repeat(4) { i -> db.appendTrackVertex(t.meta.uuid, v(-6.914 - i * 1e-4, 107.609)) }
     }
+
+    /** One live photo point with its file, one deleted. Not part of the default sample, whose counts tests rely on. */
+    fun addPhotos() {
+        File(db.file.parentFile, "$MEDIA_DIR/foto/titik1.jpg").writeBytes(byteArrayOf(-1, -40, -1, -39))
+        db.addPhoto("foto/titik1.jpg", "ke arah utara", v(-6.9152, 107.6105))
+        db.deletePhoto(db.addPhoto("foto/hapus.jpg", "", v(-6.9, 107.6)).meta.uuid)
+    }
 }

@@ -84,6 +84,7 @@ check("geojson/Patok_Batas.geojson", "Patok Batas", 3, ["POINT"], POINT_FIELDS,
 check("geojson/Jalan.geojson", "Jalan", 1, ["LINESTRING"], ("n_vertices", "length_m", "vertices"))
 check("geojson/Bidang_Tanah.geojson", "Bidang Tanah", 2, ["None", "POLYGON"], ("area_m2", "perim_m"))
 check("geojson/Tracks.geojson", "Tracks", 1, ["LINESTRING"], ("n_vertices", "start", "end"))
+check("geojson/Foto.geojson", "Foto", 1, ["POINT"], ("photo", "fix", "acc_h"), {"photo": "foto/titik1.jpg", "name": "titik1.jpg"})
 
 # CSV: points via lat/lon columns, lines/polygons via the WKT column
 XY = ("X_POSSIBLE_NAMES=lon", "Y_POSSIBLE_NAMES=lat")
@@ -91,9 +92,10 @@ check("csv/Patok_Batas.csv", "Patok_Batas", 3, ["POINT"], POINT_FIELDS, {"Kode P
 check("csv/Jalan.csv", "Jalan", 1, ["LINESTRING"])
 check("csv/Bidang_Tanah.csv", "Bidang_Tanah", 2, ["None", "POLYGON"])
 check("csv/Tracks.csv", "Tracks", 1, ["LINESTRING"])
+check("csv/Foto.csv", "Foto", 1, ["POINT"], ("photo",), {"photo": "foto/titik1.jpg"}, oo=XY)
 
 # GPX 1.1
-check("gpx/Contoh_Ekspor.gpx", "waypoints", 3, ["POINT"], ("name", "ele", "time", "fix", "sat", "hdop", "pdop", "m123_fix", "m123_acc_h", "m123_Kode_Patok"),
+check("gpx/Contoh_Ekspor.gpx", "waypoints", 4, ["POINT"], ("name", "ele", "time", "fix", "sat", "hdop", "pdop", "m123_fix", "m123_acc_h", "m123_Kode_Patok"),
       {"name": "P1", "fix": "dgps", "m123_fix": "RTK_FIX"})
 check("gpx/Contoh_Ekspor.gpx", "tracks", 3, ["MULTILINESTRING"])
 check("gpx/Contoh_Ekspor.gpx", "track_points", 12, ["POINT"], ("ele", "time", "m123_acc_h"))
@@ -104,16 +106,17 @@ for src in ("kml/Contoh_Ekspor.kml", "/vsizip/" + os.path.join(ROOT, "kmz/Contoh
     check(src, "Jalan", 1, ["LINESTRING"])
     check(src, "Bidang Tanah", 1, ["POLYGON"])
     check(src, "Tracks", 1, ["LINESTRING"])
+    check(src, "Foto", 1, ["POINT"])
 with zipfile.ZipFile(os.path.join(ROOT, "kmz/Contoh_Ekspor.kmz")) as z:
     names = z.namelist()
-    if names[0] != "doc.kml" or "files/foto/p1.jpg" not in names:
+    if names[0] != "doc.kml" or "files/foto/p1.jpg" not in names or "files/foto/titik1.jpg" not in names:
         failures.append(f"kmz entries wrong: {names}")
     else:
         print("OK   kmz: doc.kml first, photo embedded")
 
 # Shapefile, one zip per layer
 for name, count, types in (("Patok_Batas", 3, ["POINT"]), ("Jalan", 1, ["LINESTRING"]),
-                           ("Bidang_Tanah", 2, ["None", "POLYGON"]), ("Tracks", 1, ["LINESTRING"])):
+                           ("Bidang_Tanah", 2, ["None", "POLYGON"]), ("Tracks", 1, ["LINESTRING"]), ("Foto", 1, ["POINT"])):
     zpath = os.path.join(ROOT, f"shapefile/{name}.zip")
     with zipfile.ZipFile(zpath) as z:
         exts = sorted(n.rsplit(".", 1)[1] for n in z.namelist())
@@ -136,6 +139,7 @@ check("geopackage/Contoh_Ekspor.gpkg", "Patok_Batas", 3, ["POINT"])
 check("geopackage/Contoh_Ekspor.gpkg", "Jalan", 1, ["LINESTRING"])
 check("geopackage/Contoh_Ekspor.gpkg", "Bidang_Tanah", 2, ["None", "POLYGON"])
 check("geopackage/Contoh_Ekspor.gpkg", "tracks", 1, ["LINESTRING"])
+check("geopackage/Contoh_Ekspor.gpkg", "m123_photos", 1, ["POINT"], ("path",), {"path": "foto/titik1.jpg"})
 
 ds = gdal.OpenEx(os.path.join(ROOT, "geopackage/Contoh_Ekspor.gpkg"), gdal.OF_VECTOR)
 jalan = ds.GetLayerByName("Jalan").GetNextFeature()
@@ -195,7 +199,7 @@ def datum_shift(point, epsg):
 
 
 wgs = gdal.OpenEx(os.path.join(ROOT, "geopackage/Contoh_Ekspor.gpkg"), gdal.OF_VECTOR)
-TABLES = ("Patok_Batas", "Jalan", "Bidang_Tanah", "tracks")
+TABLES = ("Patok_Batas", "Jalan", "Bidang_Tanah", "tracks", "m123_photos")
 for epsg in sorted(int(d) for d in os.listdir(os.path.join(ROOT, "crs"))):
     geographic = BASE[epsg] == epsg
     tolerance = 1e-9 if geographic else 1e-5
@@ -208,7 +212,7 @@ for epsg in sorted(int(d) for d in os.listdir(os.path.join(ROOT, "crs"))):
         print(f"NOTE EPSG:{epsg}: the datum is taken as WGS84; PROJ would shift by about {shift * 111000:.2f} m")
     own = gdal.OpenEx(f"{ROOT}/crs/{epsg}/geopackage/Contoh_Ekspor.gpkg", gdal.OF_VECTOR)
     for table in TABLES:
-        name = "Tracks" if table == "tracks" else table
+        name = {"tracks": "Tracks", "m123_photos": "Foto"}.get(table, table)
         shp = gdal.OpenEx(f"/vsizip/{ROOT}/crs/{epsg}/shapefile/{name}.zip", gdal.OF_VECTOR)
         expected = coords(ref.GetLayerByName(table))
         for kind, layer in (("gpkg", own.GetLayerByName(table)), ("shp", shp.GetLayer(0))):

@@ -148,6 +148,9 @@ class DuplicateAndRestoreTest : StorageTestBase() {
         val uuid = p.project.meta.uuid
         p.db.execSQL("DROP TABLE m123_project_attributes")
         p.db.execSQL("DELETE FROM gpkg_contents WHERE table_name = 'm123_project_attributes'")
+        p.db.execSQL("DROP TABLE m123_photos")
+        p.db.execSQL("DELETE FROM gpkg_geometry_columns WHERE table_name = 'm123_photos'")
+        p.db.execSQL("DELETE FROM gpkg_contents WHERE table_name = 'm123_photos'")
         p.db.execSQL("ALTER TABLE m123_vertices DROP COLUMN averaged_epochs")
         p.db.execSQL("UPDATE m123_project SET schema_version = 1")
         val zip = backup(p)

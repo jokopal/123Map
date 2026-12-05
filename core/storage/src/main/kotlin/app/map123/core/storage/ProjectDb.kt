@@ -13,6 +13,7 @@ import app.map123.core.model.FixQuality
 import app.map123.core.model.GeometryType
 import app.map123.core.model.HeightSource
 import app.map123.core.model.Layer
+import app.map123.core.model.PhotoPoint
 import app.map123.core.model.PointShape
 import app.map123.core.model.Project
 import app.map123.core.model.ProjectAttribute
@@ -28,6 +29,7 @@ import java.util.UUID
 
 private const val OWNER_FEATURE = "feature"
 private const val OWNER_TRACK = "track"
+private const val OWNER_PHOTO = "photo"
 
 /** A complete feature for [ProjectDb.addFeatures]. [attributes]: field uuid to value. Vertex meta, owner and seq are assigned on insert. */
 class NewFeature(val name: String, val remarks: String, val vertices: List<Vertex>, val attributes: Map<String, String>)
@@ -429,6 +431,57 @@ class ProjectDb internal constructor(
         db.execSQL("UPDATE $TRACKS_TABLE SET deleted = 1, updated_at = ? WHERE uuid = ?", arrayOf<Any>(clock(), trackUuid))
     }
 
+    // ---- photo points (C-09) ----
+
+    /** Live photo points in the order taken, newest last. */
+    fun photos(): List<PhotoPoint> {
+        val vertices = db.rawQuery(
+            "SELECT * FROM m123_vertices WHERE owner_kind = ? AND deleted = 0 ORDER BY owner_uuid, seq",
+            arrayOf(OWNER_PHOTO),
+        ).use { c -> c.map { toVertex() } }.groupBy { it.featureUuid }
+        return db.rawQuery("SELECT * FROM $PHOTOS_TABLE WHERE deleted = 0 ORDER BY fid", null).use { c ->
+            c.map { val m = meta(); vertices[m.uuid]?.last()?.let { PhotoPoint(m, str("path"), str("remarks"), it) } }
+        }.filterNotNull()
+    }
+
+    /**
+     * Records a photo taken at [vertex]. [path] is relative to media/ and must stay inside it; the file itself is the
+     * caller's. Returns the stored photo point.
+     */
+    fun addPhoto(path: String, remarks: String, vertex: Vertex): PhotoPoint = tx {
+        require(isSafeMediaPath(path)) { "bad media path" }
+        require(vertex.lat in -90.0..90.0 && vertex.lon in -180.0..180.0) { "position out of range" }
+        val meta = newMeta()
+        db.insertOrThrow(PHOTOS_TABLE, null, ContentValues().apply {
+            put("uuid", meta.uuid); put("name", path.substringAfterLast('/')); put("remarks", remarks); put("path", path); putMeta(meta)
+            GpkgGeometry.encode(GeometryType.POINT, listOf(vertex.toLatLon()))?.let { put("geom", it) }
+        })
+        val stored = insertVertex(meta.uuid, OWNER_PHOTO, vertex)
+        touch(PHOTOS_TABLE)
+        PhotoPoint(meta, path, remarks, stored)
+    }
+
+    fun updatePhoto(uuid: String, remarks: String) = tx {
+        val n = db.update(PHOTOS_TABLE, ContentValues().apply {
+            put("remarks", remarks); put("updated_at", clock()); put("device_id", deviceId)
+        }, "uuid = ?", arrayOf(uuid))
+        require(n == 1) { "unknown photo $uuid" }
+        touch(PHOTOS_TABLE)
+    }
+
+    /** Soft delete: the file stays, and [restorePhoto] brings the point back. */
+    fun deletePhoto(uuid: String) = setPhotoDeleted(uuid, true)
+
+    fun restorePhoto(uuid: String) = setPhotoDeleted(uuid, false)
+
+    private fun setPhotoDeleted(uuid: String, deleted: Boolean) = tx {
+        db.execSQL(
+            "UPDATE $PHOTOS_TABLE SET deleted = ?, updated_at = ?, device_id = ? WHERE uuid = ?",
+            arrayOf<Any>(if (deleted) 1 else 0, clock(), deviceId, uuid),
+        )
+        touch(PHOTOS_TABLE)
+    }
+
     // ---- maintenance ----
 
     /** Folds the WAL into the main file so the .gpkg alone is complete. */
@@ -462,11 +515,11 @@ class ProjectDb internal constructor(
      * milliseconds, inclusive) only features and tracks whose first vertex lies in that range stay; one without vertices
      * counts by its creation time. Attribute columns follow the current fields. The geometries are written in [epsg];
      * m123_vertices always stays WGS84. A position outside the range of that CRS is an [IllegalArgumentException].
-     * The file is vacuumed.
+     * Photo points follow the time range, unless [includePhotos] is false. The file is vacuumed.
      */
     fun writeCleanCopy(
         dest: File, layerUuids: Set<String>? = null, includeTracks: Boolean = true,
-        from: Long? = null, to: Long? = null, epsg: Int = WGS84_SRS_ID,
+        from: Long? = null, to: Long? = null, epsg: Int = WGS84_SRS_ID, includePhotos: Boolean = true,
     ) {
         requireNotNull(Crs.byEpsg(epsg)) { "unknown CRS EPSG:$epsg" }
         dest.delete()
@@ -476,7 +529,7 @@ class ProjectDb internal constructor(
                 copy.beginTransaction()
                 try {
                     if (from != null || to != null) pruneByTime(copy, from ?: Long.MIN_VALUE, to ?: Long.MAX_VALUE)
-                    pruneCopy(copy, layerUuids, includeTracks)
+                    pruneCopy(copy, layerUuids, includeTracks, includePhotos)
                     tidyColumns(copy)
                     if (epsg != WGS84_SRS_ID) reproject(copy, epsg)
                     copy.setTransactionSuccessful()
@@ -495,7 +548,7 @@ class ProjectDb internal constructor(
 
     /** Marks what lies outside the range as deleted, for [pruneCopy] to remove. */
     private fun pruneByTime(copy: SQLiteDatabase, from: Long, to: Long) {
-        val tables = copy.rawQuery("SELECT table_name FROM m123_layers", null).use { c -> c.map { getString(0) to OWNER_FEATURE } } + (TRACKS_TABLE to OWNER_TRACK)
+        val tables = copy.rawQuery("SELECT table_name FROM m123_layers", null).use { c -> c.map { getString(0) to OWNER_FEATURE } } + (TRACKS_TABLE to OWNER_TRACK) + (PHOTOS_TABLE to OWNER_PHOTO)
         for ((table, kind) in tables) {
             val t = quote(table)
             copy.execSQL(
@@ -540,7 +593,7 @@ class ProjectDb internal constructor(
         copy.execSQL("INSERT OR REPLACE INTO gpkg_spatial_ref_sys VALUES (?, ?, 'EPSG', ?, ?, ?)", arrayOf<Any>(crs.name, epsg, epsg, Crs.wkt(epsg), note))
         val tables = copy.rawQuery("SELECT table_name, geometry_type FROM m123_layers", null).use { c ->
             c.map { Triple(getString(0), GeometryType.valueOf(getString(1)), OWNER_FEATURE) }
-        } + Triple(TRACKS_TABLE, GeometryType.LINE, OWNER_TRACK)
+        } + Triple(TRACKS_TABLE, GeometryType.LINE, OWNER_TRACK) + Triple(PHOTOS_TABLE, GeometryType.POINT, OWNER_PHOTO)
         for ((table, type, kind) in tables) {
             val uuids = copy.rawQuery("SELECT uuid FROM ${quote(table)} WHERE geom IS NOT NULL", null).use { c -> c.map { getString(0) } }
             for (uuid in uuids) {
@@ -557,7 +610,7 @@ class ProjectDb internal constructor(
         }
     }
 
-    private fun pruneCopy(copy: SQLiteDatabase, layerUuids: Set<String>?, includeTracks: Boolean) {
+    private fun pruneCopy(copy: SQLiteDatabase, layerUuids: Set<String>?, includeTracks: Boolean, includePhotos: Boolean) {
         val layers = copy.rawQuery("SELECT uuid, table_name, deleted FROM m123_layers", null).use { c ->
             c.map { Triple(getString(0), getString(1), getInt(2) != 0) }
         }
@@ -580,6 +633,9 @@ class ProjectDb internal constructor(
         val trackFilter = if (includeTracks) " WHERE deleted = 1" else ""
         copy.execSQL("DELETE FROM m123_vertices WHERE owner_kind = ? AND owner_uuid IN (SELECT uuid FROM $TRACKS_TABLE$trackFilter)", arrayOf(OWNER_TRACK))
         copy.execSQL("DELETE FROM $TRACKS_TABLE$trackFilter")
+        val photoFilter = if (includePhotos) " WHERE deleted = 1" else ""
+        copy.execSQL("DELETE FROM m123_vertices WHERE owner_kind = ? AND owner_uuid IN (SELECT uuid FROM $PHOTOS_TABLE$photoFilter)", arrayOf(OWNER_PHOTO))
+        copy.execSQL("DELETE FROM $PHOTOS_TABLE$photoFilter")
         copy.execSQL("DELETE FROM m123_attribute_values WHERE field_uuid IN (SELECT uuid FROM m123_fields WHERE deleted = 1)")
         for (table in listOf("m123_vertices", "m123_attribute_values", "m123_fields", "m123_project_attributes")) {
             copy.execSQL("DELETE FROM $table WHERE deleted = 1")

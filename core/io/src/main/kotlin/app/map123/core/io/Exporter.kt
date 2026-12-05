@@ -33,6 +33,8 @@ enum class ExportFormat {
  * [epsg] is the target CRS of SHAPEFILE, GEOPACKAGE and CSV; the other formats are WGS84 by definition. CSV keeps its
  * lat/lon columns and gets x/y columns next to them. [from] and [to] (epoch milliseconds, inclusive) choose the
  * features and tracks whose first vertex lies in that range, whole; without vertices the creation time counts.
+ * With [includePhotos] the photo points become a point table "Foto" (a unique name next to the layers), chosen by the
+ * time of their position like everything else.
  */
 data class ExportOptions(
     val layerUuids: Set<String>? = null,
@@ -41,6 +43,7 @@ data class ExportOptions(
     val epsg: Int = WGS84_SRS_ID,
     val from: Long? = null,
     val to: Long? = null,
+    val includePhotos: Boolean = true,
 )
 
 enum class ExportError {
@@ -79,7 +82,7 @@ object Exporter {
 
         if (format == ExportFormat.GEOPACKAGE) {
             val out = fileFor(base, "gpkg")
-            db.writeCleanCopy(out, options.layerUuids, options.includeTracks, options.from, options.to, epsg)
+            db.writeCleanCopy(out, options.layerUuids, options.includeTracks, options.from, options.to, epsg, options.includePhotos)
             val media = if (options.includeMedia) mediaZip(tables, fileFor("${base}_media", "zip")) else null
             return listOfNotNull(out, media)
         }
