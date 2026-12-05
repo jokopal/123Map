@@ -69,7 +69,8 @@ data class ImportedProjectAttribute(
 
 /**
  * [crs] is what the file declared or the user chose, for display. [projectAttributes], [templateName] and
- * [templateAuthor] come from SW Maps files and serve templates only ([importTemplate]).
+ * [templateAuthor] come from SW Maps files and serve templates only ([importTemplate]). [mediaNames]: media values
+ * whose file the archive holds (SW Maps), which [ProjectImporter.import] copies when given the archive.
  */
 data class ImportResult(
     val format: ImportFormat,
@@ -79,6 +80,7 @@ data class ImportResult(
     val projectAttributes: List<ImportedProjectAttribute> = emptyList(),
     val templateName: String = "",
     val templateAuthor: String = "",
+    val mediaNames: Set<String> = emptySet(),
 )
 
 /** Columns of a CSV, 0-based, as chosen by the user or detected. */
