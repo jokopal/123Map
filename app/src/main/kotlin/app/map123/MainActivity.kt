@@ -286,8 +286,11 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val meanLat = averaging?.meanLat
     val meanLon = averaging?.meanLon
     val openLayer = collected.layers.firstOrNull { it.meta.uuid == collected.open?.layerUuid }
-    val measured = ui.measure?.points.orEmpty()
-    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, ui.measure) {
+    // A line from here to the stakeout target; redrawn with every position.
+    val stake = ui.stake.takeIf { ui.measure == null }
+    val here = position.lat?.let { la -> position.lon?.let { lo -> LatLon(la, lo) } }.takeIf { stake != null && position.hasPosition }
+    val measured = stake?.let { listOfNotNull(here, it.place) } ?: ui.measure?.points.orEmpty()
+    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, measured, ui.measure?.area) {
         MapData.sketch(
             collected.open, openLayer, collected.liveTrack, Tokens.trackLine.toInt(),
             if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.primary.toInt(),
@@ -342,7 +345,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onCollectSettings = { ui.settings = true },
         onSettings = { showSettings = true },
         wheelSide = prefs.wheelSide,
-        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected, measureHere),
+        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected, measureHere, position) { goTo(commands, it) },
     ) {
         MapScreen(
             layers = layers,

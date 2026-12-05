@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.PinDrop
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
@@ -95,7 +96,7 @@ internal fun parseLatLon(text: String): LatLon? {
 
 /** Feature list of the project (S07): search, filter by layer, sort, zoom to, open. */
 @Composable
-internal fun FeatureSearchScreen(state: CollectState, onOpen: (FeatureRef) -> Unit, onGoTo: (List<LatLon>) -> Unit, onClose: () -> Unit) {
+internal fun FeatureSearchScreen(state: CollectState, onOpen: (FeatureRef) -> Unit, onGoTo: (List<LatLon>) -> Unit, onClose: () -> Unit, onStakeout: (StakeTarget) -> Unit = {}) {
     val prefs = LocalPrefs.current
     var query by rememberSaveable { mutableStateOf("") }
     var layer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -123,6 +124,9 @@ internal fun FeatureSearchScreen(state: CollectState, onOpen: (FeatureRef) -> Un
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.search_go_to, query.trim())) },
                         leadingContent = { Icon(Icons.Outlined.PinDrop, null) },
+                        trailingContent = {
+                            IconButton({ onStakeout(StakeTarget(query.trim(), at.lat, at.lon)) }, Modifier.testTag("search_stake")) { Icon(Icons.Outlined.Navigation, stringResource(R.string.stakeout)) }
+                        },
                         modifier = Modifier.clickable { onGoTo(listOf(at)) }.testTag("search_go_to"),
                     )
                 }

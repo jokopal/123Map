@@ -377,4 +377,20 @@
     <string name="import_converting">Turning the image into map tiles. This can take a few minutes.</string>
     <string name="import_err_no_georef">This image has no position on the map (no georeference).</string>
     <string name="import_err_compression">The pixels of this image are stored in a way 123Map cannot read.</string>
+    <string name="stakeout">Stake out</string>
+    <string name="set_stake">Stakeout: signal within</string>
+    <string name="stake_5cm">5 cm</string>
+    <string name="stake_20cm">20 cm</string>
+    <string name="stake_1m">1 m</string>
+    <string name="stake_5m">5 m</string>
+    <string name="stake_north">N</string>
+    <string name="stake_south">S</string>
+    <string name="stake_east">E</string>
+    <string name="stake_west">W</string>
+    <string name="stake_up">Up</string>
+    <string name="stake_down">Down</string>
+    <string name="stake_north_up">North is up</string>
+    <string name="stake_calibrate">Compass unsure: move the phone in a figure 8</string>
+    <string name="stake_record">Record a point here</string>
+    <string name="stake_show">Show the target</string>
 </resources>

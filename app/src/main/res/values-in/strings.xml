@@ -377,4 +377,20 @@
     <string name="import_converting">Mengubah gambar menjadi ubin peta. Bisa beberapa menit.</string>
     <string name="import_err_no_georef">Gambar ini tidak punya posisi di peta (tanpa georeferensi).</string>
     <string name="import_err_compression">Piksel gambar ini disimpan dengan cara yang belum bisa dibaca 123Map.</string>
+    <string name="stakeout">Stakeout</string>
+    <string name="set_stake">Stakeout: beri tanda dalam</string>
+    <string name="stake_5cm">5 cm</string>
+    <string name="stake_20cm">20 cm</string>
+    <string name="stake_1m">1 m</string>
+    <string name="stake_5m">5 m</string>
+    <string name="stake_north">U</string>
+    <string name="stake_south">S</string>
+    <string name="stake_east">T</string>
+    <string name="stake_west">B</string>
+    <string name="stake_up">Naik</string>
+    <string name="stake_down">Turun</string>
+    <string name="stake_north_up">Utara di atas</string>
+    <string name="stake_calibrate">Kompas ragu: gerakkan HP membentuk angka 8</string>
+    <string name="stake_record">Rekam titik di sini</string>
+    <string name="stake_show">Tampilkan target</string>
 </resources>

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
@@ -85,6 +86,7 @@ data class FeatureFormActions(
     val onMoveVertex: (Vertex) -> Unit = {},
     val onInsertAfter: (Vertex) -> Unit = {},
     val onDeleteVertex: (Vertex) -> Unit = {},
+    val onStakeout: (Vertex) -> Unit = {},
 )
 
 internal fun isNumeric(text: String): Boolean = text.isBlank() || text.trim().replace(',', '.').toDoubleOrNull()?.isFinite() == true
@@ -134,8 +136,14 @@ fun FeatureForm(layer: Layer, fields: List<AttributeField>, feature: Feature, me
                         modifier = Modifier.fillMaxWidth().testTag("form_remarks"))
                     HorizontalDivider()
                     GeometrySummary(feature)
-                    OutlinedButton(onClick = { showVertices = true }, modifier = Modifier.testTag("form_vertices")) {
-                        Text(stringResource(R.string.form_edit_geometry))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showVertices = true }, modifier = Modifier.testTag("form_vertices")) {
+                            Text(stringResource(R.string.form_edit_geometry))
+                        }
+                        val only = feature.orderedVertices().singleOrNull()
+                        if (only != null) {
+                            OutlinedButton({ actions.onStakeout(only) }, Modifier.testTag("form_stakeout")) { Text(stringResource(R.string.stakeout)) }
+                        }
                     }
                 }
             }
@@ -269,6 +277,7 @@ private fun VerticesDialog(f: Feature, actions: FeatureFormActions, onClose: () 
                         IconButton(onClick = { actions.onMoveVertex(v) }, modifier = Modifier.testTag("vertex_move_$i")) {
                             Icon(Icons.Outlined.OpenWith, stringResource(R.string.vertex_move))
                         }
+                        IconButton({ actions.onStakeout(v) }, Modifier.testTag("vertex_stake_$i")) { Icon(Icons.Outlined.Navigation, stringResource(R.string.stakeout)) }
                         if (f.geometryType != GeometryType.POINT) {
                             IconButton(onClick = { actions.onInsertAfter(v) }, modifier = Modifier.testTag("vertex_insert_$i")) {
                                 Icon(Icons.Outlined.AddLocationAlt, stringResource(R.string.vertex_insert))

@@ -18,6 +18,7 @@ data class AppPrefs(
     val geoid: GeoidChoice = GeoidChoice.RECEIVER,
     /** The local geoid file, empty when there is none. */
     val geoidName: String = "",
+    val stakeAlert: StakeAlert = StakeAlert.M_1,
 )
 
 /** The preferences in force, for anything that prints lengths or coordinates. */
@@ -30,6 +31,7 @@ class AppSettings(private val store: SharedPreferences) {
             crashReports = store.getBoolean(KEY_CRASH, false),
             coords = read(KEY_COORDS, CoordFormat.DECIMAL), epsg = store.getInt(KEY_EPSG, 4326),
             geoid = read(KEY_GEOID, GeoidChoice.RECEIVER), geoidName = store.getString(KEY_GEOID_NAME, null).orEmpty(),
+            stakeAlert = read(KEY_STAKE, StakeAlert.M_1),
         ),
     )
     val prefs: StateFlow<AppPrefs> = _prefs
@@ -43,6 +45,7 @@ class AppSettings(private val store: SharedPreferences) {
             putInt(KEY_EPSG, prefs.epsg)
             putString(KEY_GEOID, prefs.geoid.name)
             putString(KEY_GEOID_NAME, prefs.geoidName)
+            putString(KEY_STAKE, prefs.stakeAlert.name)
         }
         _prefs.value = prefs
     }
@@ -57,5 +60,6 @@ class AppSettings(private val store: SharedPreferences) {
         const val KEY_EPSG = "epsg"
         const val KEY_GEOID = "geoid"
         const val KEY_GEOID_NAME = "geoid_name"
+        const val KEY_STAKE = "stake_alert"
     }
 }

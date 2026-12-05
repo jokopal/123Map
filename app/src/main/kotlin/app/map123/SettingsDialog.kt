@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.map123.core.designsystem.WheelSide
+import app.map123.core.geo.Crs
 
 /** Every choice applies at once. */
 @Composable
@@ -48,12 +49,16 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
                     R.string.set_coords, "set_coords", prefs.coords,
                     listOf(CoordFormat.DECIMAL to R.string.coords_decimal, CoordFormat.DMS to R.string.coords_dms, CoordFormat.UTM to R.string.coords_utm, CoordFormat.CRS to R.string.coords_crs),
                 ) { onChange(prefs.copy(coords = it)); if (it == CoordFormat.CRS) picking = true }
-                if (prefs.coords == CoordFormat.CRS) TextButton({ picking = true }, Modifier.testTag("set_crs")) { Text(crsLabel(prefs.epsg)) }
+                if (prefs.coords == CoordFormat.CRS) {
+                    TextButton({ picking = true }, Modifier.testTag("set_crs")) { Text(crsLabel(prefs.epsg)) }
+                    if (Crs.byEpsg(prefs.epsg)?.datumAssumed == true) Text(stringResource(R.string.export_datum_note), style = MaterialTheme.typography.bodySmall)
+                }
                 Choice(
                     R.string.set_geoid, "set_geoid", prefs.geoid,
                     listOf(GeoidChoice.RECEIVER to R.string.geoid_receiver, GeoidChoice.EGM96 to R.string.geoid_egm96, GeoidChoice.FILE to R.string.geoid_file),
                 ) { if (it == GeoidChoice.FILE && prefs.geoidName.isEmpty()) onPickGeoid() else onChange(prefs.copy(geoid = it)) }
                 if (prefs.geoid == GeoidChoice.FILE) TextButton(onPickGeoid, Modifier.testTag("set_geoid_pick")) { Text(prefs.geoidName) }
+                Choice(R.string.set_stake, "set_stake", prefs.stakeAlert, StakeAlert.entries.map { it to it.label }) { onChange(prefs.copy(stakeAlert = it)) }
                 Row(
                     Modifier.toggleable(prefs.crashReports, role = Role.Switch) { onChange(prefs.copy(crashReports = it)) }.testTag("set_crash"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),

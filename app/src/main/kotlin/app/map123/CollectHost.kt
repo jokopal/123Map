@@ -33,9 +33,11 @@ import app.map123.core.designsystem.Tokens
 import app.map123.core.io.ExportException
 import app.map123.core.io.imports.importTemplate
 import app.map123.core.model.AttributeType
+import app.map123.core.model.Feature
 import app.map123.core.model.GeometryType
 import app.map123.core.model.LatLon
 import app.map123.core.model.Layer
+import app.map123.core.model.Vertex
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.ProjectTooNewException
 import app.map123.core.storage.RestoreError
@@ -52,6 +54,7 @@ import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.MapHit
 import app.map123.feature.map.OverlayHit
 import app.map123.feature.map.PointIcon
+import app.map123.gnss.nmea.PositionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +73,7 @@ internal data class LayerEdit(val layer: Layer?)
 @Stable
 internal class CollectUi(
     panel: Boolean = false, tapMode: Boolean = false, form: FeatureRef? = null, capture: List<String>? = null, measure: MeasureState? = null,
+    stake: StakeTarget? = null,
 ) {
     var panel by mutableStateOf(panel)
     var tapMode by mutableStateOf(tapMode)
@@ -78,6 +82,15 @@ internal class CollectUi(
     /** Media being captured: layer, feature, field, path relative to media/. */
     var capture by mutableStateOf(capture)
     var measure by mutableStateOf(measure)
+    var stake by mutableStateOf(stake)
+
+    fun stakeOut(target: StakeTarget) {
+        form = null
+        search = false
+        measure = null
+        stake = target
+    }
+
     var search by mutableStateOf(false)
     var mapEdit by mutableStateOf<MapEdit?>(null)
     var projects by mutableStateOf(false)
@@ -118,13 +131,13 @@ internal class CollectUi(
     companion object {
         val Saver = listSaver<CollectUi, String>(
             save = { u ->
-                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "") + (u.capture ?: emptyList())
+                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "", u.stake?.encode() ?: "") + (u.capture ?: emptyList())
             },
             restore = { l ->
                 CollectUi(
                     l[0].toBoolean(), l[1].toBoolean(),
                     if (l[2].isEmpty()) null else FeatureRef(l[2], l[3]),
-                    l.drop(5).takeIf { it.size == 4 }, MeasureState.decode(l[4]),
+                    l.drop(6).takeIf { it.size == 4 }, MeasureState.decode(l[4]), StakeTarget.decode(l[5]),
                 )
             },
         )
@@ -136,7 +149,10 @@ internal fun rememberCollectUi(): CollectUi = rememberSaveable(saver = CollectUi
 
 /** The docked panel for the current mode, or null to show the tool wheel. */
 @Composable
-internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectState, onHere: () -> Unit = {}): (@Composable () -> Unit)? {
+internal fun collectPanel(
+    ui: CollectUi, c: CollectController, state: CollectState, onHere: () -> Unit = {}, position: PositionState = PositionState(),
+    onGoTo: (List<LatLon>) -> Unit = {},
+): (@Composable () -> Unit)? {
     val edit = ui.mapEdit
     return when {
         edit != null -> ({
@@ -144,6 +160,15 @@ internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectSta
         })
         ui.measure != null -> ui.measure?.let { m ->
             { MeasurePanel(m, { ui.measure = it }, onHere, { ui.measure = null }) }
+        }
+        ui.stake != null -> ui.stake?.let { t ->
+            {
+                val settings by c.settings.collectAsStateWithLifecycle()
+                StakeoutPanel(
+                    t, position, settings.antennaHeight, canRecord = state.activeLayer?.geometryType == GeometryType.POINT,
+                    onRecord = c::addGnss, onShow = { onGoTo(listOf(t.place)) }, onClose = { ui.stake = null },
+                )
+            }
         }
         ui.panel && state.activeLayer != null -> ({
             CollectPanel(
@@ -188,10 +213,11 @@ internal fun CollectHost(
             }
         }
     }
-    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null) {
+    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null || ui.stake != null) {
         when {
             ui.mapEdit != null -> ui.mapEdit = null
             ui.measure != null -> ui.measure = null
+            ui.stake != null -> ui.stake = null
             else -> { ui.panel = false; ui.tapMode = false }
         }
     }
@@ -275,6 +301,7 @@ internal fun CollectHost(
                     onMoveVertex = { v -> ui.form = null; ui.mapEdit = MapEdit(ref, v.meta.uuid, insert = false) },
                     onInsertAfter = { v -> ui.form = null; ui.mapEdit = MapEdit(ref, v.meta.uuid, insert = true) },
                     onDeleteVertex = { v -> c.deleteVertex(ref, v.meta.uuid) },
+                    onStakeout = { v -> ui.stakeOut(stakeTarget(layer, feature, v)) },
                 ),
             )
         }
@@ -287,6 +314,7 @@ internal fun CollectHost(
             state,
             onOpen = { ui.search = false; ui.form = it },
             onGoTo = { ui.search = false; onGoTo(it) },
+            onStakeout = { ui.stakeOut(it) },
             onClose = { ui.search = false },
         )
     }
@@ -379,6 +407,11 @@ internal fun CollectHost(
 }
 
 private const val MAX_SYMBOL_BYTES = 8 shl 20
+
+internal fun stakeTarget(layer: Layer, f: Feature, v: Vertex): StakeTarget {
+    val name = f.name.ifBlank { layer.name }
+    return StakeTarget.of(if (f.geometryType == GeometryType.POINT) name else "$name #${f.orderedVertices().indexOfFirst { it.meta.uuid == v.meta.uuid } + 1}", v)
+}
 
 /** Duplicate, back up, restore and templates (P-01, P-05, P-07). */
 @Composable
