@@ -1,6 +1,7 @@
 package app.map123.core.io
 
 import android.database.sqlite.SQLiteDatabase
+import app.map123.core.model.GeometryType
 import app.map123.core.storage.ProjectStore
 import org.json.JSONObject
 import org.junit.After
@@ -238,13 +239,19 @@ class ExporterTest {
         val dir = File("build/export-sample").apply { deleteRecursively(); mkdirs() }
         sample.addPhotos()
         for (format in ExportFormat.entries) {
-            Exporter.export(sample.db, format, ExportOptions(includeMedia = format == ExportFormat.KMZ), File(dir, format.name.lowercase()))
+            val epsg = if (format == ExportFormat.DXF) 32748 else 4326 // DXF needs a projected CRS
+            Exporter.export(sample.db, format, ExportOptions(includeMedia = format == ExportFormat.KMZ, epsg = epsg), File(dir, format.name.lowercase()))
         }
         for (epsg in listOf(32748, 32749, 23834, 23878, 9489, 9470, 4755, 3857)) {
             for (format in listOf(ExportFormat.SHAPEFILE, ExportFormat.CSV, ExportFormat.GEOPACKAGE)) {
                 Exporter.export(sample.db, format, ExportOptions(epsg = epsg), File(dir, "crs/$epsg/${format.name.lowercase()}"))
             }
         }
+        // Text that DXF must escape, for GDAL to decode.
+        val teks = sample.db.addLayer("Teks", GeometryType.POINT, 0).meta.uuid
+        val f = sample.db.newFeature(teks, "Tugu é – ^J \\P 100%").meta.uuid
+        sample.db.appendVertex(teks, f, sample.db.features(sample.patok.meta.uuid)[0].vertices[0])
+        Exporter.export(sample.db, ExportFormat.DXF, ExportOptions(layerUuids = setOf(teks), includeTracks = false, includePhotos = false, epsg = 32748), File(dir, "dxf-text"))
         assertTrue(File(dir, "geopackage/Contoh_Ekspor.gpkg").isFile)
     }
 }

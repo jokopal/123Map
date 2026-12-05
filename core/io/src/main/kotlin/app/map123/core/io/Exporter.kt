@@ -24,13 +24,16 @@ enum class ExportFormat {
     SHAPEFILE,
     /** A clean copy of the project GeoPackage without soft-deleted rows. */
     GEOPACKAGE,
+    /** One .dxf (R12) for CAD, in a projected CRS: layers, points, polylines and the feature names as text. */
+    DXF,
 }
 
 /**
  * [layerUuids] null exports every live layer. With [includeMedia], formats that cannot embed media get a
  * `<project>_media.zip` next to them (media/ paths as stored in the attributes); KMZ embeds them instead.
  *
- * [epsg] is the target CRS of SHAPEFILE, GEOPACKAGE and CSV; the other formats are WGS84 by definition. CSV keeps its
+ * [epsg] is the target CRS of SHAPEFILE, GEOPACKAGE, CSV and DXF, which needs a projected one; the other formats are
+ * WGS84 by definition. CSV keeps its
  * lat/lon columns and gets x/y columns next to them. [from] and [to] (epoch milliseconds, inclusive) choose the
  * features and tracks whose first vertex lies in that range, whole; without vertices the creation time counts.
  * With [includePhotos] the photo points become a point table "Foto" (a unique name next to the layers), chosen by the
@@ -52,6 +55,9 @@ enum class ExportError {
 
     /** [ExportException.count] features or tracks have vertices outside the range of the chosen CRS. Nothing was written. */
     OUTSIDE_CRS,
+
+    /** The format needs a projected CRS (DXF) and the chosen one is in degrees. */
+    CRS_NOT_PROJECTED,
 }
 
 class ExportException(val error: ExportError, val detail: String, val count: Int = 0) : IOException("$error $detail $count")
@@ -61,7 +67,7 @@ class ExportException(val error: ExportError, val detail: String, val count: Int
  * Pure Kotlin, no GDAL. Run off the main thread.
  */
 object Exporter {
-    private val PROJECTED_FORMATS = setOf(ExportFormat.SHAPEFILE, ExportFormat.GEOPACKAGE, ExportFormat.CSV)
+    private val PROJECTED_FORMATS = setOf(ExportFormat.SHAPEFILE, ExportFormat.GEOPACKAGE, ExportFormat.CSV, ExportFormat.DXF)
 
     /**
      * Writes the export into [outDir] (created if needed, same-named files replaced) and returns the files to share.
@@ -69,7 +75,8 @@ object Exporter {
      */
     fun export(db: ProjectDb, format: ExportFormat, options: ExportOptions, outDir: File): List<File> {
         val epsg = if (format in PROJECTED_FORMATS) options.epsg else WGS84_SRS_ID
-        if (Crs.byEpsg(epsg) == null) throw ExportException(ExportError.CRS_UNSUPPORTED, "EPSG:$epsg")
+        val crs = Crs.byEpsg(epsg) ?: throw ExportException(ExportError.CRS_UNSUPPORTED, "EPSG:$epsg")
+        if (format == ExportFormat.DXF && crs.geographic) throw ExportException(ExportError.CRS_NOT_PROJECTED, "EPSG:$epsg")
         val tables by lazy { loadTables(db, options, epsg) }
         if (epsg != WGS84_SRS_ID) {
             val outside = tables.sumOf { t -> t.rows.count { r -> r.vertices.any { Crs.fromWgs84(epsg, it.lat, it.lon) == null } } }
@@ -97,6 +104,7 @@ object Exporter {
             ExportFormat.GPX -> listOf(fileFor(base, "gpx").also { f -> f.bufferedWriter().use { GpxWriter.write(db.project.name, tables, it) } })
             ExportFormat.KML -> listOf(fileFor(base, "kml").also { f -> f.bufferedWriter().use { KmlWriter.write(db.project.name, tables, it) } })
             ExportFormat.KMZ -> listOf(fileFor(base, "kmz").also { writeKmz(db.project.name, tables, options.includeMedia, it) })
+            ExportFormat.DXF -> listOf(fileFor(base, "dxf").also { f -> f.writer(Charsets.ISO_8859_1).buffered().use { DxfWriter.write(tables, it) } })
             ExportFormat.GEOPACKAGE -> error("handled above")
         }
         val media = if (options.includeMedia && format != ExportFormat.KMZ) mediaZip(tables, fileFor("${base}_media", "zip")) else null

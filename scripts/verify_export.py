@@ -253,6 +253,65 @@ for epsg in sorted(int(d) for d in os.listdir(os.path.join(ROOT, "crs"))):
         failures.append(f"EPSG:{epsg} csv: {e}")
         print(f"FAIL EPSG:{epsg} csv: {e}")
 
+# ---- DXF (EPSG:32748): what GDAL reads must be where the checked 32748 GeoPackage puts it ----
+
+
+def dxf_check():
+    global checked
+    checked += 1
+    ds = gdal.OpenEx(os.path.join(ROOT, "dxf/Contoh_Ekspor.dxf"), gdal.OF_VECTOR)
+    lyr = ds.GetLayer(0)
+    by_layer = {}
+    for f in lyr:
+        g = f.GetGeometryRef()
+        kind = "TEXT" if f.GetField("Text") else g.GetGeometryName()
+        pts = [g.GetPoint(i) for i in range(g.GetPointCount())] if g.GetGeometryName() != "POLYGON" else \
+            [g.GetGeometryRef(0).GetPoint(i) for i in range(g.GetGeometryRef(0).GetPointCount())]
+        by_layer.setdefault(f.GetField("Layer"), []).append((kind, pts, f.GetField("Text"), f.GetStyleString()))
+    want = {"PATOK_BATAS": "Patok_Batas", "JALAN": "Jalan", "BIDANG_TANAH": "Bidang_Tanah", "TRACKS": "tracks", "FOTO": "m123_photos"}
+    if sorted(by_layer) != sorted(want):
+        raise AssertionError(f"layers {sorted(by_layer)}")
+    ref = gdal.OpenEx(f"{ROOT}/crs/32748/geopackage/Contoh_Ekspor.gpkg", gdal.OF_VECTOR)
+    worst_d = 0.0
+    for dxf_layer, table in want.items():
+        expected = [v for v in coords(ref.GetLayerByName(table)).values() if v]
+        shapes = [e for e in by_layer[dxf_layer] if e[0] != "TEXT"]
+        texts = [e for e in by_layer[dxf_layer] if e[0] == "TEXT"]
+        if len(shapes) != len(expected) or len(texts) != len(expected):
+            raise AssertionError(f"{dxf_layer}: {len(shapes)} shapes, {len(texts)} texts, expected {len(expected)} of each")
+        for (kind, pts, _, _), exp in zip(shapes, expected):
+            got = [p[:2] for p in pts]
+            if table == "Bidang_Tanah":
+                got = sorted(set(got))
+            if len(got) != len(exp):
+                raise AssertionError(f"{dxf_layer}: {len(got)} vertices, expected {len(exp)}")
+            worst_d = max([worst_d] + [max(abs(a[0] - b[0]), abs(a[1] - b[1])) for a, b in zip(got, exp)])
+    if worst_d > 1e-4:
+        raise AssertionError(f"off by {worst_d}")
+    z = by_layer["PATOK_BATAS"][0][1][0][2]
+    if abs(z - 687.245) > 1e-9:
+        raise AssertionError(f"point height {z}")
+    if [e[2] for e in by_layer["PATOK_BATAS"] if e[0] == "TEXT"] != ["P1", "P2", "P3"]:
+        raise AssertionError("texts of PATOK_BATAS")
+    closed = [e for e in by_layer["BIDANG_TANAH"] if e[0] != "TEXT"][0]
+    if closed[0] not in ("POLYGON", "LINESTRING") or closed[1][0] != closed[1][-1] and closed[0] == "LINESTRING":
+        raise AssertionError(f"polygon read as {closed[0]} {closed[1]}")
+    print(f"OK   dxf: 5 layers, positions within {worst_d:.1e} m of the checked GeoPackage, polygon read as closed {closed[0]}")
+    print(f"     styles: " + ", ".join(f"{k}={by_layer[k][0][3]}" for k in ("PATOK_BATAS", "JALAN", "BIDANG_TANAH")))
+    ds = gdal.OpenEx(os.path.join(ROOT, "dxf-text/Contoh_Ekspor.dxf"), gdal.OF_VECTOR)
+    # GDAL decodes the ISO-8859-1 letters and "^ ", but not AutoCAD's \U+XXXX.
+    texts = [f.GetField("Text") for f in ds.GetLayer(0) if f.GetField("Layer") == "TEKS" and f.GetField("Text")]
+    if texts != ["Tugu é \\U+2013 ^J \\P 100%"]:
+        raise AssertionError(f"text decoded as {texts!r}")
+    print(f"OK   dxf: escaped text decoded by GDAL as {texts[0]!r}")
+
+
+try:
+    dxf_check()
+except Exception as e:
+    failures.append(f"dxf: {e}")
+    print(f"FAIL dxf: {e}")
+
 print(f"\n{checked} layer checks, {len(failures)} failure(s)")
 if failures:
     for f in failures:

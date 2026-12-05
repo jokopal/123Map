@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks every export format against GDAL/OGR (what QGIS uses).
 # 0. the CRS definitions of core:geo (build/crs-wkt, by CrsTest): GDAL must recognise every one (verify_export_crs.py)
-# 1. writes core/io/build/export-sample/ via ExporterTest.writeSamplesForGdal (GeoJSON, CSV, GPX, KML, KMZ, SHP, GPKG)
+# 1. writes core/io/build/export-sample/ via ExporterTest.writeSamplesForGdal (GeoJSON, CSV, GPX, KML, KMZ, SHP, GPKG, DXF)
 # 2. in the pinned GDAL image: ogrinfo -al -so of every file, validate_gpkg.py on the GeoPackage copy, then
 #    scripts/verify_export.py (feature counts, geometry types, fields/values, validity, ogr2ogr round trip;
 #    exports in other CRSs against ogr2ogr and cs2cs)
@@ -26,6 +26,8 @@ docker run --rm -v "$REPO_MNT/core/io/build/export-sample:/data:ro" -v "$REPO_MN
   for f in shapefile/*.zip; do
     echo "=== ogrinfo -al -so $f"; ogrinfo -ro -al -so "/vsizip/$f" | grep -E "^(Layer name|Geometry|Feature Count)"
   done
+  echo "=== ogrinfo -al -so dxf/Contoh_Ekspor.dxf"
+  ogrinfo -ro -al -so dxf/Contoh_Ekspor.dxf | grep -E "^(Layer name|Geometry|Feature Count)"
   echo "=== ogrinfo -al -so geopackage/Contoh_Ekspor.gpkg"
   ogrinfo -ro -al -so geopackage/Contoh_Ekspor.gpkg | grep -E "^(Layer name|Geometry|Feature Count)"
   python3 /usr/lib/python3/dist-packages/osgeo_utils/samples/validate_gpkg.py geopackage/Contoh_Ekspor.gpkg
