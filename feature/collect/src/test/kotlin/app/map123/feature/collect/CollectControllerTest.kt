@@ -6,6 +6,9 @@ import app.map123.core.model.AttributeType
 import app.map123.core.model.CoordinateSource
 import app.map123.core.model.FixQuality
 import app.map123.core.model.GeometryType
+import app.map123.core.model.ProjectAttribute
+import app.map123.core.model.ProjectAttributeType
+import app.map123.core.model.SyncMeta
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.ProjectStore
 import app.map123.gnss.nmea.PositionState
@@ -97,6 +100,50 @@ class CollectControllerTest {
         assertEquals("P1", saved.name)
         assertEquals("BPN-01", saved.attributes.single().value)
         assertTrue(c.state.value.canUndo)
+    }
+
+    @Test fun layersMoveInDrawingOrder() {
+        project()
+        fun names() = c.state.value.layers.map { it.name }
+        assertEquals(listOf("Patok", "Jalan"), names())
+        val patok = c.state.value.layers.first().meta.uuid
+        c.moveLayer(patok, up = false) // already at the bottom
+        assertEquals(listOf("Patok", "Jalan"), names())
+        c.moveLayer(patok, up = true)
+        assertEquals(listOf("Jalan", "Patok"), names())
+        c.moveLayer("nothing", up = true)
+        c.addLayer(NewLayer("Baru", GeometryType.POINT, 1))
+        c.moveLayer(patok, up = true)
+        assertEquals("Patok", names().last())
+        assertTrue(messages().isEmpty())
+    }
+
+    @Test fun fieldsAndProjectAttributes() {
+        project()
+        val layer = c.state.value.layers.first()
+        val kode = c.state.value.fields[layer.meta.uuid]!!.single()
+        c.updateLayer(layer.copy(name = "Pilar"), FieldEdits(listOf(NewField("Baru", AttributeType.TEXT)), listOf(kode.copy(name = "Nomor"))))
+        assertEquals(listOf("Nomor", "Baru"), c.state.value.fields[layer.meta.uuid]!!.map { it.name })
+        // All or nothing.
+        c.updateLayer(layer.copy(name = "Salah"), FieldEdits(deleted = listOf("no such field")))
+        assertEquals("Pilar", c.state.value.layers.first().name)
+        c.updateLayer(c.state.value.layers.first(), FieldEdits(deleted = listOf(kode.meta.uuid)))
+        assertEquals(listOf("Baru"), c.state.value.fields[layer.meta.uuid]!!.map { it.name })
+        c.saveAttributes(listOf(ProjectAttribute(SyncMeta("", 0, 0, ""), "Surveyor", "Budi", ProjectAttributeType.TEXT, emptyList(), true, 0)))
+        assertEquals("Budi", c.state.value.attributes.single().value)
+    }
+
+    @Test fun storedProjectsAreDuplicatedAndTemplatesOpened() = kotlinx.coroutines.runBlocking {
+        project()
+        val uuid = c.state.value.projectUuid!!
+        val copy = c.onStore { s, _ -> s.duplicate(uuid, "Salinan") }.getOrThrow()
+        assertEquals(setOf("Desa", "Salinan"), c.state.value.projects.map { it.name }.toSet())
+        assertEquals(uuid, c.state.value.projectUuid) // still the one that was open
+        assertTrue(c.onStore { _, _ -> error("x") }.isFailure)
+        c.createProject { s -> s.create("Dari template") }
+        assertEquals("Dari template", c.state.value.projectName)
+        c.openProject(copy.uuid)
+        assertEquals(listOf("Patok", "Jalan"), c.state.value.layers.map { it.name })
     }
 
     @Test fun averagingPlacesTheMeanOnce() {

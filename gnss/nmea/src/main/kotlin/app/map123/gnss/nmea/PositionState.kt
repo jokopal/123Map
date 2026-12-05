@@ -26,6 +26,8 @@ data class PositionState(
      * as several states, so averaging and streaming use this to count it once. 0 = unknown.
      */
     val epoch: Long = 0,
+    /** Geoid model the app computed [altitudeMsl] with; null = the receiver's own. */
+    val geoidName: String? = null,
 ) {
     val hasPosition: Boolean get() = fix != FixQuality.NONE && lat != null && lon != null
 }

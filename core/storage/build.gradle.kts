@@ -31,6 +31,7 @@ kotlin {
 
 dependencies {
     api(project(":core:model"))
+    implementation(project(":core:geo"))
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

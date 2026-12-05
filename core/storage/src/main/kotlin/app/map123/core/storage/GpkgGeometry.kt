@@ -1,5 +1,6 @@
 package app.map123.core.storage
 
+import app.map123.core.geo.XY
 import app.map123.core.model.GeometryType
 import app.map123.core.model.LatLon
 import java.nio.ByteBuffer
@@ -8,7 +9,7 @@ import java.nio.ByteOrder
 const val WGS84_SRS_ID = 4326
 
 /**
- * GeoPackage binary geometry (GPKG 1.4 §2.1.3): "GP" header + envelope + little-endian WKB, 2D, EPSG:4326.
+ * GeoPackage binary geometry (GPKG 1.4 §2.1.3): "GP" header + envelope + little-endian WKB, 2D.
  * Points carry no envelope (allowed by the spec); lines and polygons carry an XY envelope.
  */
 object GpkgGeometry {
@@ -31,7 +32,10 @@ object GpkgGeometry {
     }
 
     /** Encodes ordered vertices; null when there are too few. A point uses the last vertex. Polygons are closed here. */
-    fun encode(type: GeometryType, points: List<LatLon>): ByteArray? {
+    fun encode(type: GeometryType, points: List<LatLon>): ByteArray? = encodeXY(type, points.map { XY(it.lon, it.lat) }, WGS84_SRS_ID)
+
+    /** As [encode], for coordinates of any CRS. */
+    internal fun encodeXY(type: GeometryType, points: List<XY>, srsId: Int): ByteArray? {
         if (points.size < minVertices(type)) return null
         val coords = when (type) {
             GeometryType.POINT -> listOf(points.last())
@@ -48,21 +52,21 @@ object GpkgGeometry {
         buf.put('G'.code.toByte()).put('P'.code.toByte()).put(0) // magic, version 0
         // flags: bit0 = little-endian, bits1-3 = envelope type (1 = minx,maxx,miny,maxy)
         buf.put((1 or ((if (envelope) 1 else 0) shl 1)).toByte())
-        buf.putInt(WGS84_SRS_ID)
+        buf.putInt(srsId)
         if (envelope) {
-            buf.putDouble(coords.minOf { it.lon }).putDouble(coords.maxOf { it.lon })
-            buf.putDouble(coords.minOf { it.lat }).putDouble(coords.maxOf { it.lat })
+            buf.putDouble(coords.minOf { it.x }).putDouble(coords.maxOf { it.x })
+            buf.putDouble(coords.minOf { it.y }).putDouble(coords.maxOf { it.y })
         }
         buf.put(1) // WKB little-endian
         when (type) {
-            GeometryType.POINT -> buf.putInt(WKB_POINT).putDouble(coords[0].lon).putDouble(coords[0].lat)
+            GeometryType.POINT -> buf.putInt(WKB_POINT).putDouble(coords[0].x).putDouble(coords[0].y)
             GeometryType.LINE -> {
                 buf.putInt(WKB_LINESTRING).putInt(coords.size)
-                coords.forEach { buf.putDouble(it.lon).putDouble(it.lat) }
+                coords.forEach { buf.putDouble(it.x).putDouble(it.y) }
             }
             GeometryType.POLYGON -> {
                 buf.putInt(WKB_POLYGON).putInt(1).putInt(coords.size)
-                coords.forEach { buf.putDouble(it.lon).putDouble(it.lat) }
+                coords.forEach { buf.putDouble(it.x).putDouble(it.y) }
             }
         }
         return buf.array()

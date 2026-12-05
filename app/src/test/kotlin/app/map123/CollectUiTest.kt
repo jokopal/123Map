@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,6 +37,7 @@ import app.map123.core.model.Feature
 import app.map123.core.model.FixQuality
 import app.map123.core.model.GeometryType
 import app.map123.core.model.HeightSource
+import app.map123.core.model.LatLon
 import app.map123.core.model.Layer
 import app.map123.core.model.SyncMeta
 import app.map123.core.model.Vertex
@@ -252,6 +254,17 @@ class CollectUiTest {
         ui.onMapClick(c, -6.9, 107.6, listOf(MapHit(f.layerUuid, f.meta.uuid)))
         val ref = FeatureRef(f.layerUuid, f.meta.uuid)
         assertEquals(ref, ui.form)
+        // Measuring takes the taps from collecting, and is kept when the screen is recreated.
+        ui.form = null
+        ui.tapMode = true
+        ui.measure = MeasureState(area = true)
+        ui.onMapClick(c, 1.0, 2.0, listOf(MapHit(f.layerUuid, f.meta.uuid)))
+        assertEquals(listOf(LatLon(1.0, 2.0)), ui.measure!!.points)
+        assertEquals(null, ui.form)
+        val saved = with(CollectUi.Saver) { SaverScope { true }.save(ui) }!!
+        assertEquals(ui.measure, CollectUi.Saver.restore(saved)!!.measure)
+        ui.measure = null
+        ui.tapMode = false
         // An overlay feature is only identified where no project feature is.
         val overlay = OverlayHit("v", "Bidang", listOf("nib" to "1"))
         ui.form = null

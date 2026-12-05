@@ -37,6 +37,9 @@ android {
         buildConfig = true
     }
 
+    // The licence texts the app shows are the repository's own files, so they cannot drift apart.
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("licenses"))
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -45,6 +48,13 @@ android {
 kotlin {
     jvmToolchain(17)
 }
+
+val copyLicenses by tasks.registering(Copy::class) {
+    from(rootProject.file("NOTICE")) { rename { "NOTICE.txt" } }
+    from(rootProject.file("LICENSE")) { rename { "GPL-3.0.txt" } }
+    into(layout.buildDirectory.dir("licenses/licenses"))
+}
+tasks.named("preBuild") { dependsOn(copyLicenses) }
 
 // Compose test manifest is debugImplementation only, so release unit tests cannot
 // resolve ComponentActivity; run unit tests on the debug variant only.
@@ -57,6 +67,7 @@ dependencies {
     implementation(project(":feature:map"))
     implementation(project(":feature:collect"))
     implementation(project(":core:io"))
+    implementation(project(":core:raster"))
     implementation(project(":gnss:transport"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.androidx.compose.bom))

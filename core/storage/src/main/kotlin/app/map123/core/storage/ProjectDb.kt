@@ -3,6 +3,7 @@ package app.map123.core.storage
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import app.map123.core.geo.Crs
 import app.map123.core.model.AttributeField
 import app.map123.core.model.AttributeType
 import app.map123.core.model.AttributeValue
@@ -14,6 +15,8 @@ import app.map123.core.model.HeightSource
 import app.map123.core.model.Layer
 import app.map123.core.model.PointShape
 import app.map123.core.model.Project
+import app.map123.core.model.ProjectAttribute
+import app.map123.core.model.ProjectAttributeType
 import app.map123.core.model.SyncMeta
 import app.map123.core.model.Track
 import app.map123.core.model.Vertex
@@ -70,6 +73,50 @@ class ProjectDb internal constructor(
         db.update("m123_project", cv, null, null)
     }
 
+    /** CRS for showing coordinates (K-02), one that [Crs] knows. Storage stays WGS84. */
+    fun setDisplayCrs(epsg: Int) = tx {
+        requireNotNull(Crs.byEpsg(epsg)) { "unknown CRS EPSG:$epsg" }
+        db.execSQL("UPDATE m123_project SET display_crs = ?, updated_at = ?", arrayOf<Any>("EPSG:$epsg", clock()))
+    }
+
+    /** The template this project was made from (P-05). */
+    internal fun setTemplate(name: String, author: String) = tx {
+        db.execSQL("UPDATE m123_project SET template_name = ?, template_author = ?, updated_at = ?", arrayOf<Any>(name, author, clock()))
+    }
+
+    /** In order (P-04). */
+    fun projectAttributes(): List<ProjectAttribute> =
+        db.rawQuery("SELECT * FROM m123_project_attributes WHERE deleted = 0 ORDER BY ord, fid", null).use { c -> c.map { toProjectAttribute() } }
+
+    /**
+     * Makes [list], in its order, the project's attributes: known uuids are updated, new ones added (a blank uuid gets
+     * one), the others soft-deleted. The uuid is the only part of meta that counts; rows that stay the same keep theirs.
+     */
+    fun saveProjectAttributes(list: List<ProjectAttribute>) = tx {
+        val uuids = list.map { it.meta.uuid }.filter { it.isNotBlank() }
+        require(uuids.size == uuids.distinct().size) { "duplicate attribute uuid" }
+        val stored = db.rawQuery("SELECT * FROM m123_project_attributes", null).use { c -> c.map { toProjectAttribute() to int("ord") } }
+            .associateBy { it.first.meta.uuid }
+        val now = clock()
+        list.forEachIndexed { order, a ->
+            val old = stored[a.meta.uuid]
+            val meta = when {
+                old != null -> old.first.meta.copy(deleted = false)
+                else -> newMeta().let { if (a.meta.uuid.isBlank()) it else it.copy(uuid = a.meta.uuid) }
+            }
+            val row = a.copy(meta = meta)
+            if (old == null) {
+                db.insertOrThrow("m123_project_attributes", null, row.toValues(order))
+            } else if (row != old.first || order != old.second) {
+                val changed = row.copy(meta = meta.copy(updatedAt = now, deviceId = deviceId))
+                db.update("m123_project_attributes", changed.toValues(order), "uuid = ?", arrayOf(meta.uuid))
+            }
+        }
+        for ((uuid, old) in stored) if (!old.first.meta.deleted && uuid !in uuids) {
+            db.execSQL("UPDATE m123_project_attributes SET deleted = 1, updated_at = ?, device_id = ? WHERE uuid = ?", arrayOf<Any>(now, deviceId, uuid))
+        }
+    }
+
     // ---- layers ----
 
     fun layers(): List<Layer> =
@@ -83,9 +130,12 @@ class ProjectDb internal constructor(
         group: String = "",
     ): Layer = tx {
         val taken = db.rawQuery("SELECT table_name FROM gpkg_contents", null).use { c -> c.map { getString(0) } }.toSet()
-        val table = uniqueName(sanitizeIdentifier(name, "layer"), taken, ::isReservedTableName)
+        // A reserved prefix stays reserved whatever is appended.
+        val base = sanitizeIdentifier(name, "layer").let { if (isReservedTableName("${it}_")) "layer_$it" else it }
+        val table = uniqueName(base, taken, ::isReservedTableName)
         featureTable(db, table, uniqueIdentifier(name), GpkgGeometry.typeName(type))
-        val layer = Layer(newMeta(), name, group, type, color, fillColor)
+        val top = db.rawQuery("SELECT MAX(z_index) FROM m123_layers WHERE deleted = 0", null).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getInt(0) + 1 else 0 }
+        val layer = Layer(newMeta(), name, group, type, color, fillColor, zIndex = top)
         db.insertOrThrow("m123_layers", null, layer.toValues(table))
         layer
     }
@@ -114,8 +164,7 @@ class ProjectDb internal constructor(
         val table = tableOf(layerUuid)
         val existing = db.rawQuery("PRAGMA table_info(${quote(table)})", null).use { c -> c.map { getString(1) } }.toSet()
         val column = uniqueName(sanitizeIdentifier(name, "field"), existing + CORE_FEATURE_COLUMNS)
-        val sqlType = if (type == AttributeType.NUMERIC) "DOUBLE" else "TEXT"
-        db.execSQL("ALTER TABLE ${quote(table)} ADD COLUMN ${quote(column)} $sqlType")
+        db.execSQL("ALTER TABLE ${quote(table)} ADD COLUMN ${quote(column)} ${mirrorType(type.name)}")
         val order = db.rawQuery("SELECT COALESCE(MAX(ord), -1) + 1 FROM m123_fields WHERE layer_uuid = ?", arrayOf(layerUuid)).use { c ->
             c.moveToFirst(); c.getInt(0)
         }
@@ -125,6 +174,38 @@ class ProjectDb internal constructor(
             put("type", type.name); put("choices_json", JSONArray(choices).toString()); put("ord", order); putMeta(field.meta)
         })
         field
+    }
+
+    /**
+     * Changes name, choices and order of a field; its type and layer are fixed. The column in the layer table keeps its
+     * name until the project is exported ([writeCleanCopy]).
+     */
+    fun updateField(field: AttributeField) = tx {
+        val old = db.rawQuery("SELECT * FROM m123_fields WHERE uuid = ? AND deleted = 0", arrayOf(field.meta.uuid)).use { c ->
+            require(c.moveToFirst()) { "unknown field ${field.meta.uuid}" }
+            c.toField()
+        }
+        require(field.layerUuid == old.layerUuid) { "field ${field.meta.uuid} belongs to another layer" }
+        require(field.type == old.type) { "a field keeps its type" }
+        db.update("m123_fields", ContentValues().apply {
+            put("name", field.name); put("choices_json", JSONArray(field.choices).toString()); put("ord", field.order)
+            put("updated_at", clock()); put("device_id", deviceId)
+        }, "uuid = ?", arrayOf(field.meta.uuid))
+        touch(tableOf(field.layerUuid))
+    }
+
+    /** Soft delete: the values stay for sync, but the field is gone from [fields] and from exports. */
+    fun deleteField(layerUuid: String, fieldUuid: String) = tx {
+        val now = clock()
+        val n = db.update("m123_fields", ContentValues().apply {
+            put("deleted", 1); put("updated_at", now); put("device_id", deviceId)
+        }, "uuid = ? AND layer_uuid = ? AND deleted = 0", arrayOf(fieldUuid, layerUuid))
+        require(n == 1) { "unknown field $fieldUuid" }
+        db.execSQL(
+            "UPDATE m123_layers SET label_field_uuid = NULL, updated_at = ?, device_id = ? WHERE uuid = ? AND label_field_uuid = ?",
+            arrayOf<Any>(now, deviceId, layerUuid, fieldUuid),
+        )
+        touch(tableOf(layerUuid))
     }
 
     // ---- features ----
@@ -378,16 +459,27 @@ class ProjectDb internal constructor(
 
     /**
      * Writes a clean GeoPackage copy for export (E-01): soft-deleted rows are removed, as are layers not in
-     * [layerUuids] (null keeps every live layer) and, unless [includeTracks], all tracks. The file is vacuumed.
+     * [layerUuids] (null keeps every live layer) and, unless [includeTracks], all tracks. With [from] or [to] (epoch
+     * milliseconds, inclusive) only features and tracks whose first vertex lies in that range stay; one without vertices
+     * counts by its creation time. Attribute columns follow the current fields. The geometries are written in [epsg];
+     * m123_vertices always stays WGS84. A position outside the range of that CRS is an [IllegalArgumentException].
+     * The file is vacuumed.
      */
-    fun writeCleanCopy(dest: File, layerUuids: Set<String>? = null, includeTracks: Boolean = true) {
+    fun writeCleanCopy(
+        dest: File, layerUuids: Set<String>? = null, includeTracks: Boolean = true,
+        from: Long? = null, to: Long? = null, epsg: Int = WGS84_SRS_ID,
+    ) {
+        requireNotNull(Crs.byEpsg(epsg)) { "unknown CRS EPSG:$epsg" }
         dest.delete()
         snapshotTo(dest)
         try {
             SQLiteDatabase.openDatabase(dest.path, null, SQLiteDatabase.OPEN_READWRITE).use { copy ->
                 copy.beginTransaction()
                 try {
+                    if (from != null || to != null) pruneByTime(copy, from ?: Long.MIN_VALUE, to ?: Long.MAX_VALUE)
                     pruneCopy(copy, layerUuids, includeTracks)
+                    tidyColumns(copy)
+                    if (epsg != WGS84_SRS_ID) reproject(copy, epsg)
                     copy.setTransactionSuccessful()
                 } finally {
                     copy.endTransaction()
@@ -399,6 +491,70 @@ class ProjectDb internal constructor(
             throw e
         } finally {
             for (suffix in listOf("-journal", "-wal", "-shm")) File(dest.path + suffix).delete()
+        }
+    }
+
+    /** Marks what lies outside the range as deleted, for [pruneCopy] to remove. */
+    private fun pruneByTime(copy: SQLiteDatabase, from: Long, to: Long) {
+        val tables = copy.rawQuery("SELECT table_name FROM m123_layers", null).use { c -> c.map { getString(0) to OWNER_FEATURE } } + (TRACKS_TABLE to OWNER_TRACK)
+        for ((table, kind) in tables) {
+            val t = quote(table)
+            copy.execSQL(
+                """UPDATE $t SET deleted = 1 WHERE deleted = 0 AND COALESCE((SELECT time FROM m123_vertices m123_v WHERE m123_v.owner_uuid = $t.uuid
+                   AND m123_v.owner_kind = ? AND m123_v.deleted = 0 ORDER BY m123_v.seq LIMIT 1), created_at) NOT BETWEEN ? AND ?""",
+                arrayOf<Any>(kind, from, to),
+            )
+        }
+    }
+
+    /** Gives the attribute columns the current names and order of the fields and drops those of deleted fields. */
+    private fun tidyColumns(copy: SQLiteDatabase) {
+        val layers = copy.rawQuery("SELECT uuid, table_name, geometry_type FROM m123_layers", null).use { c ->
+            c.map { Triple(getString(0), getString(1), GeometryType.valueOf(getString(2))) }
+        }
+        for ((uuid, table, type) in layers) {
+            class F(val uuid: String, val name: String, val column: String, val type: String)
+            val fields = copy.rawQuery("SELECT uuid, name, column_name, type FROM m123_fields WHERE layer_uuid = ? ORDER BY ord, fid", arrayOf(uuid)).use { c ->
+                c.map { F(getString(0), getString(1), getString(2), getString(3)) }
+            }
+            val names = ArrayList<String>()
+            for (f in fields) names += uniqueName(sanitizeIdentifier(f.name, "field"), CORE_FEATURE_COLUMNS + names)
+            val actual = copy.rawQuery("PRAGMA table_info(${quote(table)})", null).use { c -> c.map { getString(1) } }.filter { it !in CORE_FEATURE_COLUMNS }
+            if (actual == names && fields.map { it.column } == names) continue
+            copy.execSQL("ALTER TABLE ${quote(table)} RENAME TO m123_old")
+            val columns = fields.indices.joinToString(", ") { "${quote(names[it])} ${mirrorType(fields[it].type)}" }
+            createFeatureTable(copy, table, GpkgGeometry.typeName(type), columns.ifEmpty { null })
+            val core = CORE_FEATURE_COLUMNS.joinToString(", ")
+            copy.execSQL(
+                "INSERT INTO ${quote(table)} (${(listOf(core) + names.map(::quote)).joinToString(", ")}) " +
+                    "SELECT ${(listOf(core) + fields.map { quote(it.column) }).joinToString(", ")} FROM m123_old",
+            )
+            copy.execSQL("DROP TABLE m123_old")
+            fields.forEachIndexed { i, f -> copy.execSQL("UPDATE m123_fields SET column_name = ? WHERE uuid = ?", arrayOf(names[i], f.uuid)) }
+        }
+    }
+
+    /** Rewrites all geometries from m123_vertices in [epsg] and registers that CRS (K-04). */
+    private fun reproject(copy: SQLiteDatabase, epsg: Int) {
+        val crs = Crs.byEpsg(epsg)!!
+        val note = "Converted from WGS 84 (EPSG:4326) to EPSG:$epsg by 123Map" + if (crs.datumAssumed) "; datum taken as WGS 84, no datum or epoch transformation" else ""
+        copy.execSQL("INSERT OR REPLACE INTO gpkg_spatial_ref_sys VALUES (?, ?, 'EPSG', ?, ?, ?)", arrayOf<Any>(crs.name, epsg, epsg, Crs.wkt(epsg), note))
+        val tables = copy.rawQuery("SELECT table_name, geometry_type FROM m123_layers", null).use { c ->
+            c.map { Triple(getString(0), GeometryType.valueOf(getString(1)), OWNER_FEATURE) }
+        } + Triple(TRACKS_TABLE, GeometryType.LINE, OWNER_TRACK)
+        for ((table, type, kind) in tables) {
+            val uuids = copy.rawQuery("SELECT uuid FROM ${quote(table)} WHERE geom IS NOT NULL", null).use { c -> c.map { getString(0) } }
+            for (uuid in uuids) {
+                val points = copy.rawQuery(
+                    "SELECT lat, lon FROM m123_vertices WHERE owner_uuid = ? AND owner_kind = ? AND deleted = 0 ORDER BY seq", arrayOf(uuid, kind),
+                ).use { c ->
+                    c.map { requireNotNull(Crs.fromWgs84(epsg, getDouble(0), getDouble(1))) { "position outside EPSG:$epsg" } }
+                }
+                val geom: ByteArray? = GpkgGeometry.encodeXY(type, points, epsg)
+                copy.update(quote(table), ContentValues().apply { if (geom != null) put("geom", geom) else putNull("geom") }, "uuid = ?", arrayOf(uuid))
+            }
+            copy.execSQL("UPDATE gpkg_contents SET srs_id = ?, description = ? WHERE table_name = ?", arrayOf<Any>(epsg, note, table))
+            copy.execSQL("UPDATE gpkg_geometry_columns SET srs_id = ? WHERE table_name = ?", arrayOf<Any>(epsg, table))
         }
     }
 
@@ -425,7 +581,10 @@ class ProjectDb internal constructor(
         val trackFilter = if (includeTracks) " WHERE deleted = 1" else ""
         copy.execSQL("DELETE FROM m123_vertices WHERE owner_kind = ? AND owner_uuid IN (SELECT uuid FROM $TRACKS_TABLE$trackFilter)", arrayOf(OWNER_TRACK))
         copy.execSQL("DELETE FROM $TRACKS_TABLE$trackFilter")
-        for (table in listOf("m123_vertices", "m123_attribute_values", "m123_fields")) copy.execSQL("DELETE FROM $table WHERE deleted = 1")
+        copy.execSQL("DELETE FROM m123_attribute_values WHERE field_uuid IN (SELECT uuid FROM m123_fields WHERE deleted = 1)")
+        for (table in listOf("m123_vertices", "m123_attribute_values", "m123_fields", "m123_project_attributes")) {
+            copy.execSQL("DELETE FROM $table WHERE deleted = 1")
+        }
     }
 
     override fun close() {
@@ -571,6 +730,21 @@ private fun Cursor.toField() = AttributeField(
     choices = JSONArray(str("choices_json")).let { a -> List(a.length()) { a.getString(it) } },
     order = int("ord"),
 )
+
+private fun Cursor.toProjectAttribute() = ProjectAttribute(
+    meta = meta(),
+    name = str("name"),
+    value = str("value"),
+    type = ProjectAttributeType.valueOf(str("type")),
+    choices = JSONArray(str("choices_json")).let { a -> List(a.length()) { a.getString(it) } },
+    required = bool("required"),
+    maxLength = int("max_length"),
+)
+
+private fun ProjectAttribute.toValues(order: Int) = ContentValues().apply {
+    put("uuid", meta.uuid); put("name", name); put("value", value); put("type", type.name); put("choices_json", JSONArray(choices).toString())
+    put("required", if (required) 1 else 0); put("max_length", maxLength); put("ord", order); putMeta(meta)
+}
 
 private fun Cursor.toAttributeValue() = AttributeValue(meta(), str("feature_uuid"), str("field_uuid"), str("value"))
 

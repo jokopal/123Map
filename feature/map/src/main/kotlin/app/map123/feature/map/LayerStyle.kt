@@ -7,6 +7,9 @@ import java.util.Locale
 
 /** Builds MapLibre style JSON from [MapLayers] and turns user URL templates into tile URLs. */
 object LayerStyle {
+    /** Bundled (scripts/make_glyphs.py): labels work without a connection. */
+    const val GLYPHS = "asset://glyphs/{fontstack}/{range}.pbf"
+
     const val BASEMAP_SOURCE = "basemap"
     const val BASEMAP_LAYER = "basemap-raster"
     private const val BACKGROUND = "#EDEAE2"
@@ -44,7 +47,7 @@ object LayerStyle {
             sources.put("vec-${v.id}", JSONObject().put("type", "geojson").put("data", "file://" + URI(null, null, v.path, null).rawPath))
             vectorLayers(v).forEach(styleLayers::put)
         }
-        return JSONObject().put("version", 8).apply {
+        return JSONObject().put("version", 8).put("glyphs", GLYPHS).apply {
             if (includeCamera) {
                 put("center", JSONArray().put(BaseMapStyles.DEFAULT_LON).put(BaseMapStyles.DEFAULT_LAT))
                 put("zoom", BaseMapStyles.DEFAULT_ZOOM)

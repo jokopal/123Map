@@ -11,6 +11,7 @@ import app.map123.core.io.imports.ImportedField
 import app.map123.core.io.imports.ImportedGeometry
 import app.map123.core.io.imports.ImportedLayer
 import app.map123.core.io.imports.ImportedPoint
+import app.map123.core.io.imports.ImportedProjectAttribute
 import app.map123.core.model.AttributeType
 import app.map123.core.model.GeometryType
 import java.time.Instant
@@ -70,6 +71,9 @@ internal class SwAssembler(private val limits: SwLimits) {
     private var vertices = 0
     private var lostMetaVertices = 0
     private val lostMetaColumns = sortedSetOf<String>()
+    val projectAttributes = ArrayList<ImportedProjectAttribute>()
+    var templateName = ""
+    var templateAuthor = ""
 
     fun warn(kind: ImportWarningKind, count: Int = 1, detail: String = "") {
         if (count > 0) warnings.merge(kind to detail, count, Int::plus)
@@ -143,7 +147,10 @@ internal class SwAssembler(private val limits: SwLimits) {
         if (lostMetaVertices > 0) {
             warn(ImportWarningKind.UNSUPPORTED_CONTENT, lostMetaVertices, "vertex data of lines and polygons: ${lostMetaColumns.joinToString()}")
         }
-        return ImportResult(ImportFormat.SWMAPS, built, "WGS84 (EPSG:4326)", warnings.map { (k, n) -> ImportWarning(k.first, n, k.second) })
+        return ImportResult(
+            ImportFormat.SWMAPS, built, "WGS84 (EPSG:4326)", warnings.map { (k, n) -> ImportWarning(k.first, n, k.second) },
+            projectAttributes, templateName, templateAuthor,
+        )
     }
 
     fun uniqueLayerName(wanted: String): String = unique(wanted, layers.mapTo(HashSet()) { it.name.lowercase() })

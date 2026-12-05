@@ -1,9 +1,10 @@
 package app.map123.core.storage
 
 import android.database.sqlite.SQLiteDatabase
+import app.map123.core.model.AttributeType
 
 /** Current app schema version, stored in m123_project.schema_version. */
-const val SCHEMA_VERSION = 2
+const val SCHEMA_VERSION = 3
 
 /** GeoPackage 1.4: application_id "GPKG" and user_version 10400. */
 internal const val GPKG_APPLICATION_ID = 0x47504B47
@@ -94,8 +95,15 @@ internal fun createSchema(db: SQLiteDatabase) {
         """uuid TEXT NOT NULL UNIQUE, feature_uuid TEXT NOT NULL, field_uuid TEXT NOT NULL, value TEXT NOT NULL, $META_COLUMNS,
            UNIQUE (feature_uuid, field_uuid)""",
     )
+    projectAttributesTable(db)
     featureTable(db, TRACKS_TABLE, "Tracks", "LINESTRING", "color INTEGER NOT NULL")
 }
+
+private fun projectAttributesTable(db: SQLiteDatabase) = attributesTable(
+    db, "m123_project_attributes", "Project attributes (123Map)",
+    """uuid TEXT NOT NULL UNIQUE, name TEXT NOT NULL, value TEXT NOT NULL, type TEXT NOT NULL, choices_json TEXT NOT NULL DEFAULT '[]',
+       required BOOLEAN NOT NULL DEFAULT 0, max_length INTEGER NOT NULL DEFAULT 0, ord INTEGER NOT NULL, $META_COLUMNS""",
+)
 
 private fun attributesTable(db: SQLiteDatabase, name: String, description: String, columns: String) {
     db.execSQL("CREATE TABLE ${quote(name)} (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, $columns)")
@@ -107,11 +115,7 @@ private fun attributesTable(db: SQLiteDatabase, name: String, description: Strin
 
 /** A GeoPackage feature table with the core feature columns, plus [extraColumns]. */
 internal fun featureTable(db: SQLiteDatabase, table: String, identifier: String, geometryType: String, extraColumns: String? = null) {
-    val extra = extraColumns?.let { ", $it" } ?: ""
-    db.execSQL(
-        """CREATE TABLE ${quote(table)} (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, uuid TEXT NOT NULL UNIQUE,
-           name TEXT NOT NULL DEFAULT '', remarks TEXT NOT NULL DEFAULT '', $META_COLUMNS, geom $geometryType$extra)""",
-    )
+    createFeatureTable(db, table, geometryType, extraColumns)
     db.execSQL(
         "INSERT INTO gpkg_contents (table_name, data_type, identifier, srs_id) VALUES (?, 'features', ?, $WGS84_SRS_ID)",
         arrayOf(table, identifier),
@@ -122,10 +126,24 @@ internal fun featureTable(db: SQLiteDatabase, table: String, identifier: String,
     )
 }
 
+/** The table alone, without its GeoPackage registration. */
+internal fun createFeatureTable(db: SQLiteDatabase, table: String, geometryType: String, extraColumns: String?) {
+    val extra = extraColumns?.let { ", $it" } ?: ""
+    db.execSQL(
+        """CREATE TABLE ${quote(table)} (fid INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, uuid TEXT NOT NULL UNIQUE,
+           name TEXT NOT NULL DEFAULT '', remarks TEXT NOT NULL DEFAULT '', $META_COLUMNS, geom $geometryType$extra)""",
+    )
+}
+
+/** Type of the column that mirrors an attribute. */
+internal fun mirrorType(type: String) = if (type == AttributeType.NUMERIC.name) "DOUBLE" else "TEXT"
+
 /** Ordered migrations: index i upgrades version i+1 to i+2. */
 internal val MIGRATIONS: List<(SQLiteDatabase) -> Unit> = listOf(
     // 1 -> 2: averaged epoch count per vertex (C-02).
     { db -> db.execSQL("ALTER TABLE m123_vertices ADD COLUMN averaged_epochs INTEGER") },
+    // 2 -> 3: project attributes (P-04).
+    { db -> projectAttributesTable(db) },
 )
 
 /**

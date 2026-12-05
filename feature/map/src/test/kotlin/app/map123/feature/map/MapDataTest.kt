@@ -1,5 +1,6 @@
 package app.map123.feature.map
 
+import app.map123.core.model.AttributeValue
 import app.map123.core.model.CoordinateSource
 import app.map123.core.model.Feature
 import app.map123.core.model.FixQuality
@@ -12,6 +13,7 @@ import app.map123.core.model.Track
 import app.map123.core.model.Vertex
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -56,6 +58,18 @@ class MapDataTest {
         assertEquals(MapData.EMPTY, MapData.features(listOf(layer(GeometryType.LINE, visible = false)), mapOf("l" to listOf(whole)), emptyList(), null))
     }
 
+    @Test fun pointsCarryTheirIconAndLabel() {
+        fun props(label: String?, f: Feature) = items(
+            MapData.features(listOf(layer(GeometryType.POINT).copy(labelFieldUuid = label)), mapOf("l" to listOf(f)), emptyList(), null),
+        ).single().getJSONObject("properties")
+        val f = feature("a", GeometryType.POINT, vertex(0, -6.0, 107.0)).copy(name = "P \"1\"", attributes = listOf(AttributeValue(meta("x"), "a", "kode", "B–7 山")))
+        assertEquals("CIRCLE-ff112233", props(null, f).getString("s"))
+        assertFalse(props(null, f).has("t"))
+        assertEquals("P \"1\"", props(MapData.LABEL_NAME, f).getString("t"))
+        assertEquals("B–7 ?", props("kode", f).getString("t")) // no glyph for 山
+        assertFalse(props("gone", f).has("t"))
+    }
+
     @Test fun tracksAreDrawnButNotTappable() {
         val t = Track(meta("t"), "T", 0xFF000000.toInt(), "", listOf(vertex(0, -6.0, 107.0), vertex(1, -6.1, 107.0)))
         val f = items(MapData.features(emptyList(), emptyMap(), listOf(t), null)).single()
@@ -68,6 +82,10 @@ class MapDataTest {
         val types = items(json).map { it.getJSONObject("geometry").getString("type") }
         assertEquals(listOf("LineString", "LineString", "Point", "Point", "Point"), types)
         assertEquals(MapData.EMPTY, MapData.sketch(null, null, emptyList(), 0, null, 0))
+        val three = listOf(LatLon(0.0, 0.0), LatLon(0.0, 1.0), LatLon(1.0, 1.0))
+        assertEquals(4, items(MapData.sketch(null, null, emptyList(), 0, null, 0, three)).size)
+        assertTrue(MapData.sketch(null, null, emptyList(), 0, null, 0, three, measuredArea = true).contains("Polygon"))
+        assertEquals(1, items(MapData.sketch(null, null, emptyList(), 0, null, 0, three.take(1), measuredArea = true)).size)
     }
 
     @Test fun boundsCoverVisibleDataOnly() {

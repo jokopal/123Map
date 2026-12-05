@@ -118,6 +118,7 @@ class PointAverager(
             satellitesUsed = epochs.mapNotNull { it.satellitesUsed }.minOrNull(),
             hdop = mean(epochs.mapNotNull { it.hdop }),
             pdop = mean(epochs.mapNotNull { it.pdop }),
+            geoidName = epochs.map { it.geoidName }.distinct().singleOrNull(),
         )
         return Vertices.fromGnss(mean, ctx, times.last()).copy(startTime = times.first(), averagedEpochs = epochs.size)
     }

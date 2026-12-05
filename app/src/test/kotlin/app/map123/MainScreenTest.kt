@@ -98,6 +98,26 @@ class MainScreenTest {
         allButtons.forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
     }
 
+    @Test fun measureAndSearchToolsAreWired() {
+        val hits = mutableListOf<String>()
+        rule.setContent {
+            MapTheme {
+                MainScreen(
+                    GnssBadgeState(FixQuality.NONE, null, null, null), null, MapActions(),
+                    onSearch = { hits += "search" }, onMeasure = { hits += if (it) "area" else "distance" },
+                ) {}
+            }
+        }
+        fun use(vararg path: String) {
+            path.forEach { rule.onNodeWithContentDescription(it).performClick() }
+            rule.onNodeWithTag("tool_wheel_hub").performClick()
+        }
+        use("Distance")
+        use("Area")
+        use("Photo", "Import / export", "Search")
+        assertEquals(listOf("distance", "area", "search"), hits)
+    }
+
     @Test fun transferToolOffersImportAndExport() {
         val hits = mutableListOf<String>()
         rule.setContent {
@@ -143,7 +163,7 @@ class MainScreenTest {
 
     @Test fun unfinishedButtonShowsComingSoonOnce() {
         set()
-        rule.onNodeWithContentDescription("Distance").performClick()
+        for (tool in listOf("Distance", "Area", "Photo")) rule.onNodeWithContentDescription(tool).performClick()
         repeat(2) { rule.onNodeWithTag("tool_wheel_hub").performClick() }
         rule.onAllNodesWithText("Coming in a later stage").assertCountEquals(1)
     }

@@ -5,9 +5,11 @@ import android.content.Context
 import androidx.core.content.edit
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.ProjectStore
+import app.map123.core.storage.TemplateStore
 import app.map123.feature.collect.CollectController
 import app.map123.feature.collect.GnssContext
 import app.map123.feature.collect.TrackRecordingHost
+import app.map123.feature.map.AreaDownloadHost
 import app.map123.feature.map.MapLayersRepository
 import app.map123.feature.map.MapLibreSetup
 import app.map123.gnss.nmea.PositionState
@@ -20,19 +22,25 @@ import kotlinx.coroutines.flow.map
 import java.io.File
 import java.util.UUID
 
-class App : Application(), TrackRecordingHost {
+class App : Application(), TrackRecordingHost, AreaDownloadHost {
     /** Process scope: an area download keeps going when the layer panel closes. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val mapLayers: MapLayersRepository by lazy {
+    override val mapLayers: MapLayersRepository by lazy {
         MapLayersRepository.create(File(filesDir, "maps"), appScope)
     }
 
     val settings: AppSettings by lazy { AppSettings(getSharedPreferences("app", Context.MODE_PRIVATE)) }
 
+    val crashReports: CrashReports by lazy { CrashReports(File(filesDir, "crash")) { settings.prefs.value.crashReports } }
+
+    val receiverProfiles: ReceiverProfiles by lazy { ReceiverProfiles(getSharedPreferences("receivers", Context.MODE_PRIVATE)) }
+
     /** Lives with the process, so a recording track keeps its receiver when the screen is gone. */
-    val gnss: GnssController by lazy { GnssController(this, mainScope) }
+    val gnss: GnssController by lazy { GnssController(this, mainScope, geoid = geoids.grid) }
+
+    val geoids: Geoids by lazy { Geoids(File(filesDir, "geoid"), settings.prefs, appScope, Dispatchers.IO) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val collect: CollectController by lazy {
@@ -46,6 +54,13 @@ class App : Application(), TrackRecordingHost {
             scope = mainScope,
             dispatcher = Dispatchers.IO.limitedParallelism(1),
         )
+    }
+
+    val templates: TemplateStore by lazy { TemplateStore(File(filesDir, "templates")) }
+
+    internal val projectWork: ProjectWork by lazy {
+        val documents = ContentDocuments(contentResolver)
+        ProjectWork(collect, templates, cacheDir, mainScope, Dispatchers.IO) { uri -> documents.open(uri) to safeName(documents.info(uri)) }
     }
 
     /** The import in progress; keeps going when the screen rotates. */
@@ -69,6 +84,7 @@ class App : Application(), TrackRecordingHost {
 
     override fun onCreate() {
         super.onCreate()
+        crashReports.install()
         MapLibreSetup.init(this, BuildConfig.VERSION_NAME)
     }
 }

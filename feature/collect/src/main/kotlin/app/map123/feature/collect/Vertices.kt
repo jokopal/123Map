@@ -37,7 +37,7 @@ object Vertices {
             ellipsoidHeight = p.ellipsoidHeight?.minus(ctx.antennaHeight),
             geoidSeparation = p.geoidSeparation,
             orthoHeight = ortho,
-            heightSource = if (ortho != null) HeightSource.RECEIVER else HeightSource.NONE,
+            heightSource = if (ortho == null) HeightSource.NONE else if (p.geoidName != null) HeightSource.APP_GEOID else HeightSource.RECEIVER,
             speed = p.speedMps,
             bearing = p.courseDeg,
             time = time,

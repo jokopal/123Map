@@ -1,8 +1,10 @@
 package app.map123.core.io.imports.swmaps
 
 import app.map123.core.io.imports.ImportWarningKind
+import app.map123.core.io.imports.ImportedProjectAttribute
 import app.map123.core.model.AttributeType
 import app.map123.core.model.GeometryType
+import app.map123.core.model.ProjectAttributeType
 
 /** Parts both versions have in common: tracks, photo points and what cannot be imported. */
 internal abstract class SwVersion(protected val db: SwDb, protected val out: SwAssembler, protected val limits: SwLimits) {
@@ -16,6 +18,21 @@ internal abstract class SwVersion(protected val db: SwDb, protected val out: SwA
         val names = ArrayList<String>()
         scanDefinitions(table, nameColumn) { names += it.text(nameColumn).orEmpty() }
         out.lost(names, what)
+    }
+
+    /** Projects have no place for them, so they are reported as well; templates take them. */
+    protected fun readProjectAttributes() {
+        report("project_attributes", "attr", PROJECT_ATTRIBUTES)
+        scanDefinitions("project_attributes", "attr", "data_type", "field_choices", "required_field", "field_length") { r ->
+            val name = r.text("attr")?.trim().orEmpty()
+            if (name.isNotEmpty()) {
+                val type = ProjectAttributeType.entries.find { it.name == r.text("data_type")?.trim()?.uppercase() } ?: ProjectAttributeType.TEXT
+                out.projectAttributes += ImportedProjectAttribute(
+                    name, type, r.text("field_choices").orEmpty().split("||").filter { it.isNotEmpty() },
+                    r.long("required_field") == 1L, (r.long("field_length") ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                )
+            }
+        }
     }
 
     protected fun readTracks(key: (SwDb.Row) -> String?): Map<String, SwFeature> {
@@ -50,6 +67,9 @@ internal abstract class SwVersion(protected val db: SwDb, protected val out: SwA
     }
 }
 
+/** Start of the warning about project attributes. */
+internal const val PROJECT_ATTRIBUTES = "project attributes"
+
 /** `.swm2` projects and templates of version 100 and later. */
 internal class SwV2(db: SwDb, out: SwAssembler, limits: SwLimits) : SwVersion(db, out, limits) {
     private val byUuid = HashMap<String, SwLayer>()
@@ -58,7 +78,13 @@ internal class SwV2(db: SwDb, out: SwAssembler, limits: SwLimits) : SwVersion(db
 
     override fun read() {
         readLayers()
-        report("project_attributes", "attr", "project attributes")
+        readProjectAttributes()
+        scanDefinitions("template_info", "attr", "value") { r ->
+            when (r.text("attr")) {
+                "template_name" -> out.templateName = r.text("value").orEmpty()
+                "template_author" -> out.templateAuthor = r.text("value").orEmpty()
+            }
+        }
         report("external_layers", "name", "external layers")
         report("layer_style", "layer_id", "styles by value")
         if (db.has("features") || db.has("points") || db.has("attribute_values")) readContent() // else a template

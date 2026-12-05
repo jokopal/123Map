@@ -2,24 +2,35 @@ package app.map123
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.map123.core.designsystem.WheelSide
 
 /** Every choice applies at once. */
 @Composable
-fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onClose: () -> Unit) {
+fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: () -> Unit = {}, onPickGeoid: () -> Unit = {}, geoidFailed: Boolean = false, onClose: () -> Unit) {
+    var picking by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.settings_title)) },
@@ -29,16 +40,46 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onClose: () ->
                     R.string.set_wheel_side, "set_side", prefs.wheelSide,
                     listOf(WheelSide.LEFT to R.string.side_left, WheelSide.RIGHT to R.string.side_right),
                 ) { onChange(prefs.copy(wheelSide = it)) }
+                Choice(
+                    R.string.set_units, "set_units", prefs.units,
+                    listOf(Units.METRIC to R.string.units_metric, Units.IMPERIAL to R.string.units_imperial),
+                ) { onChange(prefs.copy(units = it)) }
+                Choice(
+                    R.string.set_coords, "set_coords", prefs.coords,
+                    listOf(CoordFormat.DECIMAL to R.string.coords_decimal, CoordFormat.DMS to R.string.coords_dms, CoordFormat.UTM to R.string.coords_utm, CoordFormat.CRS to R.string.coords_crs),
+                ) { onChange(prefs.copy(coords = it)); if (it == CoordFormat.CRS) picking = true }
+                if (prefs.coords == CoordFormat.CRS) TextButton({ picking = true }, Modifier.testTag("set_crs")) { Text(crsLabel(prefs.epsg)) }
+                Choice(
+                    R.string.set_geoid, "set_geoid", prefs.geoid,
+                    listOf(GeoidChoice.RECEIVER to R.string.geoid_receiver, GeoidChoice.EGM96 to R.string.geoid_egm96, GeoidChoice.FILE to R.string.geoid_file),
+                ) { if (it == GeoidChoice.FILE && prefs.geoidName.isEmpty()) onPickGeoid() else onChange(prefs.copy(geoid = it)) }
+                if (prefs.geoid == GeoidChoice.FILE) TextButton(onPickGeoid, Modifier.testTag("set_geoid_pick")) { Text(prefs.geoidName) }
+                if (geoidFailed && prefs.geoid != GeoidChoice.RECEIVER) {
+                    Text(stringResource(R.string.geoid_failed), Modifier.testTag("set_geoid_failed"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(
+                    Modifier.toggleable(prefs.crashReports, role = Role.Switch) { onChange(prefs.copy(crashReports = it)) }.testTag("set_crash"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.set_crash), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.set_crash_hint), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(prefs.crashReports, null)
+                }
+                TextButton(onLicenses, Modifier.testTag("set_licenses")) { Text(stringResource(R.string.set_licenses)) }
             }
         },
         confirmButton = { TextButton(onClose) { Text(stringResource(R.string.action_close)) } },
     )
+    if (picking) CrsPickerDialog(prefs.epsg, { picking = false; onChange(prefs.copy(epsg = it)) }) { picking = false }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T : Enum<T>> Choice(title: Int, tag: String, selected: T, options: List<Pair<T, Int>>, onSelect: (T) -> Unit) {
     Text(stringResource(title), style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
             FilterChip(value == selected, { onSelect(value) }, { Text(stringResource(label)) }, Modifier.testTag("${tag}_${value.name}"))
         }

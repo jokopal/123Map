@@ -6,6 +6,8 @@ import app.map123.core.model.FixQuality
 import app.map123.core.model.GeometryType
 import app.map123.core.model.HeightSource
 import app.map123.core.model.Layer
+import app.map123.core.model.ProjectAttribute
+import app.map123.core.model.ProjectAttributeType
 import app.map123.core.model.SyncMeta
 import app.map123.core.model.Vertex
 import app.map123.core.storage.MEDIA_DIR
@@ -76,6 +78,19 @@ internal class SampleProject(store: ProjectStore) {
             db.newFeature(l.meta.uuid, "x").let { f -> db.appendVertex(l.meta.uuid, f.meta.uuid, v(-6.0, 107.0)) }
             db.deleteLayer(l.meta.uuid)
         }
+
+        // A renamed and a deleted field: the GeoPackage column follows the new name, the other one is gone.
+        val lebar = db.addField(jalan.meta.uuid, "Lebar", AttributeType.NUMERIC)
+        val salah = db.addField(jalan.meta.uuid, "Salah", AttributeType.TEXT)
+        db.features(jalan.meta.uuid).single().meta.uuid.let { f ->
+            db.setAttribute(jalan.meta.uuid, f, lebar.meta.uuid, "4,5")
+            db.setAttribute(jalan.meta.uuid, f, salah.meta.uuid, "tidak diekspor")
+        }
+        db.updateField(lebar.copy(name = "Lebar Jalan"))
+        db.deleteField(jalan.meta.uuid, salah.meta.uuid)
+        db.saveProjectAttributes(
+            listOf(ProjectAttribute(SyncMeta("", 0, 0, ""), "Surveyor", "Tim A", ProjectAttributeType.TEXT, emptyList(), required = true, maxLength = 40)),
+        )
 
         val t = db.startTrack("Track pagi", 0xFF1565C0.toInt())
         repeat(4) { i -> db.appendTrackVertex(t.meta.uuid, v(-6.914 - i * 1e-4, 107.609)) }

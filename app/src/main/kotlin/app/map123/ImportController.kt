@@ -37,17 +37,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import app.map123.core.raster.RasterError as GeoRasterError
+import app.map123.core.raster.RasterException as GeoRasterException
 import app.map123.feature.map.ImportError as RasterError
 import app.map123.feature.map.ImportException as RasterException
 
 sealed interface ImportProblem {
     data class Read(val error: ImportError) : ImportProblem
+
+    data class GeoRaster(val error: GeoRasterError) : ImportProblem
 
     enum class Host : ImportProblem { UNREADABLE, SEVERAL_FILES, NOT_ARCHIVE, VECTOR_TILES, NO_SPACE, SAVE_FAILED }
 }
@@ -61,6 +66,9 @@ sealed interface ImportState {
 
     data class Reading(val name: String) : ImportState
 
+    /** GeoTIFF or GeoPDF to tiles; can take minutes. */
+    data class Converting(val name: String, val fraction: Float) : ImportState
+
     /** [x], [y]: a coordinate of the file, for the location preview (I-07). */
     data class NeedCrs(val name: String, val x: Double?, val y: Double?) : ImportState
 
@@ -73,7 +81,10 @@ sealed interface ImportState {
 
     data class Saving(val name: String) : ImportState
 
-    data class Done(val name: String, val target: ImportTarget, val bounds: Bounds?, val warnings: List<ImportWarning> = emptyList()) : ImportState
+    data class Done(
+        val name: String, val target: ImportTarget, val bounds: Bounds?, val warnings: List<ImportWarning> = emptyList(),
+        val notes: List<String> = emptyList(),
+    ) : ImportState
 
     data class Failed(val name: String, val problem: ImportProblem, val detail: String = "", val canGoBack: Boolean = false) : ImportState
 }
@@ -116,6 +127,7 @@ internal class ImportController(
         @Volatile var name = ""
         @Volatile var options = ImportOptions()
         @Volatile var raster: (() -> InputStream)? = null
+        @Volatile var notes: List<String> = emptyList()
         @Volatile var input: Closeable? = null
 
         /** Where "back" leads after a failure. */
@@ -202,7 +214,7 @@ internal class ImportController(
         step(s) {
             val open = s.raster ?: throw RasterException(RasterError.IO)
             val added = maps().importArchive(open(), s.name, asOverlay)
-            ImportState.Done(added.name, ImportTarget.RASTER, added.bounds)
+            ImportState.Done(added.name, ImportTarget.RASTER, added.bounds, notes = s.notes)
         }
     }
 
@@ -261,6 +273,7 @@ internal class ImportController(
         val saving = _state.value is ImportState.Saving
         val problem = when {
             e is ImportException -> ImportProblem.Read(e.error)
+            e is GeoRasterException -> ImportProblem.GeoRaster(e.error)
             e is RasterException -> when (e.reason) {
                 RasterError.NOT_AN_ARCHIVE -> ImportProblem.Host.NOT_ARCHIVE
                 RasterError.VECTOR_TILES -> ImportProblem.Host.VECTOR_TILES
@@ -273,7 +286,8 @@ internal class ImportController(
             else -> ImportProblem.Read(ImportError.CORRUPT)
         }
         // The other details are technical (exception texts, entry names).
-        val detail = (e as? ImportException)?.takeIf { it.error in SHOWN_DETAILS }?.detail.orEmpty()
+        val detail = (e as? ImportException)?.takeIf { it.error in SHOWN_DETAILS }?.detail
+            ?: (e as? GeoRasterException)?.takeIf { it.error in SHOWN_RASTER_DETAILS }?.detail.orEmpty()
         return ImportState.Failed(s.name, problem, detail, canGoBack = s.previous != null)
     }
 
@@ -394,8 +408,34 @@ internal class ImportController(
 
     // ---- reading ----
 
+    private fun convert(s: Session): ImportState {
+        val tiles = File(s.dir, "tiles.mbtiles")
+        publish(s, ImportState.Converting(s.name, 0f))
+        var shown = 0f
+        s.notes = try {
+            engine.convertRaster(
+                s.file, s.name.substringBeforeLast('.'), tiles, s.options.epsg,
+                progress = {
+                    if (it >= shown + 0.01f) {
+                        shown = it
+                        publish(s, ImportState.Converting(s.name, it))
+                    }
+                },
+                cancelled = { s.job?.isCancelled == true },
+            )
+        } catch (e: GeoRasterException) {
+            if (e.error == GeoRasterError.CRS_NEEDED) return ImportState.NeedCrs(s.name, null, null)
+            throw e
+        } catch (e: IOException) {
+            throw NoSpaceException() // the only file work left is writing the tiles
+        }
+        s.raster = { tiles.inputStream() }
+        return ImportState.Raster(s.name)
+    }
+
     private fun read(s: Session): ImportState {
         publish(s, ImportState.Reading(s.name))
+        if (engine.isGeoRaster(s.file)) return convert(s)
         val result = try {
             engine.read(s.file, s.name, s.options)
         } catch (e: ImportException) {
@@ -419,10 +459,18 @@ internal class ImportController(
         /** Storage left for the system and for recording while a copy is in the cache. */
         const val RESERVE_BYTES = 100L * 1024 * 1024
 
-        fun maxBytesFor(name: String) = if (extensionOf(name) == "swmz") MAX_SWMZ_BYTES else MAX_BYTES
+        private const val MAX_RASTER_BYTES = 2_000_000_000L
+        private val RASTER_EXTENSIONS = setOf("tif", "tiff", "pdf")
+
+        fun maxBytesFor(name: String) = when (extensionOf(name)) {
+            "swmz" -> MAX_SWMZ_BYTES
+            in RASTER_EXTENSIONS -> MAX_RASTER_BYTES
+            else -> MAX_BYTES
+        }
 
         private val TILE_EXTENSIONS = setOf("mbtiles", "pmtiles")
         private val SHOWN_DETAILS = setOf(ImportError.CRS_UNSUPPORTED, ImportError.VERSION_UNSUPPORTED)
+        private val SHOWN_RASTER_DETAILS = setOf(GeoRasterError.CRS_UNSUPPORTED, GeoRasterError.UNSUPPORTED_COMPRESSION, GeoRasterError.TOO_LARGE)
         private const val MAX_PARTS = 12
         private const val HEADER = 16
         private const val BUFFER = 64 * 1024

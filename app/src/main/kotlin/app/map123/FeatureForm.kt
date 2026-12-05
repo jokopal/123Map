@@ -236,8 +236,8 @@ private fun thumbnail(file: File): Bitmap? = runCatching {
     BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
 }.getOrNull()
 
-internal fun vertexLine(v: Vertex): String {
-    val parts = mutableListOf(String.format(Locale.ROOT, "%.8f, %.8f", v.lat, v.lon))
+internal fun vertexLine(v: Vertex, prefs: AppPrefs = AppPrefs()): String {
+    val parts = mutableListOf(formatPosition(v.lat, v.lon, prefs))
     (v.orthoHeight ?: v.ellipsoidHeight)?.let { parts += String.format(Locale.ROOT, "h %.3f m", it) }
     parts += if (v.source == CoordinateSource.MANUAL) "MANUAL" else v.fixQuality.name.replace('_', ' ')
     v.accuracyH?.let { parts += String.format(Locale.ROOT, "±%.3f m", it) }
@@ -249,9 +249,9 @@ internal fun vertexLine(v: Vertex): String {
 private fun GeometrySummary(f: Feature) {
     val vs = f.orderedVertices()
     val text = if (f.geometryType == GeometryType.POINT) {
-        vs.lastOrNull()?.let(::vertexLine) ?: ""
+        vs.lastOrNull()?.let { vertexLine(it, LocalPrefs.current) } ?: ""
     } else {
-        stringResource(R.string.collect_vertices, vs.size) + (measure(f)?.let { " · $it" } ?: "")
+        stringResource(R.string.collect_vertices, vs.size) + (measure(f, LocalPrefs.current.units)?.let { " · $it" } ?: "")
     }
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("form_geometry"))
 }
@@ -264,7 +264,7 @@ private fun VerticesDialog(f: Feature, actions: FeatureFormActions, onClose: () 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 f.orderedVertices().forEachIndexed { i, v ->
-                    Text("${i + 1}. ${vertexLine(v)}", style = MaterialTheme.typography.bodySmall)
+                    Text("${i + 1}. ${vertexLine(v, LocalPrefs.current)}", style = MaterialTheme.typography.bodySmall)
                     Row {
                         IconButton(onClick = { actions.onMoveVertex(v) }, modifier = Modifier.testTag("vertex_move_$i")) {
                             Icon(Icons.Outlined.OpenWith, stringResource(R.string.vertex_move))

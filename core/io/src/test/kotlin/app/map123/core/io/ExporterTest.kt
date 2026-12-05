@@ -239,6 +239,11 @@ class ExporterTest {
         for (format in ExportFormat.entries) {
             Exporter.export(sample.db, format, ExportOptions(includeMedia = format == ExportFormat.KMZ), File(dir, format.name.lowercase()))
         }
+        for (epsg in listOf(32748, 32749, 23834, 23878, 9489, 9470, 4755, 3857)) {
+            for (format in listOf(ExportFormat.SHAPEFILE, ExportFormat.CSV, ExportFormat.GEOPACKAGE)) {
+                Exporter.export(sample.db, format, ExportOptions(epsg = epsg), File(dir, "crs/$epsg/${format.name.lowercase()}"))
+            }
+        }
         assertTrue(File(dir, "geopackage/Contoh_Ekspor.gpkg").isFile)
     }
 }

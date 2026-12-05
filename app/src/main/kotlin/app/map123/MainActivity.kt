@@ -55,7 +55,9 @@ import app.map123.feature.map.MapSource
 import app.map123.feature.map.CameraInfo
 import app.map123.feature.map.MapCommands
 import app.map123.feature.map.MapData
+import app.map123.feature.map.AreaDownloadService
 import app.map123.feature.map.MapScreen
+import app.map123.feature.map.PointIcon
 import app.map123.gnss.nmea.PositionState
 import app.map123.gnss.ntrip.NtripFailure
 import app.map123.gnss.ntrip.NtripStatus
@@ -63,6 +65,8 @@ import app.map123.gnss.transport.BluetoothGnssSource
 import app.map123.gnss.transport.GnssSessionState
 import app.map123.gnss.transport.GnssSourceKind
 import app.map123.gnss.transport.UsbGnssSource
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -93,7 +97,12 @@ class MainActivity : ComponentActivity() {
             onUsbIntent(intent)
             onImportIntent(intent)
         }
-        setContent { MapTheme { CompositionLocalProvider(LocalImport provides ::openImport) { MainRoute(usbAttached) } } }
+        setContent {
+            MapTheme {
+                val prefs by (application as App).settings.prefs.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalImport provides ::openImport, LocalPrefs provides prefs) { MainRoute(usbAttached) }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -150,8 +159,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val track by TrackRecordingService.state.collectAsStateWithLifecycle()
     val ui = rememberCollectUi()
 
-    val prefs by app.settings.prefs.collectAsStateWithLifecycle()
+    val prefs = LocalPrefs.current
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    var crash by remember { mutableStateOf(app.crashReports.pending()) }
     var showBtPicker by remember { mutableStateOf(false) }
     var showNtrip by remember { mutableStateOf(false) }
     var showTcp by remember { mutableStateOf(false) }
@@ -185,10 +196,21 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onPauseOrDispose { }
     }
     LaunchedEffect(Unit) { if (!hasLocationPermission(context)) locationLauncher.launch(LOCATION_PERMISSIONS) }
+    // Each receiver keeps its antenna height (G-09); a change is always announced.
+    val receiver by vm.receiverKey.collectAsStateWithLifecycle()
+    LaunchedEffect(receiver) {
+        val height = app.receiverProfiles.antennaHeight(receiver)
+        if (height != null && height != collect.settings.value.antennaHeight) {
+            collect.updateSettings(collect.settings.value.copy(antennaHeight = height))
+            message(context.getString(R.string.msg_antenna_profile, height))
+        }
+    }
+    val settings by collect.settings.collectAsStateWithLifecycle()
+    LaunchedEffect(settings.antennaHeight) { app.receiverProfiles.saveAntennaHeight(vm.receiverKey.value, settings.antennaHeight) }
     // Plugged-in receiver: switch to it right away, keeping the last baud rate.
     val attached by usbAttached.collectAsStateWithLifecycle()
     LaunchedEffect(attached) {
-        attached?.let { vm.selectUsb(with(UsbGnssSource) { it.toReceiver() }, vm.usbBaud.value) }
+        attached?.let { val r = with(UsbGnssSource) { it.toReceiver() }; vm.selectUsb(r, vm.baudFor(r)) }
         usbAttached.value = null
     }
 
@@ -259,20 +281,29 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val drawn = remember(collected.layers, collected.features, collected.tracks, openUuid) {
         MapData.features(collected.layers, collected.features, collected.tracks, openUuid)
     }
+    val icons = remember(collected.layers) { PointIcon.of(collected.layers) }
     val averaging = collected.averaging
     val meanLat = averaging?.meanLat
     val meanLon = averaging?.meanLon
     val openLayer = collected.layers.firstOrNull { it.meta.uuid == collected.open?.layerUuid }
-    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon) {
+    val measured = ui.measure?.points.orEmpty()
+    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, ui.measure) {
         MapData.sketch(
             collected.open, openLayer, collected.liveTrack, Tokens.trackLine.toInt(),
             if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.primary.toInt(),
+            measured, ui.measure?.area == true,
         )
     }
     val toggleTrack = rememberTrackToggle(
         ui, collect, hasLocation = { hasLocationPermission(context) }, askLocation = { locationLauncher.launch(LOCATION_PERMISSIONS) },
         message = { message(it) },
     )
+    val measureHere: () -> Unit = {
+        val p = vm.session.value.position
+        val lat = p.lat
+        val lon = p.lon
+        if (p.hasPosition && lat != null && lon != null) ui.measure = ui.measure?.let { it.copy(points = it.points + LatLon(lat, lon)) } else message(waitingText)
+    }
     val needsProject = stringResource(R.string.msg_export_needs_project)
 
     MainScreen(
@@ -301,19 +332,21 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         attribution = LayerStyle.attribution(layers),
         snackbar = snackbar,
         projectName = collected.projectName.takeIf { collected.projectUuid != null },
-        recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM)) else null,
+        recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM, prefs.units)) else null,
         onRecord = toggleTrack,
         onHub = { ui.onHub(collect.state.value) },
+        onSearch = { if (collect.state.value.projectUuid == null) ui.projects = true else ui.search = true },
+        onMeasure = { ui.measure = MeasureState(it) },
         onProjects = { ui.projects = true },
         onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
         onCollectSettings = { ui.settings = true },
         onSettings = { showSettings = true },
         wheelSide = prefs.wheelSide,
-        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected),
+        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected, measureHere),
     ) {
         MapScreen(
             layers = layers,
-            data = MapData(drawn, sketch),
+            data = MapData(drawn, sketch, icons),
             showAttribution = false,
             onReady = { commands = it },
             onCameraChanged = { camera = it },
@@ -322,7 +355,38 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         )
     }
 
-    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }) { showSettings = false }
+    val geoidBad = stringResource(R.string.msg_geoid_bad)
+    val pickGeoid = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    val documents = ContentDocuments(context.contentResolver)
+                    app.geoids.import(documents.open(uri), safeName(documents.info(uri)))
+                }.getOrNull()
+            }
+            if (name == null) message(geoidBad) else app.settings.prefs.value.let { p ->
+                app.settings.save(p.copy(geoid = GeoidChoice.FILE, geoidName = name))
+            }
+        }
+    }
+    val geoidFailed by app.geoids.failed.collectAsStateWithLifecycle()
+    val passwordNotice by app.gnss.passwordNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(passwordNotice) { passwordNotice?.let { message(context.getString(it)); app.gnss.passwordNoticeSeen() } }
+    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, geoidFailed = geoidFailed, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
+    if (showLicenses) LicensesDialog { showLicenses = false }
+    crash?.let { report ->
+        val noApp = stringResource(R.string.msg_no_app)
+        CrashDialog(
+            report,
+            onShare = {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+                runCatching { context.startActivity(Intent.createChooser(send, null)) }.onFailure { message(noApp) }
+                app.crashReports.shared()
+                crash = null
+            },
+            onDelete = { app.crashReports.delete(); crash = null },
+        )
+    }
     if (showLayers) {
         val notReady = stringResource(R.string.msg_map_not_ready)
         val busy = stringResource(R.string.download_busy)
@@ -335,6 +399,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                     onVisible = { l, v -> collect.updateLayer(l.copy(visible = v)) },
                     onEdit = { ui.layerEdit = LayerEdit(it) },
                     onAdd = { ui.layerEdit = LayerEdit(null) },
+                    onMove = { l, up -> collect.moveLayer(l.meta.uuid, up) },
+                    onZoom = { l ->
+                        MapData.bounds(listOf(l.copy(visible = true)), collected.features, emptyList())?.let { showLayers = false; commands?.fitBounds(it) }
+                    },
                 )
             },
             actions = LayerPanelActions(
@@ -359,12 +427,12 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                 onImport = openImport,
                 onAddOnline = { showOnline = true },
                 onCancelDownload = layersRepo::cancelDownload,
-                onResumeDownload = { download?.let { layersRepo.startDownload(it.request) } },
+                onResumeDownload = { download?.let { layersRepo.startDownload(it.request); AreaDownloadService.start(context) } },
                 onDismissDownload = layersRepo::dismissDownload,
             ),
         )
     }
-    CollectHost(ui, collect, collected) { message(it) }
+    CollectHost(ui, collect, collected, app.projectWork, onGoTo = { points -> goTo(commands, points) }) { message(it) }
     ImportHost(
         imports, importState, collected.projectName.takeIf { collected.projectUuid != null }, preview, commands,
         onMapNeeded = { showLayers = false }, message = { message(it) },
@@ -383,6 +451,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                 downloadTarget = null
                 try {
                     layersRepo.startDownload(request)
+                    AreaDownloadService.start(context)
                 } catch (e: DownloadForbiddenException) {
                     message(forbidden)
                 }
@@ -480,3 +549,12 @@ internal fun GnssSessionState.toBadge() = GnssBadgeState(
 )
 
 private data class DownloadTarget(val source: MapSource, val area: Bounds, val zoom: Int)
+
+/** Shows one place, or frames several. */
+private fun goTo(commands: MapCommands?, points: List<LatLon>) {
+    when (points.size) {
+        0 -> Unit
+        1 -> commands?.centerOn(points[0].lat, points[0].lon, MY_LOCATION_ZOOM)
+        else -> commands?.fitBounds(Bounds(points.minOf { it.lon }, points.minOf { it.lat }, points.maxOf { it.lon }, points.maxOf { it.lat }))
+    }
+}

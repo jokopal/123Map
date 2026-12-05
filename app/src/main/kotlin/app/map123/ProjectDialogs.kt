@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,11 +21,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.map123.core.designsystem.HairlineBorder
+import app.map123.core.geo.Crs
 import app.map123.core.io.ExportFormat
 import app.map123.core.io.ExportOptions
 import app.map123.core.model.AttributeField
@@ -61,11 +70,16 @@ import app.map123.core.model.FixQuality
 import app.map123.core.model.GeometryType
 import app.map123.core.model.Layer
 import app.map123.core.storage.ProjectSummary
+import app.map123.core.storage.TemplateSummary
 import app.map123.feature.collect.CollectSettings
 import app.map123.feature.collect.CollectState
+import app.map123.feature.collect.FieldEdits
 import app.map123.feature.collect.NewField
 import app.map123.feature.collect.NewLayer
 import java.text.DateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 
 /** Layer colours: distinct on maps, and none of them is the GNSS fix code by itself. */
@@ -86,7 +100,12 @@ fun ProjectsScreen(
     onRename: (String) -> Unit,
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
+    more: ProjectActions = ProjectActions(),
 ) {
+    var duplicating by remember { mutableStateOf<ProjectSummary?>(null) }
+    var templating by remember { mutableStateOf<ProjectSummary?>(null) }
+    var backingUp by remember { mutableStateOf<ProjectSummary?>(null) }
+    var templates by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<ProjectSummary?>(null) }
     var deleting by remember { mutableStateOf<ProjectSummary?>(null) }
@@ -106,24 +125,67 @@ fun ProjectsScreen(
                             RadioButton(p.uuid == openUuid, onClick = null, modifier = Modifier.padding(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(p.updatedAt)), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(p.updatedAt)) + " · " + stringResource(R.string.project_counts, p.featureCount, p.trackCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
-                            if (p.uuid == openUuid) {
-                                IconButton(onClick = { renaming = p }) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_rename)) }
+                            Box {
+                                var menu by remember { mutableStateOf(false) }
+                                IconButton({ menu = true }, Modifier.testTag("project_menu_${p.name}")) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.action_more)) }
+                                DropdownMenu(menu, { menu = false }) {
+                                    @Composable
+                                    fun item(label: Int, tag: String, run: () -> Unit) =
+                                        DropdownMenuItem({ Text(stringResource(label)) }, { menu = false; run() }, Modifier.testTag(tag))
+                                    if (p.uuid == openUuid) {
+                                        item(R.string.action_rename, "project_rename") { renaming = p }
+                                        item(R.string.project_attributes, "project_attributes") { more.onAttributes() }
+                                    }
+                                    item(R.string.project_duplicate, "project_duplicate") { duplicating = p }
+                                    item(R.string.project_backup, "project_backup") { backingUp = p }
+                                    item(R.string.project_to_template, "project_to_template") { templating = p }
+                                    item(R.string.action_remove, "project_delete") { deleting = p }
+                                }
                             }
-                            IconButton(onClick = { deleting = p }) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_remove)) }
                         }
                     }
                 }
                 HorizontalDivider()
-                OutlinedButton(onClick = { creating = true }, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).testTag("project_new")) {
+                OutlinedButton(onClick = { creating = true }, Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp).testTag("project_new")) {
                     Icon(Icons.Outlined.Add, null)
                     Text(stringResource(R.string.project_new), Modifier.padding(start = 8.dp))
+                }
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(more.onRestore, Modifier.testTag("project_restore")) { Text(stringResource(R.string.project_restore)) }
+                    TextButton({ templates = true }, Modifier.testTag("project_templates")) { Text(stringResource(R.string.templates_title)) }
                 }
             }
         }
     }
-    if (creating) NewProjectDialog(onCreate = { n, l -> creating = false; onCreate(n, l) }, onDismiss = { creating = false })
+    if (creating) {
+        NewProjectDialog(
+            more.templates,
+            onCreate = { n, start -> creating = false; if (start is Start.From) more.onCreateFrom(start.id, n) else onCreate(n, start == Start.Layers) },
+            onDismiss = { creating = false },
+        )
+    }
+    duplicating?.let { p ->
+        NameDialog(stringResource(R.string.project_duplicate), stringResource(R.string.project_copy_name, p.name), { duplicating = null; more.onDuplicate(p.uuid, it) }, { duplicating = null })
+    }
+    templating?.let { p -> NameDialog(stringResource(R.string.project_to_template), p.name, { templating = null; more.onSaveTemplate(p.uuid, it) }, { templating = null }) }
+    backingUp?.let { p ->
+        AlertDialog(
+            onDismissRequest = { backingUp = null },
+            title = { Text(stringResource(R.string.project_backup)) },
+            text = { Text(stringResource(R.string.project_backup_note, p.name)) },
+            confirmButton = {
+                TextButton({ backingUp = null; more.onBackup(p.uuid, true) }, Modifier.testTag("backup_folder")) { Text(stringResource(R.string.export_folder)) }
+                TextButton({ backingUp = null; more.onBackup(p.uuid, false) }, Modifier.testTag("backup_share")) { Text(stringResource(R.string.export_share)) }
+            },
+            dismissButton = { TextButton({ backingUp = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    if (templates) TemplatesDialog(more, onClose = { templates = false })
     renaming?.let { p -> NameDialog(stringResource(R.string.action_rename), p.name, onOk = { renaming = null; onRename(it) }, onDismiss = { renaming = null }) }
     deleting?.let { p ->
         AlertDialog(
@@ -138,20 +200,77 @@ fun ProjectsScreen(
     }
 }
 
+/** The less used actions of the projects screen. */
+class ProjectActions(
+    val templates: List<TemplateSummary> = emptyList(),
+    val onAttributes: () -> Unit = {},
+    val onDuplicate: (uuid: String, name: String) -> Unit = { _, _ -> },
+    val onBackup: (uuid: String, toFolder: Boolean) -> Unit = { _, _ -> },
+    val onRestore: () -> Unit = {},
+    val onSaveTemplate: (uuid: String, name: String) -> Unit = { _, _ -> },
+    val onCreateFrom: (templateId: String, name: String) -> Unit = { _, _ -> },
+    val onImportTemplate: () -> Unit = {},
+    val onShareTemplate: (String) -> Unit = {},
+    val onDeleteTemplate: (String) -> Unit = {},
+)
+
+/** What a new project starts with. */
+private sealed interface Start {
+    data object Layers : Start
+
+    data object Empty : Start
+
+    data class From(val id: String) : Start
+}
+
 @Composable
-private fun NewProjectDialog(onCreate: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun TemplatesDialog(actions: ProjectActions, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.templates_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("templates")) {
+                if (actions.templates.isEmpty()) Text(stringResource(R.string.templates_empty))
+                actions.templates.forEach { t ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.template_counts, t.layerCount, t.attributeCount), style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton({ actions.onShareTemplate(t.id) }, Modifier.testTag("template_share_${t.name}")) { Icon(Icons.Outlined.Share, stringResource(R.string.export_share)) }
+                        IconButton({ actions.onDeleteTemplate(t.id) }, Modifier.testTag("template_delete_${t.name}")) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_remove)) }
+                    }
+                }
+                TextButton(actions.onImportTemplate, Modifier.testTag("template_import")) { Text(stringResource(R.string.template_import)) }
+            }
+        },
+        confirmButton = { TextButton(onClose) { Text(stringResource(R.string.action_close)) } },
+    )
+}
+
+@Composable
+private fun NewProjectDialog(templates: List<TemplateSummary>, onCreate: (String, Start) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
-    var withLayers by remember { mutableStateOf(true) }
+    var start by remember { mutableStateOf<Start>(Start.Layers) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.project_new)) },
         text = {
             Column {
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.form_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("project_name"))
-                CheckRow(stringResource(R.string.project_default_layers), withLayers) { withLayers = it }
+                val starts = listOf(Start.Layers to stringResource(R.string.project_default_layers), Start.Empty to stringResource(R.string.project_start_empty)) +
+                    templates.map { Start.From(it.id) to stringResource(R.string.project_start_template, it.name) }
+                Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    starts.forEach { (s, label) ->
+                        Row(Modifier.fillMaxWidth().clickable { start = s }.testTag("start_$label"), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(start == s, onClick = null, modifier = Modifier.padding(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim(), withLayers) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("project_create")) { Text(stringResource(R.string.action_create)) } },
+        confirmButton = { TextButton(onClick = { onCreate(name.trim(), start) }, enabled = name.isNotBlank(), modifier = Modifier.testTag("project_create")) { Text(stringResource(R.string.action_create)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
@@ -178,16 +297,23 @@ internal fun CheckRow(text: String, checked: Boolean, modifier: Modifier = Modif
 
 // ---- data layers ----
 
-/** Project layers inside the layer panel. */
+/** Project layers inside the layer panel, topmost first, under their group names. */
 @Composable
-fun DataLayersSection(state: CollectState, onVisible: (Layer, Boolean) -> Unit, onEdit: (Layer) -> Unit, onAdd: () -> Unit) {
+fun DataLayersSection(
+    state: CollectState, onVisible: (Layer, Boolean) -> Unit, onEdit: (Layer) -> Unit, onAdd: () -> Unit,
+    onMove: (Layer, up: Boolean) -> Unit = { _, _ -> }, onZoom: (Layer) -> Unit = {},
+) {
     if (state.projectUuid == null) return
     Column(Modifier.testTag("data_layers")) {
         Text(
             stringResource(R.string.layers_data), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        state.layers.forEach { l ->
+        val top = state.layers.asReversed()
+        top.forEachIndexed { i, l ->
+            if (l.group.isNotEmpty() && l.group != top.getOrNull(i - 1)?.group) {
+                Text(l.group, Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.labelLarge)
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(l.visible, { onVisible(l, it) }, Modifier.testTag("layer_visible_${l.name}"))
                 Box(Modifier.size(14.dp).background(Color(l.color), CircleShape).border(HairlineBorder, CircleShape))
@@ -198,6 +324,11 @@ fun DataLayersSection(state: CollectState, onVisible: (Layer, Boolean) -> Unit, 
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton({ onZoom(l) }, Modifier.size(40.dp).testTag("layer_zoom_${l.name}"), enabled = state.features[l.meta.uuid].orEmpty().isNotEmpty()) {
+                    Icon(Icons.Outlined.ZoomOutMap, stringResource(R.string.layer_zoom))
+                }
+                IconButton({ onMove(l, true) }, Modifier.size(40.dp).testTag("layer_up_${l.name}"), enabled = i > 0) { Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.layer_up)) }
+                IconButton({ onMove(l, false) }, Modifier.size(40.dp).testTag("layer_down_${l.name}"), enabled = i < top.lastIndex) { Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.layer_down)) }
                 IconButton(onClick = { onEdit(l) }, Modifier.testTag("layer_edit_${l.name}")) { Icon(Icons.Outlined.Edit, stringResource(R.string.layer_edit)) }
             }
         }
@@ -216,14 +347,19 @@ fun LayerEditor(
     layer: Layer?,
     fields: List<AttributeField>,
     onCreate: (NewLayer) -> Unit,
-    onUpdate: (Layer, List<NewField>) -> Unit,
+    onUpdate: (Layer, FieldEdits) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    /** Lets the user pick an image; the callback gets a stored symbol. */
+    onPickSymbol: ((ByteArray) -> Unit) -> Unit = {},
 ) {
     var name by remember { mutableStateOf(layer?.name ?: "") }
     var type by remember { mutableStateOf(layer?.geometryType ?: GeometryType.POINT) }
     var color by remember { mutableStateOf(layer?.color ?: LAYER_COLORS.first()) }
+    var look by remember { mutableStateOf(layer) }
     val added = remember { mutableStateListOf<NewField>() }
+    val kept = remember { mutableStateListOf<AttributeField>().apply { addAll(fields) } }
+    var editingField by remember { mutableStateOf<AttributeField?>(null) }
     var addingField by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     AlertDialog(
@@ -248,10 +384,18 @@ fun LayerEditor(
                         ) { if (c == color) Icon(Icons.Outlined.Check, null, tint = Color.White) }
                     }
                 }
+                look?.let { l -> LayerLook(l, fields, onPickSymbol) { look = it } }
                 Text(stringResource(R.string.layer_fields), style = MaterialTheme.typography.labelLarge)
-                (fields.map { it.name to it.type } + added.map { it.name to it.type }).forEach { (n, t) ->
-                    Text("• $n · ${attributeTypeName(t)}", style = MaterialTheme.typography.bodyMedium)
+                kept.forEachIndexed { i, f ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${f.name} · ${attributeTypeName(f.type)}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        IconButton({ kept.add(i - 1, kept.removeAt(i)) }, Modifier.size(40.dp).testTag("field_up_${f.name}"), enabled = i > 0) { Icon(Icons.Outlined.ArrowUpward, stringResource(R.string.layer_up)) }
+                        IconButton({ editingField = f }, Modifier.size(40.dp).testTag("field_edit_${f.name}")) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_rename)) }
+                        IconButton({ kept.removeAt(i) }, Modifier.size(40.dp).testTag("field_delete_${f.name}")) { Icon(Icons.Outlined.Delete, stringResource(R.string.action_remove)) }
+                    }
                 }
+                added.forEach { Text("${it.name} · ${attributeTypeName(it.type)}", style = MaterialTheme.typography.bodyMedium) }
+                if (kept.size < fields.size) Text(stringResource(R.string.field_delete_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { addingField = true }, modifier = Modifier.testTag("field_add")) { Text(stringResource(R.string.field_new)) }
                 if (layer != null) {
                     TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.layer_delete), color = MaterialTheme.colorScheme.error) }
@@ -262,13 +406,19 @@ fun LayerEditor(
             TextButton(
                 onClick = {
                     if (layer == null) onCreate(NewLayer(name.trim(), type, color, added.toList()))
-                    else onUpdate(layer.copy(name = name.trim(), color = color, fillColor = fillOf(color)), added.toList())
+                    else onUpdate((look ?: layer).let { it.copy(name = name.trim(), color = color, fillColor = (color and 0x00FFFFFF) or (it.fillColor and 0xFF000000.toInt())) }, fieldEdits(fields, kept, added))
                 },
                 enabled = name.isNotBlank(), modifier = Modifier.testTag("layer_save"),
             ) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+    editingField?.let { f ->
+        FieldDialog(
+            onAdd = { n -> kept.indexOfFirst { it.meta.uuid == f.meta.uuid }.takeIf { it >= 0 }?.let { kept[it] = kept[it].copy(name = n.name, choices = n.choices) }; editingField = null },
+            onDismiss = { editingField = null }, initial = f,
+        )
+    }
     if (addingField) FieldDialog(onAdd = { added += it; addingField = false }, onDismiss = { addingField = false })
     if (confirmDelete) {
         AlertDialog(
@@ -294,23 +444,32 @@ private fun attributeTypeName(t: AttributeType): String = stringResource(
     },
 )
 
+/** What changed between the stored [fields] and the ones [kept], in their new order. */
+internal fun fieldEdits(fields: List<AttributeField>, kept: List<AttributeField>, added: List<NewField>): FieldEdits {
+    val before = fields.associateBy { it.meta.uuid }
+    val survivors = fields.filter { f -> kept.any { it.meta.uuid == f.meta.uuid } }
+    // Renumber only when the order itself changed.
+    val ordered = if (kept.map { it.meta.uuid } == survivors.map { it.meta.uuid }) kept else kept.mapIndexed { i, f -> f.copy(order = i) }
+    return FieldEdits(added.toList(), ordered.filter { it != before[it.meta.uuid] }, fields.map { it.meta.uuid } - kept.map { it.meta.uuid }.toSet())
+}
+
 /** Options are typed separated by commas or new lines. */
 internal fun parseChoices(text: String): List<String> = text.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FieldDialog(onAdd: (NewField) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(AttributeType.TEXT) }
-    var choices by remember { mutableStateOf("") }
+private fun FieldDialog(onAdd: (NewField) -> Unit, onDismiss: () -> Unit, initial: AttributeField? = null) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var type by remember { mutableStateOf(initial?.type ?: AttributeType.TEXT) }
+    var choices by remember { mutableStateOf(initial?.choices.orEmpty().joinToString("\n")) }
     val needsChoices = type == AttributeType.OPTIONS || type == AttributeType.CHECKLIST
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.field_new)) },
+        title = { Text(initial?.name ?: stringResource(R.string.field_new)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.form_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("field_name"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (initial == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AttributeType.entries.forEach { t -> FilterChip(type == t, { type = t }, { Text(attributeTypeName(t)) }, Modifier.testTag("field_type_${t.name}")) }
                 }
                 if (needsChoices) {
@@ -322,7 +481,7 @@ private fun FieldDialog(onAdd: (NewField) -> Unit, onDismiss: () -> Unit) {
             TextButton(
                 onClick = { onAdd(NewField(name.trim(), type, if (needsChoices) parseChoices(choices) else emptyList())) },
                 enabled = name.isNotBlank() && (!needsChoices || parseChoices(choices).isNotEmpty()), modifier = Modifier.testTag("field_ok"),
-            ) { Text(stringResource(R.string.action_add)) }
+            ) { Text(stringResource(if (initial == null) R.string.action_add else R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
@@ -385,13 +544,26 @@ internal fun parseSettings(antenna: String, minFix: FixQuality, epochs: String, 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExportDialog(layers: List<Layer>, hasTracks: Boolean, onExport: (ExportFormat, ExportOptions, toFolder: Boolean) -> Unit, onDismiss: () -> Unit) {
+fun ExportDialog(
+    layers: List<Layer>, hasTracks: Boolean, onExport: (ExportFormat, ExportOptions, toFolder: Boolean) -> Unit, onDismiss: () -> Unit,
+    defaultEpsg: Int = 4326, now: () -> Long = System::currentTimeMillis,
+) {
     var format by remember { mutableStateOf(ExportFormat.KMZ) }
     val chosen = remember { mutableStateListOf<String>().apply { addAll(layers.map { it.meta.uuid }) } }
     var tracks by remember { mutableStateOf(hasTracks) }
     var media by remember { mutableStateOf(true) }
-    val ok = chosen.isNotEmpty() || tracks
-    fun go(folder: Boolean) = onExport(format, ExportOptions(chosen.toSet(), tracks, media), folder)
+    var epsg by remember { mutableStateOf(defaultEpsg) }
+    var pickingCrs by remember { mutableStateOf(false) }
+    var span by remember { mutableStateOf(TimeSpan.ALL) }
+    var from by remember { mutableStateOf("") }
+    var to by remember { mutableStateOf("") }
+    val range = timeRange(span, from, to, now())
+    val ok = (chosen.isNotEmpty() || tracks) && range != null
+    val projected = format == ExportFormat.SHAPEFILE || format == ExportFormat.GEOPACKAGE || format == ExportFormat.CSV
+    fun go(folder: Boolean) {
+        val (a, b) = range ?: return
+        onExport(format, ExportOptions(chosen.toSet(), tracks, media, if (projected) epsg else 4326, a, b), folder)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.export_title)) },
@@ -405,7 +577,21 @@ fun ExportDialog(layers: List<Layer>, hasTracks: Boolean, onExport: (ExportForma
                 }
                 if (hasTracks) CheckRow(stringResource(R.string.export_tracks), tracks) { tracks = it }
                 CheckRow(stringResource(R.string.export_media), media) { media = it }
-                Text(stringResource(R.string.export_crs_note), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.export_time), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TimeSpan.entries.forEach { s -> FilterChip(span == s, { span = s }, { Text(stringResource(s.label)) }, Modifier.testTag("export_time_${s.name}")) }
+                }
+                if (span == TimeSpan.CUSTOM) {
+                    OutlinedTextField(from, { from = it }, Modifier.fillMaxWidth().testTag("export_from"), label = { Text(stringResource(R.string.export_from)) }, singleLine = true, isError = from.isNotBlank() && parseDay(from) == null)
+                    OutlinedTextField(to, { to = it }, Modifier.fillMaxWidth().testTag("export_to"), label = { Text(stringResource(R.string.export_to)) }, singleLine = true, isError = to.isNotBlank() && parseDay(to) == null)
+                }
+                if (projected) {
+                    Text(stringResource(R.string.set_crs), style = MaterialTheme.typography.labelLarge)
+                    TextButton({ pickingCrs = true }, Modifier.testTag("export_crs")) { Text(crsLabel(epsg)) }
+                    if (Crs.byEpsg(epsg)?.datumAssumed == true) Text(stringResource(R.string.export_datum_note), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(stringResource(R.string.export_crs_note), style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
@@ -414,6 +600,29 @@ fun ExportDialog(layers: List<Layer>, hasTracks: Boolean, onExport: (ExportForma
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+    if (pickingCrs) CrsPickerDialog(epsg, { epsg = it; pickingCrs = false }) { pickingCrs = false }
+}
+
+/** Which features and tracks by the time of their first vertex (E-03). */
+enum class TimeSpan(val label: Int) { ALL(R.string.time_all), TODAY(R.string.time_today), WEEK(R.string.time_week), CUSTOM(R.string.time_custom) }
+
+/** Local calendar day, "2026-11-29". */
+internal fun parseDay(text: String): LocalDate? = runCatching { LocalDate.parse(text.trim()) }.getOrNull()
+
+/** First and last millisecond, null ends are open; null when the typed days make no sense. */
+internal fun timeRange(span: TimeSpan, from: String, to: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<Long?, Long?>? {
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    fun start(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+    return when (span) {
+        TimeSpan.ALL -> null to null
+        TimeSpan.TODAY -> start(today) to null
+        TimeSpan.WEEK -> start(today.minusDays(6)) to null
+        TimeSpan.CUSTOM -> {
+            val a = if (from.isBlank()) null else parseDay(from) ?: return null
+            val b = if (to.isBlank()) null else parseDay(to) ?: return null
+            if (a == null && b == null || a != null && b != null && b < a) null else a?.let(::start) to b?.let { start(it.plusDays(1)) - 1 }
+        }
+    }
 }
 
 private fun formatName(f: ExportFormat): String = when (f) {

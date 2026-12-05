@@ -1,8 +1,11 @@
 package app.map123.core.io
 
+import app.map123.core.geo.Crs
 import app.map123.core.storage.MEDIA_DIR
 import app.map123.core.storage.ProjectDb
+import app.map123.core.storage.WGS84_SRS_ID
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -26,20 +29,49 @@ enum class ExportFormat {
 /**
  * [layerUuids] null exports every live layer. With [includeMedia], formats that cannot embed media get a
  * `<project>_media.zip` next to them (media/ paths as stored in the attributes); KMZ embeds them instead.
+ *
+ * [epsg] is the target CRS of SHAPEFILE, GEOPACKAGE and CSV; the other formats are WGS84 by definition. CSV keeps its
+ * lat/lon columns and gets x/y columns next to them. [from] and [to] (epoch milliseconds, inclusive) choose the
+ * features and tracks whose first vertex lies in that range, whole; without vertices the creation time counts.
  */
 data class ExportOptions(
     val layerUuids: Set<String>? = null,
     val includeTracks: Boolean = true,
     val includeMedia: Boolean = false,
+    val epsg: Int = WGS84_SRS_ID,
+    val from: Long? = null,
+    val to: Long? = null,
 )
 
+enum class ExportError {
+    /** The chosen CRS is not one [Crs] knows. */
+    CRS_UNSUPPORTED,
+
+    /** [ExportException.count] features or tracks have vertices outside the range of the chosen CRS. Nothing was written. */
+    OUTSIDE_CRS,
+}
+
+class ExportException(val error: ExportError, val detail: String, val count: Int = 0) : IOException("$error $detail $count")
+
 /**
- * Export of one project (E-01, E-03) in WGS84 (EPSG:4326). Soft-deleted layers, features, vertices and values are
- * never exported. Pure Kotlin, no GDAL. Run off the main thread.
+ * Export of one project (E-01, E-03). Soft-deleted layers, features, vertices, fields and values are never exported.
+ * Pure Kotlin, no GDAL. Run off the main thread.
  */
 object Exporter {
-    /** Writes the export into [outDir] (created if needed, same-named files replaced) and returns the files to share. */
+    private val PROJECTED_FORMATS = setOf(ExportFormat.SHAPEFILE, ExportFormat.GEOPACKAGE, ExportFormat.CSV)
+
+    /**
+     * Writes the export into [outDir] (created if needed, same-named files replaced) and returns the files to share.
+     * Throws [ExportException] when the target CRS cannot be used.
+     */
     fun export(db: ProjectDb, format: ExportFormat, options: ExportOptions, outDir: File): List<File> {
+        val epsg = if (format in PROJECTED_FORMATS) options.epsg else WGS84_SRS_ID
+        if (Crs.byEpsg(epsg) == null) throw ExportException(ExportError.CRS_UNSUPPORTED, "EPSG:$epsg")
+        val tables by lazy { loadTables(db, options, epsg) }
+        if (epsg != WGS84_SRS_ID) {
+            val outside = tables.sumOf { t -> t.rows.count { r -> r.vertices.any { Crs.fromWgs84(epsg, it.lat, it.lon) == null } } }
+            if (outside > 0) throw ExportException(ExportError.OUTSIDE_CRS, "EPSG:$epsg", outside)
+        }
         outDir.mkdirs()
         val base = safeFileName(db.project.name, "project")
         val usedNames = mutableSetOf<String>()
@@ -47,12 +79,11 @@ object Exporter {
 
         if (format == ExportFormat.GEOPACKAGE) {
             val out = fileFor(base, "gpkg")
-            db.writeCleanCopy(out, options.layerUuids, options.includeTracks)
-            val media = if (options.includeMedia) mediaZip(loadTables(db, options.layerUuids, false), fileFor("${base}_media", "zip")) else null
+            db.writeCleanCopy(out, options.layerUuids, options.includeTracks, options.from, options.to, epsg)
+            val media = if (options.includeMedia) mediaZip(tables, fileFor("${base}_media", "zip")) else null
             return listOfNotNull(out, media)
         }
 
-        val tables = loadTables(db, options.layerUuids, options.includeTracks)
         val files = when (format) {
             ExportFormat.GEOJSON -> tables.map { t -> fileFor(t.name, "geojson").also { f -> f.bufferedWriter().use { GeoJsonWriter.write(t, it) } } }
             ExportFormat.CSV -> tables.map { t -> fileFor(t.name, "csv").also { f -> f.bufferedWriter().use { CsvWriter.write(t, it) } } }
@@ -66,7 +97,15 @@ object Exporter {
             ExportFormat.GEOPACKAGE -> error("handled above")
         }
         val media = if (options.includeMedia && format != ExportFormat.KMZ) mediaZip(tables, fileFor("${base}_media", "zip")) else null
-        return files + listOfNotNull(media)
+        val note = if (epsg != WGS84_SRS_ID) fileFor("${base}_crs", "txt").also { it.writeText(crsNote(epsg)) } else null
+        return files + listOfNotNull(note, media)
+    }
+
+    /** What was done to the coordinates (K-05); a GeoPackage carries it inside. */
+    private fun crsNote(epsg: Int): String {
+        val crs = Crs.byEpsg(epsg)!!
+        val datum = if (crs.datumAssumed) "\nThe datum was taken as WGS 84: no datum or epoch transformation was applied.\n" else "\n"
+        return "EPSG:$epsg ${crs.name}\nConverted from WGS 84 (EPSG:4326) as stored by 123Map.$datum\n${Crs.wkt(epsg)}\n"
     }
 
     private fun writeKmz(projectName: String, tables: List<ExportTable>, includeMedia: Boolean, dest: File) {

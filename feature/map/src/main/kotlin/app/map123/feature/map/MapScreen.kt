@@ -44,13 +44,26 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.rasterOpacity
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
+import org.maplibre.android.style.layers.PropertyFactory.textJustify
+import org.maplibre.android.style.layers.PropertyFactory.textRadialOffset
+import org.maplibre.android.style.layers.PropertyFactory.textSize
+import org.maplibre.android.style.layers.PropertyFactory.textVariableAnchor
 import org.maplibre.android.style.layers.PropertyFactory.visibility
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -90,6 +103,7 @@ fun MapScreen(
                     setAttributionMargins(0, 0, (4 * density).toInt(), (2 * density).toInt())
                 }
                 holder.map = map
+                holder.density = density
                 holder.emitCamera = {
                     val cp = map.cameraPosition
                     cp.target?.latitude?.let { lat -> currentOnCamera(CameraInfo(lat, cp.zoom, cp.bearing, metersPerPixel(lat, cp.zoom))) }
@@ -162,6 +176,7 @@ private class MapHolder {
     private var latest: MapLayers? = null
     private var data = MapData()
     private var shown: MapData? = null
+    var density = 1f
 
     fun update(layers: MapLayers) {
         latest = layers
@@ -176,6 +191,7 @@ private class MapHolder {
 
     private fun applyData(style: Style) {
         if (!style.isFullyLoaded) return
+        for (icon in data.icons) if (style.getImage(icon.key) == null) style.addImage(icon.key, icon.bitmap(density))
         if (shown?.features != data.features) style.getSourceAs<GeoJsonSource>(DATA_SOURCE)?.setGeoJson(data.features)
         if (shown?.sketch != data.sketch) style.getSourceAs<GeoJsonSource>(SKETCH_SOURCE)?.setGeoJson(data.sketch)
         shown = data
@@ -268,6 +284,7 @@ private class MapHolder {
 private const val DATA_SOURCE = "app-data"
 private const val SKETCH_SOURCE = "app-sketch"
 private val DATA_LAYERS = arrayOf("app-data-point", "app-data-line", "app-data-fill")
+private val LABEL_FONT = arrayOf("map")
 
 /** Collected features, then the sketch being collected, above every raster layer and below the position dot. */
 private fun addDataLayers(style: Style) {
@@ -288,14 +305,28 @@ private fun addDataLayers(style: Style) {
                 lineJoin(Property.LINE_JOIN_ROUND),
             ),
         )
-        style.addLayer(
-            CircleLayer("$prefix-point", source).withProperties(
-                circleRadius(if (source == DATA_SOURCE) 6f else 4f),
-                circleColor(color(MapData.COLOR)),
-                circleStrokeColor(android.graphics.Color.WHITE),
-                circleStrokeWidth(1.5f),
-            ).withFilter(isPoint),
-        )
+        if (source == DATA_SOURCE) {
+            style.addLayer(
+                SymbolLayer("$prefix-point", source).withProperties(
+                    iconImage(Expression.get(MapData.ICON)), iconAllowOverlap(true), iconIgnorePlacement(true),
+                ).withFilter(isPoint),
+            )
+            // Labels last and allowed to give way to each other; the symbols always stay.
+            style.addLayer(
+                SymbolLayer("$prefix-label", source).withProperties(
+                    textField(Expression.get(MapData.LABEL)), textFont(LABEL_FONT), textSize(13f),
+                    textColor(android.graphics.Color.BLACK), textHaloColor(android.graphics.Color.WHITE), textHaloWidth(1.6f),
+                    textVariableAnchor(arrayOf(Property.TEXT_ANCHOR_LEFT, Property.TEXT_ANCHOR_RIGHT, Property.TEXT_ANCHOR_TOP, Property.TEXT_ANCHOR_BOTTOM)),
+                    textRadialOffset(0.9f), textJustify(Property.TEXT_JUSTIFY_AUTO),
+                ).withFilter(Expression.has(MapData.LABEL)),
+            )
+        } else {
+            style.addLayer(
+                CircleLayer("$prefix-point", source).withProperties(
+                    circleRadius(4f), circleColor(color(MapData.COLOR)), circleStrokeColor(android.graphics.Color.WHITE), circleStrokeWidth(1.5f),
+                ).withFilter(isPoint),
+            )
+        }
     }
 }
 

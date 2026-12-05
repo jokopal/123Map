@@ -3,6 +3,7 @@ package app.map123
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
@@ -29,9 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.map123.core.designsystem.Tokens
+import app.map123.core.io.ExportException
 import app.map123.core.model.AttributeType
 import app.map123.core.model.GeometryType
+import app.map123.core.model.LatLon
 import app.map123.core.model.Layer
+import app.map123.core.storage.ProjectDb
+import app.map123.core.storage.TemplateSummary
 import app.map123.feature.collect.CollectController
 import app.map123.feature.collect.CollectEvent
 import app.map123.feature.collect.CollectMessage
@@ -41,6 +46,7 @@ import app.map123.feature.collect.NewLayer
 import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.MapHit
 import app.map123.feature.map.OverlayHit
+import app.map123.feature.map.PointIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,24 +63,29 @@ internal data class LayerEdit(val layer: Layer?)
 
 /** Which collection UI is showing. The saved part survives rotation and the trip to the camera app. */
 @Stable
-internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form: FeatureRef? = null, capture: List<String>? = null) {
+internal class CollectUi(
+    panel: Boolean = false, tapMode: Boolean = false, form: FeatureRef? = null, capture: List<String>? = null, measure: MeasureState? = null,
+) {
     var panel by mutableStateOf(panel)
     var tapMode by mutableStateOf(tapMode)
     var form by mutableStateOf(form)
 
     /** Media being captured: layer, feature, field, path relative to media/. */
     var capture by mutableStateOf(capture)
+    var measure by mutableStateOf(measure)
+    var search by mutableStateOf(false)
     var mapEdit by mutableStateOf<MapEdit?>(null)
     var projects by mutableStateOf(false)
     var settings by mutableStateOf(false)
     var export by mutableStateOf(false)
+    var attributes by mutableStateOf(false)
     var layerEdit by mutableStateOf<LayerEdit?>(null)
     var confirmStopTrack by mutableStateOf(false)
 
     /** Overlay features whose attributes are shown. */
     var identify by mutableStateOf<List<OverlayHit>>(emptyList())
 
-    /** Routes a map tap: pending vertex edit, then tap mode, then the project feature under the finger, then overlay features. */
+    /** Routes a map tap: pending vertex edit, then measuring, then tap mode, then the project feature under the finger, then overlay features. */
     fun onMapClick(c: CollectController, lat: Double, lon: Double, hits: List<MapHit>, overlays: List<OverlayHit> = emptyList()) {
         val edit = mapEdit
         when {
@@ -83,6 +94,7 @@ internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form:
                 if (edit.insert) c.insertVertexAfter(edit.ref, edit.vertex, lat, lon) else c.moveVertex(edit.ref, edit.vertex, lat, lon)
                 form = edit.ref
             }
+            measure != null -> measure = measure?.let { it.copy(points = it.points + LatLon(lat, lon)) }
             panel && tapMode -> c.addManual(lat, lon)
             c.state.value.open == null -> {
                 val hit = hits.firstOrNull()
@@ -101,14 +113,14 @@ internal class CollectUi(panel: Boolean = false, tapMode: Boolean = false, form:
     companion object {
         val Saver = listSaver<CollectUi, String>(
             save = { u ->
-                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "") + (u.capture ?: emptyList())
+                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "", u.projects.toString()) + (u.capture ?: emptyList())
             },
             restore = { l ->
                 CollectUi(
                     l[0].toBoolean(), l[1].toBoolean(),
                     if (l[2].isEmpty()) null else FeatureRef(l[2], l[3]),
-                    l.drop(4).takeIf { it.size == 4 },
-                )
+                    l.drop(6).takeIf { it.size == 4 }, MeasureState.decode(l[4]),
+                ).also { it.projects = l[5].toBoolean() }
             },
         )
     }
@@ -119,12 +131,15 @@ internal fun rememberCollectUi(): CollectUi = rememberSaveable(saver = CollectUi
 
 /** The docked panel for the current mode, or null to show the tool wheel. */
 @Composable
-internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectState): (@Composable () -> Unit)? {
+internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectState, onHere: () -> Unit = {}): (@Composable () -> Unit)? {
     val edit = ui.mapEdit
     return when {
         edit != null -> ({
             MapPrompt(stringResource(if (edit.insert) R.string.tap_new_vertex else R.string.tap_new_position)) { ui.mapEdit = null; ui.form = edit.ref }
         })
+        ui.measure != null -> ui.measure?.let { m ->
+            { MeasurePanel(m, { ui.measure = it }, onHere, { ui.measure = null }) }
+        }
         ui.panel && state.activeLayer != null -> ({
             CollectPanel(
                 state, ui.tapMode,
@@ -150,7 +165,9 @@ internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectSta
 
 /** Dialogs, launchers and messages of the collection UI. */
 @Composable
-internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectState, message: (String) -> Unit) {
+internal fun CollectHost(
+    ui: CollectUi, c: CollectController, state: CollectState, work: ProjectWork, onGoTo: (List<LatLon>) -> Unit, message: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val say by rememberUpdatedState(message)
@@ -166,13 +183,39 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             }
         }
     }
-    BackHandler(enabled = ui.mapEdit != null || ui.panel) {
-        if (ui.mapEdit != null) ui.mapEdit = null else { ui.panel = false; ui.tapMode = false }
+    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null) {
+        when {
+            ui.mapEdit != null -> ui.mapEdit = null
+            ui.measure != null -> ui.measure = null
+            else -> { ui.panel = false; ui.tapMode = false }
+        }
     }
 
     val noApp = stringResource(R.string.msg_no_app)
     val failed = stringResource(R.string.msg_export_failed)
     val saved = stringResource(R.string.msg_export_saved)
+
+    val outside = stringResource(R.string.msg_export_outside)
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val files = work.forFolder
+        work.forFolder = emptyList()
+        if (tree != null && files.isNotEmpty()) scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { saveToFolder(context, tree, files) } }
+            say(r.fold({ saved.format(it) }, { failed }))
+        }
+    }
+    // Always registered: a document picked while the activity was recreated still arrives.
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) work.restore(uri) }
+    val importTemplate = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) work.importTemplate(uri, LAYER_COLORS.first()) }
+    LaunchedEffect(work) {
+        work.events.collect { e ->
+            when (e) {
+                is ProjectWork.Event.Say -> say(if (e.arg == null) context.getString(e.text) else context.getString(e.text, e.arg))
+                is ProjectWork.Event.Share -> runCatching { context.startActivity(shareIntent(context, e.files)) }.onFailure { say(noApp) }
+                is ProjectWork.Event.ToFolder -> runCatching { pickFolder.launch(null) }.onFailure { work.forFolder = emptyList(); say(noApp) }
+            }
+        }
+    }
 
     // ---- media ----
     fun captured(ok: Boolean) {
@@ -248,6 +291,15 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
 
     if (ui.identify.isNotEmpty()) OverlayInfoDialog(ui.identify) { ui.identify = emptyList() }
 
+    if (ui.search) {
+        FeatureSearchScreen(
+            state,
+            onOpen = { ui.search = false; ui.form = it },
+            onGoTo = { ui.search = false; onGoTo(it) },
+            onClose = { ui.search = false },
+        )
+    }
+
     // ---- projects, layers, settings ----
     if (ui.projects) {
         LaunchedEffect(Unit) { c.refreshProjects() }
@@ -259,7 +311,39 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             onRename = { c.renameProject(it) },
             onDelete = { c.deleteProject(it) },
             onClose = { ui.projects = false },
+            more = run {
+                LaunchedEffect(Unit) { work.refreshTemplates() }
+                val list by work.templateList.collectAsStateWithLifecycle()
+                projectActions(
+                    ui, c, work, list, pickFolder = { pickFolder.launch(null) },
+                    launch = { block -> runCatching(block).onFailure { say(noApp) } },
+                    restore = { restore.launch(arrayOf("*/*")) }, importTemplate = { importTemplate.launch(arrayOf("*/*")) },
+                )
+            },
         )
+    }
+    if (ui.attributes) {
+        ProjectAttributesDialog(state.attributes, onSave = { c.saveAttributes(it); ui.attributes = false }, onDismiss = { ui.attributes = false })
+    }
+    // A new project from a template asks for its required attributes, once.
+    var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.projectUuid) {
+        if (state.projectUuid != null && state.projectUuid != asked) {
+            asked = state.projectUuid
+            if (state.attributes.any { it.required && it.value.isBlank() }) ui.attributes = true
+        }
+    }
+    var symbolPicked by remember { mutableStateOf<((ByteArray) -> Unit)?>(null) }
+    val badImage = stringResource(R.string.msg_not_an_image)
+    val pickSymbol = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val use = symbolPicked
+        symbolPicked = null
+        if (uri != null && use != null) scope.launch {
+            val symbol = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_SYMBOL_BYTES) } }.getOrNull()?.let(PointIcon::symbolFrom)
+            }
+            if (symbol != null) use(symbol) else say(badImage)
+        }
     }
     ui.layerEdit?.let { e ->
         LayerEditor(
@@ -268,6 +352,10 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             onUpdate = { l, f -> c.updateLayer(l, f); ui.layerEdit = null },
             onDelete = { e.layer?.let { c.deleteLayer(it.meta.uuid) }; ui.layerEdit = null },
             onDismiss = { ui.layerEdit = null },
+            onPickSymbol = { use ->
+                symbolPicked = use
+                runCatching { pickSymbol.launch("image/*") }.onFailure { symbolPicked = null; say(noApp) }
+            },
         )
     }
     if (ui.settings) {
@@ -276,24 +364,15 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
     }
 
     // ---- export ----
-    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { saveToFolder(context, tree) } }
-            say(r.fold({ saved.format(it) }, { failed }))
-        }
-    }
     if (ui.export) {
         ExportDialog(
-            state.layers, hasTracks = state.tracks.isNotEmpty() || state.liveTrack.isNotEmpty(),
+            state.layers, hasTracks = state.tracks.isNotEmpty() || state.liveTrack.isNotEmpty(), defaultEpsg = LocalPrefs.current.epsg,
             onExport = { format, options, toFolder ->
                 ui.export = false
                 val db = c.currentDb()
                 if (db != null) scope.launch {
                     val r = withContext(Dispatchers.IO) { runCatching { exportProject(context, db, format, options) } }
-                    r.onSuccess { files ->
-                        runCatching { if (toFolder) pickFolder.launch(null) else context.startActivity(shareIntent(context, files)) }
-                            .onFailure { say(noApp) }
-                    }.onFailure { say(failed) }
+                    r.onSuccess { files -> work.deliver(files, toFolder) }.onFailure { say((it as? ExportException)?.let { e -> outside.format(e.count) } ?: failed) }
                 }
             },
             onDismiss = { ui.export = false },
@@ -310,6 +389,39 @@ internal fun CollectHost(ui: CollectUi, c: CollectController, state: CollectStat
             },
             dismissButton = { TextButton(onClick = { ui.confirmStopTrack = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+private const val MAX_SYMBOL_BYTES = 8 shl 20
+
+/** Duplicate, back up, restore and templates (P-01, P-05, P-07); the work itself runs in [ProjectWork]. */
+private fun projectActions(ui: CollectUi, c: CollectController, work: ProjectWork, templates: List<TemplateSummary>, pickFolder: () -> Unit, launch: (() -> Unit) -> Unit, restore: () -> Unit, importTemplate: () -> Unit) =
+    ProjectActions(
+        templates = templates,
+        onAttributes = { ui.attributes = true },
+        onDuplicate = work::duplicate,
+        onBackup = { uuid, toFolder -> work.backup(uuid, toFolder) },
+        onRestore = { launch(restore) },
+        onSaveTemplate = work::saveTemplate,
+        onCreateFrom = { id, name -> c.createProject { s -> work.createFromTemplate(s, id, name) }; ui.projects = false },
+        onImportTemplate = { launch(importTemplate) },
+        onShareTemplate = work::shareTemplate,
+        onDeleteTemplate = work::deleteTemplate,
+    )
+
+internal fun safeFile(name: String): String = name.map { if (it.isLetterOrDigit() || it in " -_.") it else '_' }.joinToString("").trim(' ', '.').take(60).ifEmpty { "123map" }
+
+internal fun backupName(project: String, now: Date = Date()): String = safeFile(project) + SimpleDateFormat("_yyyyMMdd_HHmm", Locale.ROOT).format(now) + ".zip"
+
+/** Null when there is more than [limit]: not a symbol. */
+private fun java.io.InputStream.readAtMost(limit: Int): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val n = read(buffer)
+        if (n < 0) return out.toByteArray()
+        if (out.size() + n > limit) return null
+        out.write(buffer, 0, n)
     }
 }
 
