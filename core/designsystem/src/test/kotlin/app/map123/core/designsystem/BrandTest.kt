@@ -42,11 +42,27 @@ class BrandTest {
     private fun hueDistance(a: Long, b: Long) = abs(hue(a) - hue(b)).let { min(it, 360 - it) }
 
     @Test fun sunlightContrast() {
-        assertTrue(contrast(Tokens.onTopBar, Tokens.topBar) >= 7f) // AAA for the title
-        assertTrue(contrast(Tokens.onSurface, Tokens.stripSurface) >= 7f)
-        assertTrue(contrast(Tokens.onSurfaceVariant, Tokens.surface) >= 4.5f)
-        assertTrue(contrast(Tokens.outline, Tokens.surface) >= 3f)
-        assertTrue(contrast(Tokens.onPrimaryContainer, Tokens.primaryContainer) >= 7f)
+        for (p in listOf(LightPalette, DarkPalette, ContrastPalette)) {
+            assertTrue(contrast(p.onTopBar, p.topBar) >= 7f) // AAA for the title
+            assertTrue(contrast(p.onSurface, p.stripSurface) >= 7f)
+            assertTrue(contrast(p.onSurface, p.paper) >= 7f)
+            assertTrue(contrast(p.onSurfaceVariant, p.surface) >= 4.5f)
+            assertTrue(contrast(p.outline, p.surface) >= 3f)
+            assertTrue(contrast(p.onPrimaryContainer, p.primaryContainer) >= 7f)
+            assertTrue(contrast(p.onPrimary, p.primary) >= 4.5f)
+            assertTrue(contrast(p.onSecondary, p.secondary) >= 4.5f)
+        }
+        assertTrue(contrast(ContrastPalette.onSurfaceVariant, ContrastPalette.surface) >= 12f)
+    }
+
+    @Test fun themeFollowsTheMode() {
+        rule.setContent { MapTheme(ThemeMode.DARK) { PolygonLoader("x") } }
+        rule.waitForIdle()
+        assertEquals(DarkPalette.surface, Tokens.surface)
+        assertEquals(paletteFor(ThemeMode.SYSTEM, true), DarkPalette)
+        assertEquals(paletteFor(ThemeMode.SYSTEM, false), LightPalette)
+        assertTrue(paletteFor(ThemeMode.CONTRAST, true).large)
+        Tokens.palette = LightPalette
     }
 
     @Test fun floatBadgeOutlineIsVisibleOnStrip() {

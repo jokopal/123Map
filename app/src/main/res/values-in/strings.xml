@@ -393,4 +393,9 @@
     <string name="stake_calibrate">Kompas ragu: gerakkan HP membentuk angka 8</string>
     <string name="stake_record">Rekam titik di sini</string>
     <string name="stake_show">Tampilkan target</string>
+    <string name="set_theme">Tema</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="theme_contrast">Kontras tinggi, tombol besar (terik, sarung tangan)</string>
+    <string name="theme_system">Ikuti HP</string>
 </resources>

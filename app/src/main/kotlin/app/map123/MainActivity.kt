@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.usb.UsbDevice
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
+import app.map123.core.designsystem.paletteFor
 import app.map123.core.designsystem.fixColor
 import app.map123.core.designsystem.Tokens
 import app.map123.core.geo.ScaleBar
@@ -90,20 +92,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The header is paper, so the status bar needs dark icons.
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
+        val app = application as App
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        // Before the first frame, so a dark start does not flash white.
+        Tokens.palette = paletteFor(app.settings.prefs.value.theme, systemDark)
+        barsFor(Tokens.palette.dark)
         // After rotation or a process restart the same intent comes again; it was handled the first time.
         if (savedInstanceState == null) {
             onUsbIntent(intent)
             onImportIntent(intent)
         }
         setContent {
-            MapTheme {
-                val prefs by (application as App).settings.prefs.collectAsStateWithLifecycle()
+            val prefs by app.settings.prefs.collectAsStateWithLifecycle()
+            MapTheme(prefs.theme) {
+                val dark = Tokens.palette.dark
+                LaunchedEffect(dark) { barsFor(dark) }
                 CompositionLocalProvider(LocalImport provides ::openImport, LocalPrefs provides prefs) { MainRoute(usbAttached) }
             }
         }
     }
+
+    /** The header is paper: dark icons on light paper, light icons on dark. */
+    private fun barsFor(dark: Boolean) = enableEdgeToEdge(
+        statusBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+    )
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -293,7 +305,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, measured, ui.measure?.area) {
         MapData.sketch(
             collected.open, openLayer, collected.liveTrack, Tokens.trackLine.toInt(),
-            if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.primary.toInt(),
+            if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.mapAccent.toInt(),
             measured, ui.measure?.area == true,
         )
     }

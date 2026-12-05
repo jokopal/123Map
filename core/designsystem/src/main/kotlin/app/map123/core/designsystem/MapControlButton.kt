@@ -27,6 +27,9 @@ val HairlineBorder: BorderStroke get() = BorderStroke(Dp.Hairline, Color(Tokens.
 
 val MapControlShape = RoundedCornerShape(12.dp)
 
+/** 48 dp, or 60 dp for gloves in the contrast theme. */
+fun controlSize(): Dp = if (Tokens.large) 60.dp else 48.dp
+
 /** One physical pixel as a size (Dp.Hairline is 0 dp outside of borders). */
 @Composable
 fun hairline(): Dp = with(LocalDensity.current) { 1.toDp() }
@@ -41,7 +44,7 @@ fun MapControlButton(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(controlSize()),
         shape = MapControlShape,
         color = Color(Tokens.glass),
         contentColor = Color(Tokens.onSurface),
@@ -73,7 +76,7 @@ fun MapControlGroup(actions: List<ControlAction>, modifier: Modifier = Modifier,
                 }
                 IconButton(
                     onClick = a.onClick,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(controlSize()),
                     colors = IconButtonDefaults.iconButtonColors(contentColor = Color(Tokens.onSurface)),
                 ) { Icon(a.icon, contentDescription = a.contentDescription) }
             }

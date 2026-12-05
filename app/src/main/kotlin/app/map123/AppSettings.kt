@@ -3,6 +3,7 @@ package app.map123
 import android.content.SharedPreferences
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.edit
+import app.map123.core.designsystem.ThemeMode
 import app.map123.core.designsystem.WheelSide
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,7 @@ data class AppPrefs(
     /** The local geoid file, empty when there is none. */
     val geoidName: String = "",
     val stakeAlert: StakeAlert = StakeAlert.M_1,
+    val theme: ThemeMode = ThemeMode.LIGHT,
 )
 
 /** The preferences in force, for anything that prints lengths or coordinates. */
@@ -32,6 +34,7 @@ class AppSettings(private val store: SharedPreferences) {
             coords = read(KEY_COORDS, CoordFormat.DECIMAL), epsg = store.getInt(KEY_EPSG, 4326),
             geoid = read(KEY_GEOID, GeoidChoice.RECEIVER), geoidName = store.getString(KEY_GEOID_NAME, null).orEmpty(),
             stakeAlert = read(KEY_STAKE, StakeAlert.M_1),
+            theme = read(KEY_THEME, ThemeMode.LIGHT),
         ),
     )
     val prefs: StateFlow<AppPrefs> = _prefs
@@ -46,6 +49,7 @@ class AppSettings(private val store: SharedPreferences) {
             putString(KEY_GEOID, prefs.geoid.name)
             putString(KEY_GEOID_NAME, prefs.geoidName)
             putString(KEY_STAKE, prefs.stakeAlert.name)
+            putString(KEY_THEME, prefs.theme.name)
         }
         _prefs.value = prefs
     }
@@ -61,5 +65,6 @@ class AppSettings(private val store: SharedPreferences) {
         const val KEY_GEOID = "geoid"
         const val KEY_GEOID_NAME = "geoid_name"
         const val KEY_STAKE = "stake_alert"
+        const val KEY_THEME = "theme"
     }
 }

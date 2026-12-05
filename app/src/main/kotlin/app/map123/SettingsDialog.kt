@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import app.map123.core.designsystem.ThemeMode
 import app.map123.core.designsystem.WheelSide
 import app.map123.core.geo.Crs
 
@@ -37,6 +38,10 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
         title = { Text(stringResource(R.string.settings_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice(
+                    R.string.set_theme, "set_theme", prefs.theme,
+                    listOf(ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark, ThemeMode.CONTRAST to R.string.theme_contrast, ThemeMode.SYSTEM to R.string.theme_system),
+                ) { onChange(prefs.copy(theme = it)) }
                 Choice(
                     R.string.set_wheel_side, "set_side", prefs.wheelSide,
                     listOf(WheelSide.LEFT to R.string.side_left, WheelSide.RIGHT to R.string.side_right),
