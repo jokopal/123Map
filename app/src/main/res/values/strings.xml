@@ -471,4 +471,6 @@
     <string name="sec_camera">Field camera</string>
     <string name="sec_other">Other</string>
     <string name="set_stamp_fields">The stamp shows</string>
+    <string name="plate_height_msl">%1$s MSL</string>
+    <string name="plate_height_ellipsoid">%1$s ell</string>
 </resources>

@@ -37,9 +37,10 @@ class FieldBookHeaderTest {
 
     @Test fun livePositionShownAndOpensTheDetails() {
         var n = 0
-        set(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 20, position = listOf("-6.91470000", "107.60980000", "730.123 m MSL"))) { n++ }
+        set(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 20, position = PositionPlate("WGS84", listOf(PositionRow("S", "6.91470000"), PositionRow("E", "107.60980000"), PositionRow("Z", "730.123 MSL"))))) { n++ }
         rule.onNodeWithTag("gnss_position").assertIsDisplayed().performClick()
-        rule.onNodeWithText("107.60980000").assertIsDisplayed()
+        rule.onNodeWithText("107.60980000", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("WGS84").assertIsDisplayed()
         assertEquals(1, n)
     }
 
@@ -47,7 +48,7 @@ class FieldBookHeaderTest {
         var details = 0
         var copies = 0
         rule.setContent {
-            MapTheme { FieldBookHeader(GnssBadgeState(FixQuality.SINGLE, 3.0, 4.0, 9, position = listOf("-3.26360161", "122.28605150")), { details++ }, {}, onPosition = { copies++ }) }
+            MapTheme { FieldBookHeader(GnssBadgeState(FixQuality.SINGLE, 3.0, 4.0, 9, position = PositionPlate("WGS84", listOf(PositionRow("S", "3.26360161"), PositionRow("E", "122.28605150")))), { details++ }, {}, onPosition = { copies++ }) }
         }
         rule.onNodeWithTag("gnss_position").performClick()
         assertEquals(1, copies)

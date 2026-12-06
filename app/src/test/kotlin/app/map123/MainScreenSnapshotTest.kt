@@ -1,5 +1,7 @@
 package app.map123
 
+import app.map123.core.designsystem.PositionPlate
+import app.map123.core.designsystem.PositionRow
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
@@ -42,7 +44,7 @@ class MainScreenSnapshotTest {
                 MainScreen(
                     GnssBadgeState(
                         FixQuality.RTK_FLOAT, 0.021, 0.034, 18, 33, receiverConnected = true, ntripConnected = true, correctionAgeS = 2.0,
-                        position = listOf("-6.91470000", "107.60980000", "730.123 m MSL"),
+                        position = PositionPlate("WGS84", listOf(PositionRow("S", "6.91470000"), PositionRow("E", "107.60980000"), PositionRow("Z", "730.123 MSL"))),
                     ),
                     ScaleBarSpec(10_000.0, 150, "10 km"),
                     MapActions(),
@@ -74,6 +76,8 @@ class MainScreenSnapshotTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun smallPhone() = render("main-small")
+
+    @Test @Config(qualifiers = "w360dp-h780dp-xxhdpi") fun commonPhone() = render("main-360")
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi") fun landscape() = render("main-landscape")
 }
