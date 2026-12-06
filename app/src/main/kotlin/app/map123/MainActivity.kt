@@ -333,11 +333,13 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     }
     val needsProject = stringResource(R.string.msg_export_needs_project)
     val heightMsl = stringResource(R.string.live_height_msl)
+    val plateMsl = stringResource(R.string.plate_height_msl)
+    val plateEllipsoid = stringResource(R.string.plate_height_ellipsoid)
     val positionCopied = stringResource(R.string.msg_position_copied)
     val heightEllipsoid = stringResource(R.string.live_height_ellipsoid)
 
     MainScreen(
-        gnss = session.toBadge().copy(position = session.position.liveLines(prefs, heightMsl, heightEllipsoid)),
+        gnss = session.toBadge().copy(position = session.position.plate(prefs, plateMsl, plateEllipsoid)),
         scale = scale,
         actions = actions,
         gnssSource = sourceKind,

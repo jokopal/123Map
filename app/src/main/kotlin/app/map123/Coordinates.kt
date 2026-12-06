@@ -1,5 +1,8 @@
 package app.map123
 
+import app.map123.core.designsystem.PositionPlate
+import app.map123.core.designsystem.PositionRow
+import kotlin.math.abs
 import app.map123.gnss.nmea.PositionState
 import app.map123.feature.map.GridCrs
 import androidx.compose.foundation.clickable
@@ -73,37 +76,38 @@ internal fun PositionState.liveLine(prefs: AppPrefs, msl: String, ellipsoid: Str
     return listOfNotNull(formatPosition(lat, lon, prefs), height).joinToString("  ·  ")
 }
 
-/** [formatPosition] split in two short lines, in the order each format reads, for narrow places. */
-internal fun positionPair(lat: Double, lon: Double, prefs: AppPrefs): Pair<String, String> {
-    val decimal = CoordinateFormat.decimal(lat, 8) to CoordinateFormat.decimal(lon, 8)
-    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return decimal
-    return when (prefs.coords) {
-        CoordFormat.DECIMAL -> decimal
-        CoordFormat.DMS -> CoordinateFormat.dms(lat, true, 4) to CoordinateFormat.dms(lon, false, 4)
+/**
+ * The header's position plate: the coordinate system, two axes in the user's format and the height (Z). Geographic
+ * values carry their hemisphere as the axis, so no minus sign; null without a position.
+ */
+internal fun PositionState.plate(prefs: AppPrefs, msl: String, ellipsoid: String): PositionPlate? {
+    val lat = lat ?: return null
+    val lon = lon ?: return null
+    if (!hasPosition || lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+    fun degrees(v: Double, isLat: Boolean, dms: Boolean): PositionRow =
+        if (dms) CoordinateFormat.dms(v, isLat, 4).let { PositionRow(it.takeLast(1), it.dropLast(2)) }
+        else PositionRow(if (isLat) (if (v < 0) "S" else "N") else (if (v < 0) "W" else "E"), CoordinateFormat.decimal(abs(v), 8))
+    fun metric(x: Double, y: Double) = listOf(PositionRow("E", metres(x)), PositionRow("N", metres(y)))
+    val wgs84 = "WGS84" to listOf(degrees(lat, true, false), degrees(lon, false, false))
+    val (system, rows) = when (prefs.coords) {
+        CoordFormat.DECIMAL -> wgs84
+        CoordFormat.DMS -> "WGS84" to listOf(degrees(lat, true, true), degrees(lon, false, true))
         CoordFormat.UTM -> {
             val epsg = Crs.utmZoneFor(lat, lon)
-            Crs.fromWgs84(epsg, lat, lon)?.let { "${epsg % 100}${if (epsg >= UTM_SOUTH) "S" else "N"} ${metres(it.x)} E" to "${metres(it.y)} N" } ?: decimal
+            Crs.fromWgs84(epsg, lat, lon)?.let { "UTM ${epsg % 100}${if (epsg >= UTM_SOUTH) "S" else "N"}" to metric(it.x, it.y) } ?: wgs84
         }
         CoordFormat.CRS -> {
             val def = Crs.byEpsg(prefs.epsg)
             val xy = Crs.fromWgs84(prefs.epsg, lat, lon)
             when {
-                def == null || xy == null -> decimal
-                def.geographic -> CoordinateFormat.decimal(xy.y, 8) to CoordinateFormat.decimal(xy.x, 8)
-                else -> "${metres(xy.x)} E" to "${metres(xy.y)} N"
+                def == null || xy == null -> wgs84
+                def.geographic -> "EPSG ${prefs.epsg}" to listOf(degrees(xy.y, true, false), degrees(xy.x, false, false))
+                else -> "EPSG ${prefs.epsg}" to metric(xy.x, xy.y)
             }
         }
     }
-}
-
-/** The header's position: two coordinate lines and the height, as [liveLine]; empty without a position. */
-internal fun PositionState.liveLines(prefs: AppPrefs, msl: String, ellipsoid: String): List<String> {
-    val lat = lat ?: return emptyList()
-    val lon = lon ?: return emptyList()
-    if (!hasPosition) return emptyList()
-    val (first, second) = positionPair(lat, lon, prefs)
     val height = altitudeMsl?.let { msl.format(metres(it)) } ?: ellipsoidHeight?.let { ellipsoid.format(metres(it)) }
-    return listOfNotNull(first, second, height)
+    return PositionPlate(system, rows + listOfNotNull(height?.let { PositionRow("Z", it) }))
 }
 
 private const val UTM_SOUTH = 32700

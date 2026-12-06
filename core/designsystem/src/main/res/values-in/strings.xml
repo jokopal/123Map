@@ -15,4 +15,6 @@
     <string name="cd_tool_wheel">Roda alat, terpilih: %1$s</string>
     <string name="cd_run_tool">Jalankan %1$s</string>
     <string name="gnss_copy_position">Salin posisi</string>
+    <string name="gnss_fix_rtk_short">FIX</string>
+    <string name="gnss_fix_float_short">FLOAT</string>
 </resources>

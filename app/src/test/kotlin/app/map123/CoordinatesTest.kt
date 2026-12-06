@@ -1,5 +1,6 @@
 package app.map123
 
+import app.map123.core.designsystem.PositionRow
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.collectAsState
@@ -79,13 +80,21 @@ class CoordinatesTest {
         assertNull(PositionState().liveLine(AppPrefs(), "", ""))
     }
 
-    @Test fun headerLinesAreShort() {
+    @Test fun plateFollowsTheFormat() {
         val p = PositionState(FixQuality.SINGLE, lat, lon, altitudeMsl = 730.1234)
-        assertEquals(listOf("-6.91470000", "107.60980000", "730.123 m MSL"), p.liveLines(AppPrefs(), "%1\$s m MSL", "%1\$s m ell"))
-        val utm = p.liveLines(prefs(CoordFormat.UTM), "%1\$s m MSL", "%1\$s m ell")
-        assertTrue(utm[0], utm[0].startsWith("48S 788") && utm[0].endsWith(" E"))
-        assertTrue(utm[1], utm[1].startsWith("9234") && utm[1].endsWith(" N"))
-        assertTrue(PositionState().liveLines(AppPrefs(), "", "").isEmpty())
+        val decimal = p.plate(AppPrefs(), "%1\$s MSL", "%1\$s ell")!!
+        assertEquals("WGS84", decimal.system)
+        assertEquals(listOf(PositionRow("S", "6.91470000"), PositionRow("E", "107.60980000"), PositionRow("Z", "730.123 MSL")), decimal.rows)
+        val utm = p.plate(prefs(CoordFormat.UTM), "%1\$s MSL", "%1\$s ell")!!
+        assertEquals("UTM 48S", utm.system)
+        assertEquals(listOf("E", "N", "Z"), utm.rows.map { it.axis })
+        assertTrue(utm.rows[0].value, utm.rows[0].value.startsWith("788"))
+        assertTrue(utm.rows[1].value, utm.rows[1].value.startsWith("9234"))
+        val dms = p.plate(prefs(CoordFormat.DMS), "", "")!!.rows
+        assertEquals("S", dms[0].axis)
+        assertTrue(dms[0].value, dms[0].value.startsWith("6°54'") && !dms[0].value.endsWith("S"))
+        assertEquals("712.500 ell", p.copy(altitudeMsl = null, ellipsoidHeight = 712.5).plate(AppPrefs(), "%1\$s MSL", "%1\$s ell")!!.rows.last().value)
+        assertNull(PositionState().plate(AppPrefs(), "", ""))
     }
 
     @Test fun nonsenseIsNotAPosition() {

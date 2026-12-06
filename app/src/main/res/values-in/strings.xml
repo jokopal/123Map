@@ -471,4 +471,6 @@
     <string name="sec_camera">Kamera lapangan</string>
     <string name="sec_other">Lainnya</string>
     <string name="set_stamp_fields">Isi cap</string>
+    <string name="plate_height_msl">%1$s MSL</string>
+    <string name="plate_height_ellipsoid">%1$s elp</string>
 </resources>
