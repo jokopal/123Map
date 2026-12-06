@@ -14,4 +14,5 @@
     <string name="cd_menu">Menu</string>
     <string name="cd_tool_wheel">Tool wheel, selected: %1$s</string>
     <string name="cd_run_tool">Run %1$s</string>
+    <string name="gnss_copy_position">Copy the position</string>
 </resources>

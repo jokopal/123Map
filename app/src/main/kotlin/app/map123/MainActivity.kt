@@ -1,5 +1,7 @@
 package app.map123
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import app.map123.feature.map.MapGrid
 import app.map123.feature.map.PhotoMark
 import android.Manifest
@@ -331,6 +333,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     }
     val needsProject = stringResource(R.string.msg_export_needs_project)
     val heightMsl = stringResource(R.string.live_height_msl)
+    val positionCopied = stringResource(R.string.msg_position_copied)
     val heightEllipsoid = stringResource(R.string.live_height_ellipsoid)
 
     MainScreen(
@@ -355,6 +358,13 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             showNtrip = true
         },
         onGnssClick = { showDetail = true },
+        onCopyPosition = {
+            session.position.liveLine(prefs, heightMsl, heightEllipsoid)?.let { text ->
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("123Map", text))
+                // Android 13 and later confirm a copy themselves.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) message(positionCopied)
+            }
+        },
         onLayers = { showLayers = true },
         attribution = LayerStyle.attribution(layers),
         snackbar = snackbar,
