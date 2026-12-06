@@ -326,13 +326,15 @@ class CollectController(
      * Where a photo taken now belongs; null (and said) without a position. Taken when the camera opens: while the
      * camera app is in front, 123Map may lose its receiver connection or be stopped.
      */
-    fun photoVertex(): Vertex? {
+    fun photoVertex(): Vertex? = positionVertex() ?: run {
+        tell(CollectMessage.NO_POSITION)
+        null
+    }
+
+    /** The current position as a vertex (antenna height applied), or null without a fix; tells nobody. */
+    fun positionVertex(): Vertex? {
         val p = latest()
-        if (!p.hasPosition) {
-            tell(CollectMessage.NO_POSITION)
-            return null
-        }
-        return Vertices.fromGnss(p, _settings.value.gnssContext(), clock())
+        return if (p.hasPosition) Vertices.fromGnss(p, _settings.value.gnssContext(), clock()) else null
     }
 
     /** Written before the camera opens, so the point survives 123Map being stopped meanwhile; see [discardPhoto]. */

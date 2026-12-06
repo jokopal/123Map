@@ -81,6 +81,12 @@ internal fun heading(position: PositionState, compass: Compass?, now: Long = Sys
 
 private const val MOVING_MPS = 0.8
 
+/** A magnetic bearing turned to true north at [lat], [lon]; result in [0, 360). */
+internal fun trueBearing(magnetic: Float, lat: Double?, lon: Double?, now: Long = System.currentTimeMillis()): Float {
+    val declination = if (lat == null || lon == null) 0f else Declination.at(lat, lon, now)
+    return (magnetic + declination + 360) % 360
+}
+
 /** The magnetic declination changes slowly: computed again after about 0.01° (1 km) or a day, not on every compass event. */
 private object Declination {
     private var key: Triple<Long, Long, Long>? = null

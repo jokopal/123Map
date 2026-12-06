@@ -421,4 +421,23 @@
     <string name="mock_stop">Berhenti membagikan</string>
     <string name="live_height_msl">%1$s m MSL</string>
     <string name="live_height_ellipsoid">%1$s m elipsoid</string>
+    <string name="stamp_no_position">Belum ada posisi GNSS</string>
+    <string name="stamp_heading">Arah kamera %1$d°</string>
+    <string name="stamp_project">Proyek %1$s</string>
+    <string name="msg_photo_failed">Foto tidak bisa disimpan.</string>
+    <string name="msg_camera_failed">Kamera tidak bisa dibuka. Nyalakan \"Pakai aplikasi kamera HP\" di Pengaturan.</string>
+    <string name="cd_shutter">Ambil foto</string>
+    <string name="cd_flash">Lampu kilat</string>
+    <string name="set_stamp">Cap pada foto</string>
+    <string name="set_stamp_hint">Koordinat, waktu, proyek, dan logo 123Map dicetak di foto. Posisinya juga ditulis ke data GPS foto.</string>
+    <string name="stamp_f_height">Tinggi</string>
+    <string name="stamp_f_accuracy">Fix dan akurasi</string>
+    <string name="stamp_f_time">Tanggal dan jam</string>
+    <string name="stamp_f_heading">Arah kamera</string>
+    <string name="stamp_f_project">Proyek dan fitur</string>
+    <string name="set_stamp_note">Baris tambahan (perusahaan, surveyor)</string>
+    <string name="set_gallery">Salin foto ke Galeri</string>
+    <string name="set_gallery_hint">Ke Pictures/123Map, supaya bisa dibagikan dari WhatsApp atau Galeri.</string>
+    <string name="set_system_camera">Pakai aplikasi kamera HP</string>
+    <string name="set_system_camera_hint">Untuk HP yang kameranya tidak jalan di 123Map. Cap ditambahkan setelah foto diambil.</string>
 </resources>

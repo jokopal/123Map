@@ -468,7 +468,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             ),
         )
     }
-    CollectHost(ui, collect, collected, app.projectWork, onGoTo = { points -> goTo(commands, points) }) { message(it) }
+    CollectHost(ui, collect, collected, app.projectWork, onGoTo = { points -> goTo(commands, points) }, position = session.position) { message(it) }
     ImportHost(
         imports, importState, collected.projectName.takeIf { collected.projectUuid != null }, preview, commands,
         onMapNeeded = { showLayers = false }, message = { message(it) },
