@@ -31,7 +31,8 @@ import app.map123.core.geo.Crs
 
 /** Every choice applies at once. */
 @Composable
-fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: () -> Unit = {}, onPickGeoid: () -> Unit = {}, onClose: () -> Unit) {
+fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: () -> Unit = {}, onPickGeoid: () -> Unit = {}, geoidFailed: Boolean = false,
+    mockStatus: MockStatus = MockStatus.OFF, onDeveloperOptions: () -> Unit = {}, onClose: () -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -63,7 +64,21 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
                     listOf(GeoidChoice.RECEIVER to R.string.geoid_receiver, GeoidChoice.EGM96 to R.string.geoid_egm96, GeoidChoice.FILE to R.string.geoid_file),
                 ) { if (it == GeoidChoice.FILE && prefs.geoidName.isEmpty()) onPickGeoid() else onChange(prefs.copy(geoid = it)) }
                 if (prefs.geoid == GeoidChoice.FILE) TextButton(onPickGeoid, Modifier.testTag("set_geoid_pick")) { Text(prefs.geoidName) }
+                if (geoidFailed && prefs.geoid != GeoidChoice.RECEIVER) {
+                    Text(stringResource(R.string.geoid_failed), Modifier.testTag("set_geoid_failed"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Choice(R.string.set_stake, "set_stake", prefs.stakeAlert, StakeAlert.entries.map { it to it.label }) { onChange(prefs.copy(stakeAlert = it)) }
+                SwitchRow(R.string.set_grid, R.string.set_grid_hint, prefs.grid, "set_grid") { onChange(prefs.copy(grid = it)) }
+                SwitchRow(R.string.set_mock, R.string.set_mock_hint, prefs.mockLocation, "set_mock") { onChange(prefs.copy(mockLocation = it)) }
+                when (mockStatus.takeIf { prefs.mockLocation }) {
+                    MockStatus.NOT_ALLOWED -> {
+                        Text(stringResource(R.string.mock_not_allowed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onDeveloperOptions, Modifier.testTag("set_mock_dev")) { Text(stringResource(R.string.mock_open_developer)) }
+                    }
+                    MockStatus.INTERNAL_SOURCE -> Text(stringResource(R.string.mock_internal), Modifier.testTag("set_mock_internal"), style = MaterialTheme.typography.bodySmall)
+                    MockStatus.ACTIVE -> Text(stringResource(R.string.mock_active), style = MaterialTheme.typography.bodySmall)
+                    else -> {}
+                }
                 Row(
                     Modifier.toggleable(prefs.crashReports, role = Role.Switch) { onChange(prefs.copy(crashReports = it)) }.testTag("set_crash"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -90,5 +105,19 @@ private fun <T : Enum<T>> Choice(title: Int, tag: String, selected: T, options: 
         options.forEach { (value, label) ->
             FilterChip(value == selected, { onSelect(value) }, { Text(stringResource(label)) }, Modifier.testTag("${tag}_${value.name}"))
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: Int, hint: Int, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(on, null)
     }
 }

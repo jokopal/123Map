@@ -63,8 +63,58 @@ class HardeningTest {
         assertFalse(prefs.all.values.any { it.toString().contains("s3cret-pass") })
         assertEquals("s3cret-pass", gnss(b).ntripProfile.value!!.password)
         assertEquals("", gnss(box()).ntripProfile.value!!.password)
-        gnss(SecretBox { error("no keystore") }).connectNtrip(NtripConfig("caster", 2101, "MP", "u", "other-pass"))
+        val broken = gnss(SecretBox { error("no keystore") })
+        broken.connectNtrip(NtripConfig("caster", 2101, "MP", "u", "other-pass"))
         assertFalse(prefs.all.values.any { it.toString().contains("other-pass") })
+        assertEquals(R.string.msg_ntrip_password_not_kept, broken.passwordNotice.value)
+        assertEquals("other-pass", broken.ntripProfile.value!!.password) // this session
+    }
+
+    @Test fun aPasswordThatCannotBeOpenedIsSaid() {
+        gnss(box()).connectNtrip(NtripConfig("caster", 2101, "MP", "u", "s3cret-pass"))
+        val other = gnss(box()) // a restored backup on another phone
+        assertEquals("", other.ntripProfile.value!!.password)
+        assertEquals(R.string.msg_ntrip_password_lost, other.passwordNotice.value)
+        other.passwordNoticeSeen()
+        assertNull(other.passwordNotice.value)
+        assertNull(gnss(box()).passwordNotice.value) // said once
+    }
+
+    @Test fun sharedCrashReportsStayUntilTheNextStart() {
+        val reports = CrashReports(tmp.root) { true }
+        reports.write("main", IllegalStateException("x".repeat(40_000)))
+        val shown = reports.pending()!!
+        assertTrue(shown.length < 17_000)
+        reports.shared()
+        assertTrue(java.io.File(tmp.root, "crash-shared.txt").exists())
+        assertNull(reports.pending())
+        assertFalse(java.io.File(tmp.root, "crash-shared.txt").exists())
+    }
+
+    @Test fun eachExportHasItsOwnFolder() {
+        val a = newExportDir(tmp.root)
+        val b = newExportDir(tmp.root)
+        assertNotEquals(a, b)
+        java.io.File(a, "x.zip").writeText("x")
+        val old = java.io.File(tmp.root, "export/old").apply { mkdirs(); setLastModified(System.currentTimeMillis() - 2 * 24 * 3600_000L) }
+        newExportDir(tmp.root)
+        assertFalse(old.exists())
+        assertTrue(java.io.File(a, "x.zip").exists())
+    }
+
+    @Test fun theProjectsScreenSurvivesRotation() {
+        val ui = CollectUi(capture = listOf("a", "b", "c", "d"), stake = StakeTarget("P1", -6.9, 107.6, 700.0, 717.0)).apply { projects = true }
+        val saved = with(CollectUi.Saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(ui) }!!
+        val back = CollectUi.Saver.restore(saved)!!
+        assertTrue(back.projects)
+        assertEquals(ui.capture, back.capture)
+        assertEquals(ui.stake, back.stake)
+    }
+
+    @Test fun naturalOrderWithKeys() {
+        val names = listOf("P10", "p2", "P1", "Q", "")
+        assertEquals(names.sortedWith(NaturalOrder), listOf("", "P1", "p2", "P10", "Q"))
+        assertEquals(0, NaturalOrder.compareKeys(NaturalOrder.key("A01"), NaturalOrder.key("a1")))
     }
 
     @Test fun oldPlainPasswordIsMoved() {

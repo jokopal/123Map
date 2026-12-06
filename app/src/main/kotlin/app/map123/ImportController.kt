@@ -200,7 +200,7 @@ internal class ImportController(
         } ?: return
         step(s) {
             val result = review!!.result
-            when (val outcome = project { db -> engine.importInto(db, result, selected, LAYER_COLORS[0]) }) {
+            when (val outcome = project { db -> engine.importInto(db, result, selected, LAYER_COLORS[0], s.file.takeIf { it.isFile }) }) {
                 is ImportOutcome.Done ->
                     ImportState.Done(s.name, ImportTarget.PROJECT, boundsOf(result.chosen(selected).asSequence().flatMap { it.value.features() }), outcome.value)
                 is ImportOutcome.Refused -> review!!.copy(refused = outcome.message)

@@ -16,13 +16,9 @@ import java.io.IOException
 
 internal fun fileUri(context: Context, file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
-internal fun exportDir(context: Context) = File(context.cacheDir, "export")
-
-/** Writes the export into a fresh cache folder. */
+/** Writes the export into a cache folder of its own. */
 internal fun exportProject(context: Context, db: ProjectDb, format: ExportFormat, options: ExportOptions): List<File> {
-    val dir = exportDir(context)
-    dir.deleteRecursively()
-    return Exporter.export(db, format, options, dir)
+    return Exporter.export(db, format, options, newExportDir(context.cacheDir))
 }
 
 /** Android Share sheet for [files] (E-04). */
@@ -40,10 +36,9 @@ internal fun shareIntent(context: Context, files: List<File>): Intent {
     return Intent.createChooser(send, null)
 }
 
-/** Copies the last export into a folder the user picked; returns the number of files. */
-internal fun saveToFolder(context: Context, tree: Uri): Int {
+/** Copies [files] into a folder the user picked; returns their number. */
+internal fun saveToFolder(context: Context, tree: Uri, files: List<File>): Int {
     val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-    val files = exportDir(context).listFiles().orEmpty().filter { it.isFile }
     for (f in files) {
         val doc = DocumentsContract.createDocument(context.contentResolver, parent, "application/octet-stream", f.name)
             ?: throw IOException("cannot create ${f.name}")

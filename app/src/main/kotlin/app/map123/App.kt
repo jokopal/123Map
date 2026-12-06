@@ -58,6 +58,15 @@ class App : Application(), TrackRecordingHost, AreaDownloadHost {
 
     val templates: TemplateStore by lazy { TemplateStore(File(filesDir, "templates")) }
 
+    internal val mock: MockBridge by lazy {
+        MockBridge(MockLocationPublisher(this), mainScope, settings.prefs.map { it.mockLocation }, gnss.source, gnss.session.map { it.position })
+    }
+
+    internal val projectWork: ProjectWork by lazy {
+        val documents = ContentDocuments(contentResolver)
+        ProjectWork(collect, templates, cacheDir, mainScope, Dispatchers.IO) { uri -> documents.open(uri) to safeName(documents.info(uri)) }
+    }
+
     /** The import in progress; keeps going when the screen rotates. */
     internal val imports: ImportController by lazy {
         ImportController(

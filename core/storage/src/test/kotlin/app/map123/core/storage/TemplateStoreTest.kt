@@ -56,8 +56,8 @@ class TemplateStoreTest : StorageTestBase() {
             assertEquals("Proyek Baru", p.project.name)
             assertEquals("Batas Desa", p.project.templateName)
             assertEquals("BPN", p.project.templateAuthor)
-            val (bidang, patok) = p.layers()
-            assertEquals(listOf("Bidang" to GeometryType.POLYGON, "Patok" to GeometryType.POINT), listOf(bidang, patok).map { it.name to it.geometryType })
+            val (patok, bidang) = p.layers() // a layer added later goes on top
+            assertEquals(listOf("Patok" to GeometryType.POINT, "Bidang" to GeometryType.POLYGON), listOf(patok, bidang).map { it.name to it.geometryType })
             assertEquals(listOf(0xFF112233.toInt(), 0x40112233), listOf(patok.color, patok.fillColor))
             assertEquals("Batas", patok.group)
             assertEquals(2.5f, patok.lineWidth, 0f)

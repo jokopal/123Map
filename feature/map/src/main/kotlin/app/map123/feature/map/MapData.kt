@@ -8,11 +8,14 @@ import app.map123.core.model.Track
 import org.json.JSONObject
 import java.util.Locale
 
-/** A collected feature under the finger. */
+/** A photo point on the map (C-09). */
+data class PhotoMark(val uuid: String, val at: LatLon)
+
+/** A collected feature under the finger; [MapData.PHOTO_LAYER] for a photo point. */
 data class MapHit(val layerUuid: String, val featureUuid: String)
 
 /** GeoJSON drawn above the raster layers: finished [features], and the [sketch] being collected. */
-data class MapData(val features: String = EMPTY, val sketch: String = EMPTY, val icons: List<PointIcon> = emptyList()) {
+data class MapData(val features: String = EMPTY, val sketch: String = EMPTY, val icons: List<PointIcon> = emptyList(), val grid: String = EMPTY) {
     companion object {
         const val EMPTY = """{"type":"FeatureCollection","features":[]}"""
         internal const val LAYER = "l"
@@ -22,6 +25,9 @@ data class MapData(val features: String = EMPTY, val sketch: String = EMPTY, val
         internal const val WIDTH = "w"
         internal const val ICON = "s"
         internal const val LABEL = "t"
+
+        /** [MapHit.layerUuid] of a photo point. */
+        const val PHOTO_LAYER = "photo"
 
         /** [Layer.labelFieldUuid] for "label with the feature name" instead of an attribute. */
         const val LABEL_NAME = "name"
@@ -33,8 +39,8 @@ data class MapData(val features: String = EMPTY, val sketch: String = EMPTY, val
             return text.trim().take(MAX_LABEL).map { if (it.code < 0x200 || it.code in 0x2000..0x20FF) it else '?' }.joinToString("").ifEmpty { null }
         }
 
-        /** Visible layers in drawing order, tracks on top; [hidden] (the open feature) is drawn by [sketch] instead. */
-        fun features(layers: List<Layer>, features: Map<String, List<Feature>>, tracks: List<Track>, hidden: String?): String {
+        /** Visible layers in drawing order, then tracks, photos on top; [hidden] (the open feature) is drawn by [sketch] instead. */
+        fun features(layers: List<Layer>, features: Map<String, List<Feature>>, tracks: List<Track>, hidden: String?, photos: List<PhotoMark> = emptyList()): String {
             val parts = ArrayList<String>()
             for (layer in layers) {
                 if (!layer.visible) continue
@@ -49,6 +55,7 @@ data class MapData(val features: String = EMPTY, val sketch: String = EMPTY, val
                 val points = t.vertices.filter { !it.meta.deleted }.sortedBy { it.seq }.map { it.toLatLon() }
                 if (points.size >= 2) parts += item(geometry(GeometryType.LINE, points)!!, t.color, t.color, TRACK_WIDTH, null, null)
             }
+            for (p in photos) parts += item(point(p.at), PointIcon.PHOTO_COLOR, PointIcon.PHOTO_COLOR, TRACK_WIDTH, PHOTO_LAYER, p.uuid, PointIcon.PHOTO.key)
             return collection(parts)
         }
 

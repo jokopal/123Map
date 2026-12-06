@@ -31,13 +31,24 @@ class CrashReports(private val dir: File, private val enabled: () -> Boolean) {
         )
     }
 
-    fun pending(): String? = runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()
+    /** The report to show at start; one shared in an earlier session is removed now. */
+    fun pending(): String? {
+        File(dir, SHARED).delete()
+        return runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()
+    }
+
+    /** Kept until the next start, so a cancelled share sheet loses nothing. */
+    fun shared() {
+        File(dir, SHARED).delete()
+        file.renameTo(File(dir, SHARED))
+    }
 
     fun delete() {
         file.delete()
     }
 
     private companion object {
-        const val MAX_CHARS = 64_000
+        const val MAX_CHARS = 16_000
+        const val SHARED = "crash-shared.txt"
     }
 }

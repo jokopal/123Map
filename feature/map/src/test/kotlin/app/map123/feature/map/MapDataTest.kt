@@ -93,4 +93,13 @@ class MapDataTest {
         assertEquals(Bounds(107.0, -6.1, 107.1, -6.0), MapData.bounds(listOf(layer(GeometryType.POLYGON)), fs, emptyList()))
         assertNull(MapData.bounds(listOf(layer(GeometryType.POLYGON, visible = false)), fs, emptyList()))
     }
+
+    @Test fun photosAreOnTopAndTappable() {
+        val t = Track(meta("t"), "T", 0xFF000000.toInt(), "", listOf(vertex(0, -6.0, 107.0), vertex(1, -6.1, 107.0)))
+        val all = items(MapData.features(emptyList(), emptyMap(), listOf(t), null, listOf(PhotoMark("p1", LatLon(-6.05, 107.01)))))
+        val p = all.last().getJSONObject("properties")
+        assertEquals(MapData.PHOTO_LAYER, p.getString("l"))
+        assertEquals("p1", p.getString("u"))
+        assertEquals(PointIcon.PHOTO.key, p.getString("s"))
+    }
 }

@@ -136,7 +136,8 @@ class ProjectDb internal constructor(
         val base = sanitizeIdentifier(name, "layer").let { if (isReservedTableName("${it}_")) "layer_$it" else it }
         val table = uniqueName(base, taken, ::isReservedTableName)
         featureTable(db, table, uniqueIdentifier(name), GpkgGeometry.typeName(type))
-        val layer = Layer(newMeta(), name, group, type, color, fillColor)
+        val top = db.rawQuery("SELECT MAX(z_index) FROM m123_layers WHERE deleted = 0", null).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getInt(0) + 1 else 0 }
+        val layer = Layer(newMeta(), name, group, type, color, fillColor, zIndex = top)
         db.insertOrThrow("m123_layers", null, layer.toValues(table))
         layer
     }

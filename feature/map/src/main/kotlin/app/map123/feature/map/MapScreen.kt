@@ -1,5 +1,8 @@
 package app.map123.feature.map
 
+import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.textOffset
+import org.maplibre.android.style.layers.PropertyFactory.textAnchor
 import android.graphics.RectF
 import android.view.Gravity
 import androidx.compose.foundation.background
@@ -104,13 +107,15 @@ fun MapScreen(
                 }
                 holder.map = map
                 holder.density = density
-                holder.emitCamera = {
+                holder.emitCamera = { moving ->
                     val cp = map.cameraPosition
-                    cp.target?.latitude?.let { lat -> currentOnCamera(CameraInfo(lat, cp.zoom, cp.bearing, metersPerPixel(lat, cp.zoom))) }
+                    val box = runCatching { map.projection.visibleRegion.latLngBounds }.getOrNull()
+                    val bounds = box?.let { b -> runCatching { Bounds(b.longitudeWest, b.latitudeSouth, b.longitudeEast, b.latitudeNorth) }.getOrNull() }
+                    cp.target?.latitude?.let { lat -> currentOnCamera(CameraInfo(lat, cp.zoom, cp.bearing, metersPerPixel(lat, cp.zoom), bounds, moving)) }
                 }
                 holder.onReady = { currentOnReady(it) }
-                map.addOnCameraMoveListener { holder.emitCamera() }
-                map.addOnCameraIdleListener { holder.emitCamera() }
+                map.addOnCameraMoveListener { holder.emitCamera(true) }
+                map.addOnCameraIdleListener { holder.emitCamera(false) }
                 map.addOnMapClickListener { at ->
                     val hits = holder.hits(at, TOUCH_DP * density)
                     val overlays = if (hits.isEmpty()) holder.overlayHits(at, TOUCH_DP * density) else emptyList()
@@ -168,7 +173,7 @@ private const val POSITION_LAYER = "app-position-dot"
 private class MapHolder {
     var map: MapLibreMap? = null
     var style: Style? = null
-    var emitCamera: () -> Unit = {}
+    var emitCamera: (moving: Boolean) -> Unit = {}
     var onReady: (MapCommands) -> Unit = {}
     var appliedKey: String? = null
     var lastPosition: Triple<Double, Double, Int>? = null
@@ -194,6 +199,7 @@ private class MapHolder {
         for (icon in data.icons) if (style.getImage(icon.key) == null) style.addImage(icon.key, icon.bitmap(density))
         if (shown?.features != data.features) style.getSourceAs<GeoJsonSource>(DATA_SOURCE)?.setGeoJson(data.features)
         if (shown?.sketch != data.sketch) style.getSourceAs<GeoJsonSource>(SKETCH_SOURCE)?.setGeoJson(data.sketch)
+        if (shown?.grid != data.grid) style.getSourceAs<GeoJsonSource>(GRID_SOURCE)?.setGeoJson(data.grid)
         shown = data
     }
 
@@ -257,7 +263,7 @@ private class MapHolder {
             val commands = MapLibreMapCommands(map, style, this)
             lastPosition?.let { (lat, lon, c) -> commands.showPosition(lat, lon, c) }
             commands.drawMarker()
-            emitCamera()
+            emitCamera(false)
             onReady(commands)
         }
     }
@@ -283,14 +289,26 @@ private class MapHolder {
 
 private const val DATA_SOURCE = "app-data"
 private const val SKETCH_SOURCE = "app-sketch"
+private const val GRID_SOURCE = "app-grid"
 private val DATA_LAYERS = arrayOf("app-data-point", "app-data-line", "app-data-fill")
 private val LABEL_FONT = arrayOf("map")
+private val GRID_COLOR = 0x8C3A3A3A.toInt()
 
 /** Collected features, then the sketch being collected, above every raster layer and below the position dot. */
 private fun addDataLayers(style: Style) {
     fun color(key: String) = Expression.toColor(Expression.get(key))
     val isPolygon = Expression.eq(Expression.geometryType(), Expression.literal("Polygon"))
     val isPoint = Expression.eq(Expression.geometryType(), Expression.literal("Point"))
+    // The coordinate grid (M-08) under the collected data.
+    style.addSource(GeoJsonSource(GRID_SOURCE))
+    style.addLayer(LineLayer("app-grid-line", GRID_SOURCE).withProperties(lineColor(GRID_COLOR), lineWidth(1f)))
+    style.addLayer(
+        SymbolLayer("app-grid-label", GRID_SOURCE).withProperties(
+            textField(Expression.get(MapGrid.LABEL)), textFont(LABEL_FONT), textSize(11f), textColor(android.graphics.Color.BLACK),
+            textHaloColor(android.graphics.Color.WHITE), textHaloWidth(1.4f), textAnchor(Property.TEXT_ANCHOR_BOTTOM_LEFT),
+            textOffset(arrayOf(0.3f, -0.3f)), textAllowOverlap(false),
+        ).withFilter(Expression.has(MapGrid.LABEL)),
+    )
     style.addSource(GeoJsonSource(DATA_SOURCE))
     style.addSource(GeoJsonSource(SKETCH_SOURCE))
     for ((prefix, source) in listOf("app-data" to DATA_SOURCE, "app-sketch" to SKETCH_SOURCE)) {

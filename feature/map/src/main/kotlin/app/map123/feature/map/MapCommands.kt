@@ -34,7 +34,10 @@ interface MapCommands {
 }
 
 /** Camera snapshot for overlays. [metersPerDp] is ground metres per density-independent pixel. */
-data class CameraInfo(val latitude: Double, val zoom: Double, val bearing: Double, val metersPerDp: Double)
+/** [bounds] is what the screen shows; [moving] while a gesture or animation runs. */
+data class CameraInfo(
+    val latitude: Double, val zoom: Double, val bearing: Double, val metersPerDp: Double, val bounds: Bounds? = null, val moving: Boolean = false,
+)
 
 private const val EARTH_CIRCUMFERENCE_M = 40075016.686
 

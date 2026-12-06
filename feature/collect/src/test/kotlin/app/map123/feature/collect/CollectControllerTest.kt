@@ -320,4 +320,25 @@ class CollectControllerTest {
         c.updateSettings(s)
         assertEquals(s, controller().settings.value)
     }
+
+    @Test fun photoPointsAtThePosition() {
+        assertFalse(c.canPlacePhoto()) // no project
+        project()
+        assertFalse(c.canPlacePhoto())
+        assertEquals(CollectMessage.NO_POSITION, messages().last())
+        fix(0.0)
+        assertTrue(c.canPlacePhoto())
+        c.addPhoto("foto/1.jpg")
+        val p = c.state.value.photos.single()
+        assertEquals("foto/1.jpg", p.fileName)
+        assertEquals(-6.9, p.location.lat, 1e-9)
+        c.updatePhoto(p.meta.uuid, "pagar timur")
+        assertEquals("pagar timur", c.state.value.photos.single().remarks)
+        val again = controller() // reopened: the photo is read back
+        again.restore()
+        assertEquals(1, again.state.value.photos.size)
+        again.currentDb()?.close()
+        c.deletePhoto(p.meta.uuid)
+        assertTrue(c.state.value.photos.isEmpty())
+    }
 }

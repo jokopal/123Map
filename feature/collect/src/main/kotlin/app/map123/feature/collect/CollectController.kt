@@ -1,5 +1,6 @@
 package app.map123.feature.collect
 
+import app.map123.core.model.PhotoPoint
 import android.content.SharedPreferences
 import android.util.Log
 import app.map123.core.model.AttributeField
@@ -76,6 +77,8 @@ data class CollectState(
     val projects: List<ProjectSummary> = emptyList(),
     /** Filled in once per project (P-04). */
     val attributes: List<ProjectAttribute> = emptyList(),
+    /** Geotagged photos of the project (C-09). */
+    val photos: List<PhotoPoint> = emptyList(),
 ) {
     val activeLayer: Layer? get() = layers.firstOrNull { it.meta.uuid == activeLayerUuid }
 
@@ -317,6 +320,29 @@ class CollectController(
         }
     }
 
+    // ---- photo points (C-09) ----
+
+    /** A project is open and the receiver has a position; otherwise says what is missing. */
+    fun canPlacePhoto(): Boolean = when {
+        currentDb() == null -> false
+        !latest().hasPosition -> { tell(CollectMessage.NO_POSITION); false }
+        else -> true
+    }
+
+    /** The photo at media/[path], placed where the receiver is now. */
+    fun addPhoto(path: String) = work { db ->
+        val p = latest()
+        if (!p.hasPosition) return@work tell(CollectMessage.NO_POSITION)
+        db.addPhoto(path, "", Vertices.fromGnss(p, _settings.value.gnssContext(), clock()))
+        reloadPhotos(db)
+    }
+
+    fun updatePhoto(uuid: String, remarks: String) = work { db -> db.updatePhoto(uuid, remarks); reloadPhotos(db) }
+
+    fun deletePhoto(uuid: String) = work { db -> db.deletePhoto(uuid); reloadPhotos(db) }
+
+    private fun reloadPhotos(db: ProjectDb) = _state.update { it.copy(photos = db.photos()) }
+
     /** Averages epochs (C-02) and places the mean when the target is reached. */
     fun startAveraging() {
         if (averagingJob?.isActive == true || _state.value.activeLayer == null) return
@@ -482,7 +508,7 @@ class CollectController(
         _state.update {
             it.copy(
                 projectUuid = project.meta.uuid, projectName = project.name, layers = layers, fields = fields, features = features,
-                tracks = tracks, activeLayerUuid = active, attributes = db.projectAttributes(),
+                tracks = tracks, activeLayerUuid = active, attributes = db.projectAttributes(), photos = db.photos(),
             )
         }
         refreshOpen()

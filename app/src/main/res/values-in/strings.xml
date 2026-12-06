@@ -398,4 +398,22 @@
     <string name="theme_dark">Gelap</string>
     <string name="theme_contrast">Kontras tinggi, tombol besar (terik, sarung tangan)</string>
     <string name="theme_system">Ikuti HP</string>
+    <string name="msg_working">Dikerjakan di latar belakang; pengukuran bisa dilanjutkan.</string>
+    <string name="msg_ntrip_password_lost">Password NTRIP tidak bisa dibaca di HP ini. Silakan isi lagi.</string>
+    <string name="geoid_failed">Geoid ini gagal dimuat; tinggi diambil dari receiver.</string>
+    <string name="msg_ntrip_password_not_kept">HP ini tidak bisa menyimpan password NTRIP dengan aman; password dipakai sampai 123Map ditutup.</string>
+    <string name="export_dxf_metres">DXF butuh CRS dalam meter: pilih UTM atau TM-3.</string>
+    <string name="photo_point">Titik foto</string>
+    <string name="photo_missing">Berkas foto tidak ada.</string>
+    <string name="photo_delete">Hapus foto</string>
+    <string name="photo_delete_confirm">Hapus titik foto ini?</string>
+    <string name="msg_photo_saved">Titik foto disimpan di posisi Anda.</string>
+    <string name="set_grid">Grid koordinat</string>
+    <string name="set_grid_hint">Garis sesuai format koordinat di atas (derajat, UTM, atau CRS pilihan).</string>
+    <string name="set_mock">Bagikan posisi receiver ke aplikasi lain</string>
+    <string name="set_mock_hint">Sebagai lokasi tiruan: aplikasi lain melihat receiver eksternal sebagai GPS HP.</string>
+    <string name="mock_not_allowed">Pilih 123Map sebagai aplikasi lokasi tiruan di Opsi pengembang.</string>
+    <string name="mock_open_developer">Buka Opsi pengembang</string>
+    <string name="mock_internal">Hanya untuk receiver eksternal; GPS HP sendiri tidak dibagikan.</string>
+    <string name="mock_active">Aplikasi lain kini menerima posisi receiver ini.</string>
 </resources>

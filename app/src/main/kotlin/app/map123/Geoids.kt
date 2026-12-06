@@ -25,20 +25,26 @@ class Geoids(private val dir: File, prefs: Flow<AppPrefs>, scope: CoroutineScope
     private val _grid = MutableStateFlow<GeoidGrid?>(null)
     val grid: StateFlow<GeoidGrid?> = _grid.asStateFlow()
     private val imports = MutableStateFlow(0)
+    private val _failed = MutableStateFlow(false)
+
+    /** The chosen geoid could not be loaded; heights come from the receiver. */
+    val failed: StateFlow<Boolean> = _failed.asStateFlow()
     private val file get() = File(dir, "custom")
 
     init {
         scope.launch {
             combine(prefs.map { it.geoid }.distinctUntilChanged(), imports) { choice, _ -> choice }.collect { choice ->
-                val next = withContext(io) {
+                val loaded = withContext(io) {
                     runCatching {
                         when (choice) {
                             GeoidChoice.RECEIVER -> null
                             GeoidChoice.EGM96 -> GeoidGrid.egm96()
                             GeoidChoice.FILE -> GeoidGrid.read(file)
                         }
-                    }.getOrNull()
+                    }
                 }
+                _failed.value = loaded.isFailure
+                val next = loaded.getOrNull()
                 val old = _grid.value
                 _grid.value = next
                 old?.close()

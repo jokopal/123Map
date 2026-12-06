@@ -236,7 +236,7 @@ private fun MediaField(f: AttributeField, path: String, mediaDir: File?, actions
     }
 }
 
-private fun thumbnail(file: File): Bitmap? = runCatching {
+internal fun thumbnail(file: File): Bitmap? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
     var sample = 1

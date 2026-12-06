@@ -48,6 +48,7 @@ import app.map123.feature.collect.CollectSettings
 import app.map123.feature.collect.CollectState
 import app.map123.feature.collect.FeatureRef
 import app.map123.feature.collect.NewLayer
+import app.map123.feature.map.MapData
 import app.map123.feature.map.MapHit
 import app.map123.feature.map.OverlayHit
 import app.map123.gnss.nmea.PositionState
@@ -281,6 +282,11 @@ class CollectUiTest {
         assertEquals(-6.8, c.state.value.feature(ref)!!.vertices.single().lat, 0.0)
         assertNull(ui.mapEdit)
         assertEquals(ref, ui.form)
+        // A photo point opens its own dialog.
+        ui.form = null
+        ui.onMapClick(c, -6.9, 107.6, listOf(MapHit(MapData.PHOTO_LAYER, "p1"), MapHit(f.layerUuid, f.meta.uuid)))
+        assertEquals("p1", ui.photo)
+        assertNull(ui.form)
         c.currentDb()?.close()
         scope.cancel()
         root.deleteRecursively()

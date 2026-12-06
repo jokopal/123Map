@@ -104,6 +104,8 @@ fun MainScreen(
     onRecord: (() -> Unit)? = null,
     onHub: (() -> Unit)? = null,
     onSearch: (() -> Unit)? = null,
+    /** Takes a photo point at the current position (C-09). */
+    onPhoto: (() -> Unit)? = null,
     /** Starts measuring; true = area. */
     onMeasure: ((area: Boolean) -> Unit)? = null,
     onProjects: () -> Unit = {},
@@ -130,7 +132,7 @@ fun MainScreen(
         WheelTool(Icons.Outlined.Layers, stringResource(R.string.tool_layers), onClick = onLayers ?: comingSoon),
         WheelTool(Icons.Outlined.Search, stringResource(R.string.tool_search), onClick = onSearch ?: comingSoon),
         WheelTool(Icons.Outlined.ImportExport, stringResource(R.string.tool_transfer), onClick = { transfer = true }),
-        WheelTool(Icons.Outlined.AddAPhoto, stringResource(R.string.tool_photo), onClick = comingSoon),
+        WheelTool(Icons.Outlined.AddAPhoto, stringResource(R.string.tool_photo), onClick = onPhoto ?: comingSoon),
         WheelTool(Icons.Outlined.SquareFoot, stringResource(R.string.tool_area), onClick = { onMeasure?.invoke(true) ?: comingSoon() }),
         WheelTool(Icons.Outlined.Straighten, stringResource(R.string.tool_distance), onClick = { onMeasure?.invoke(false) ?: comingSoon() }),
     )

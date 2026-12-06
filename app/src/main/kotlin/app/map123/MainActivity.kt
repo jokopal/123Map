@@ -1,5 +1,7 @@
 package app.map123
 
+import app.map123.feature.map.MapGrid
+import app.map123.feature.map.PhotoMark
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -155,6 +157,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val snackbar = remember { SnackbarHostState() }
     var commands by remember { mutableStateOf<MapCommands?>(null) }
     var camera by remember { mutableStateOf<CameraInfo?>(null) }
+    // The grid follows the view when it comes to rest, not every frame.
+    var restingView by remember { mutableStateOf<CameraInfo?>(null) }
 
     val session by vm.session.collectAsStateWithLifecycle() // lifecycle-aware: GNSS stops in background
     val sourceKind by vm.source.collectAsStateWithLifecycle()
@@ -290,10 +294,16 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
 
     // Rebuilt only when the drawn parts change: finished features rarely, the sketch with every vertex.
     val openUuid = collected.open?.meta?.uuid
-    val drawn = remember(collected.layers, collected.features, collected.tracks, openUuid) {
-        MapData.features(collected.layers, collected.features, collected.tracks, openUuid)
+    val drawn = remember(collected.layers, collected.features, collected.tracks, openUuid, collected.photos) {
+        MapData.features(collected.layers, collected.features, collected.tracks, openUuid, collected.photos.map { PhotoMark(it.meta.uuid, it.location.toLatLon()) })
     }
-    val icons = remember(collected.layers) { PointIcon.of(collected.layers) }
+    val icons = remember(collected.layers) { PointIcon.of(collected.layers) + PointIcon.PHOTO }
+    val grid = remember(prefs.grid, prefs.coords, prefs.epsg, restingView) {
+        val view = restingView
+        val b = view?.bounds
+        if (!prefs.grid || view == null || b == null) MapData.EMPTY
+        else runCatching { MapGrid.geoJson(b, view.zoom, gridCrsFor(prefs, (b.south + b.north) / 2, (b.west + b.east) / 2)) }.getOrDefault(MapData.EMPTY)
+    }
     val averaging = collected.averaging
     val meanLat = averaging?.meanLat
     val meanLon = averaging?.meanLon
@@ -347,11 +357,12 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         attribution = LayerStyle.attribution(layers),
         snackbar = snackbar,
         projectName = collected.projectName.takeIf { collected.projectUuid != null },
-        recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM)) else null,
+        recording = if (track.recording) stringResource(R.string.track_recording_status, track.vertices, formatLength(track.lengthM, prefs.units)) else null,
         onRecord = toggleTrack,
         onHub = { ui.onHub(collect.state.value) },
         onSearch = { if (collect.state.value.projectUuid == null) ui.projects = true else ui.search = true },
         onMeasure = { ui.measure = MeasureState(it) },
+        onPhoto = { ui.takePhoto = true },
         onProjects = { ui.projects = true },
         onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
         onCollectSettings = { ui.settings = true },
@@ -361,10 +372,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     ) {
         MapScreen(
             layers = layers,
-            data = MapData(drawn, sketch, icons),
+            data = MapData(drawn, sketch, icons, grid),
             showAttribution = false,
             onReady = { commands = it },
-            onCameraChanged = { camera = it },
+            onCameraChanged = { camera = it; if (!it.moving) restingView = it },
             // While the CRS panel covers the collect panel, taps must not add vertices.
             onMapClick = { lat, lon, hits, overlays -> if (importState !is ImportState.NeedCrs) ui.onMapClick(collect, lat, lon, hits, overlays) },
         )
@@ -384,7 +395,12 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             }
         }
     }
-    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
+    val geoidFailed by app.geoids.failed.collectAsStateWithLifecycle()
+    val passwordNotice by app.gnss.passwordNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(passwordNotice) { passwordNotice?.let { message(context.getString(it)); app.gnss.passwordNoticeSeen() } }
+    val mockStatus by app.mock.status.collectAsStateWithLifecycle()
+    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, geoidFailed = geoidFailed, mockStatus = mockStatus,
+        onDeveloperOptions = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { message(context.getString(R.string.msg_no_app)) } }, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
     crash?.let { report ->
         val noApp = stringResource(R.string.msg_no_app)
@@ -393,7 +409,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             onShare = {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
                 runCatching { context.startActivity(Intent.createChooser(send, null)) }.onFailure { message(noApp) }
-                app.crashReports.delete()
+                app.crashReports.shared()
                 crash = null
             },
             onDelete = { app.crashReports.delete(); crash = null },
@@ -444,7 +460,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             ),
         )
     }
-    CollectHost(ui, collect, collected, app.templates, onGoTo = { points -> goTo(commands, points) }) { message(it) }
+    CollectHost(ui, collect, collected, app.projectWork, onGoTo = { points -> goTo(commands, points) }) { message(it) }
     ImportHost(
         imports, importState, collected.projectName.takeIf { collected.projectUuid != null }, preview, commands,
         onMapNeeded = { showLayers = false }, message = { message(it) },

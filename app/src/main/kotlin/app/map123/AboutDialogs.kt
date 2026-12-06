@@ -53,7 +53,7 @@ fun CrashDialog(report: String, onShare: () -> Unit, onDelete: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.crash_text))
-                Text(report.take(4000), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text(report, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(onShare, Modifier.testTag("crash_share")) { Text(stringResource(R.string.crash_share)) } },
