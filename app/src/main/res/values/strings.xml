@@ -416,4 +416,7 @@
     <string name="mock_open_developer">Open developer options</string>
     <string name="mock_internal">Only for an external receiver; the phone GPS is not shared.</string>
     <string name="mock_active">Other apps now get this receiver position.</string>
+    <string name="mock_channel_name">Position for other apps</string>
+    <string name="mock_notification_title">Sharing the receiver position</string>
+    <string name="mock_stop">Stop sharing</string>
 </resources>

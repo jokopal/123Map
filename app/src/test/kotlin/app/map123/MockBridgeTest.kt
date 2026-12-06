@@ -23,7 +23,8 @@ class MockBridgeTest {
     private class Sink(var allowed: Boolean = true) : MockSink {
         val log = mutableListOf<String>()
         override fun start() = if (allowed) MockResult.OK.also { log += "start" } else MockResult.NOT_ALLOWED
-        override fun publish(p: PositionState) { log += "at ${p.lat}" }
+        var refuse = false
+        override fun publish(p: PositionState): Boolean { log += "at ${p.lat}"; return !refuse }
         override fun stop() { log += "stop" }
     }
 
@@ -46,6 +47,15 @@ class MockBridgeTest {
         assertEquals("stop", sink.log.last())
         sink.allowed = false
         source.value = GnssSourceKind.USB
+        assertEquals(MockStatus.NOT_ALLOWED, bridge.status.value)
+        // Allowed in the developer options, then back in 123Map.
+        sink.allowed = true
+        bridge.retry()
+        assertEquals(MockStatus.ACTIVE, bridge.status.value)
+        // Taken back while sharing.
+        sink.refuse = true
+        positions.tryEmit(PositionState(fix = FixQuality.RTK_FIX, lat = -6.8, lon = 107.6))
+        positions.tryEmit(PositionState(fix = FixQuality.RTK_FIX, lat = -6.7, lon = 107.6))
         assertEquals(MockStatus.NOT_ALLOWED, bridge.status.value)
         scope.cancel()
     }

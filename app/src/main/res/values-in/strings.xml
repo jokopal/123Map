@@ -416,4 +416,7 @@
     <string name="mock_open_developer">Buka Opsi pengembang</string>
     <string name="mock_internal">Hanya untuk receiver eksternal; GPS HP sendiri tidak dibagikan.</string>
     <string name="mock_active">Aplikasi lain kini menerima posisi receiver ini.</string>
+    <string name="mock_channel_name">Posisi untuk aplikasi lain</string>
+    <string name="mock_notification_title">Membagikan posisi receiver</string>
+    <string name="mock_stop">Berhenti membagikan</string>
 </resources>

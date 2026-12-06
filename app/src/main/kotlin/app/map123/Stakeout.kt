@@ -119,7 +119,7 @@ internal fun StakeoutPanel(
         if (!there) return@LaunchedEffect
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         // Some phones have no free tone generator.
-        runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }.getOrNull()?.let { tone ->
+        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 90) }.getOrNull()?.let { tone ->
             try {
                 tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 250)
                 delay(400)

@@ -322,18 +322,28 @@ class CollectController(
 
     // ---- photo points (C-09) ----
 
-    /** A project is open and the receiver has a position; otherwise says what is missing. */
-    fun canPlacePhoto(): Boolean = when {
-        currentDb() == null -> false
-        !latest().hasPosition -> { tell(CollectMessage.NO_POSITION); false }
-        else -> true
+    /**
+     * Where a photo taken now belongs; null (and said) without a position. Taken when the camera opens: while the
+     * camera app is in front, 123Map may lose its receiver connection or be stopped.
+     */
+    fun photoVertex(): Vertex? {
+        val p = latest()
+        if (!p.hasPosition) {
+            tell(CollectMessage.NO_POSITION)
+            return null
+        }
+        return Vertices.fromGnss(p, _settings.value.gnssContext(), clock())
     }
 
-    /** The photo at media/[path], placed where the receiver is now. */
-    fun addPhoto(path: String) = work { db ->
-        val p = latest()
-        if (!p.hasPosition) return@work tell(CollectMessage.NO_POSITION)
-        db.addPhoto(path, "", Vertices.fromGnss(p, _settings.value.gnssContext(), clock()))
+    /** Written before the camera opens, so the point survives 123Map being stopped meanwhile; see [discardPhoto]. */
+    fun addPhoto(path: String, vertex: Vertex) = work { db ->
+        db.addPhoto(path, "", vertex)
+        reloadPhotos(db)
+    }
+
+    /** The camera was cancelled: the point written by [addPhoto] for media/[path] goes. */
+    fun discardPhoto(path: String) = work { db ->
+        db.photos().filter { it.fileName == path }.forEach { db.deletePhoto(it.meta.uuid) }
         reloadPhotos(db)
     }
 

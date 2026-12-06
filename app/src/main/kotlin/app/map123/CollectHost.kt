@@ -264,13 +264,12 @@ internal fun CollectHost(
         ui.capture = null
         val (layer, feature, field, path) = cap
         val file = c.currentDb()?.let { File(mediaDir(it), path) }
-        val taken = ok && file != null && file.length() > 0
-        when {
-            !taken -> file?.delete()
-            field != PHOTO_POINT -> c.setAttribute(FeatureRef(layer, feature), field, path)
-            c.canPlacePhoto() -> { c.addPhoto(path); say(photoSaved) }
-            else -> file?.delete()
+        if (field == PHOTO_POINT) {
+            // A picture that was written is kept, whatever the camera app answered.
+            if (file != null && file.length() > 0) say(photoSaved) else { c.discardPhoto(path); file?.delete() }
+            return
         }
+        if (ok && file != null && file.length() > 0) c.setAttribute(FeatureRef(layer, feature), field, path) else file?.delete()
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured(it) }
     val takeVideo = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { captured(it) }
@@ -298,15 +297,18 @@ internal fun CollectHost(
     if (ui.takePhoto) LaunchedEffect(Unit) {
         ui.takePhoto = false
         val db = c.currentDb()
+        val at = if (db == null) null else c.photoVertex()
         when {
             db == null -> say(openProjectFirst)
-            c.canPlacePhoto() -> {
+            at != null -> {
                 val (path, file) = newMediaFile(db, "foto", "jpg")
+                c.addPhoto(path, at)
                 ui.capture = listOf("", "", PHOTO_POINT, path)
                 try {
                     takePhoto.launch(fileUri(context, file))
                 } catch (e: ActivityNotFoundException) {
                     ui.capture = null
+                    c.discardPhoto(path)
                     file.delete()
                     say(noApp)
                 }

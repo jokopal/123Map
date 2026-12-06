@@ -75,12 +75,27 @@ internal fun heading(position: PositionState, compass: Compass?, now: Long = Sys
     val magnetic = compass?.degrees ?: return null
     val lat = position.lat
     val lon = position.lon
-    val declination = if (lat == null || lon == null) 0f else
-        GeomagneticField(lat.toFloat(), lon.toFloat(), (position.ellipsoidHeight ?: 0.0).toFloat(), now).declination
+    val declination = if (lat == null || lon == null) 0f else Declination.at(lat, lon, now)
     return (magnetic + declination + 360) % 360
 }
 
 private const val MOVING_MPS = 0.8
+
+/** The magnetic declination changes slowly: computed again after about 0.01° (1 km) or a day, not on every compass event. */
+private object Declination {
+    private var key: Triple<Long, Long, Long>? = null
+    private var value = 0f
+
+    @Synchronized
+    fun at(lat: Double, lon: Double, now: Long): Float {
+        val k = Triple(Math.round(lat * 100), Math.round(lon * 100), now / 86_400_000L)
+        if (k != key) {
+            value = GeomagneticField(lat.toFloat(), lon.toFloat(), 0f, now).declination
+            key = k
+        }
+        return value
+    }
+}
 
 @Composable
 internal fun rememberCompass(): Compass? {

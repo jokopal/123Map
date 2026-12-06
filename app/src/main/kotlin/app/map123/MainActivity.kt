@@ -399,6 +399,12 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val passwordNotice by app.gnss.passwordNotice.collectAsStateWithLifecycle()
     LaunchedEffect(passwordNotice) { passwordNotice?.let { message(context.getString(it)); app.gnss.passwordNoticeSeen() } }
     val mockStatus by app.mock.status.collectAsStateWithLifecycle()
+    // Back from the developer options: the choice may have been made.
+    LifecycleResumeEffect(app.mock) {
+        app.mock.retry()
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(showSettings) { if (showSettings) app.mock.retry() }
     if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, geoidFailed = geoidFailed, mockStatus = mockStatus,
         onDeveloperOptions = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { message(context.getString(R.string.msg_no_app)) } }, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
