@@ -421,4 +421,23 @@
     <string name="mock_stop">Stop sharing</string>
     <string name="live_height_msl">%1$s m MSL</string>
     <string name="live_height_ellipsoid">%1$s m ellipsoid</string>
+    <string name="stamp_no_position">No GNSS position</string>
+    <string name="stamp_heading">Camera %1$d°</string>
+    <string name="stamp_project">Project %1$s</string>
+    <string name="msg_photo_failed">The photo could not be saved.</string>
+    <string name="msg_camera_failed">The camera could not start. Turn on \"Use the phone\'s camera app\" in Settings.</string>
+    <string name="cd_shutter">Take photo</string>
+    <string name="cd_flash">Flash</string>
+    <string name="set_stamp">Stamp on photos</string>
+    <string name="set_stamp_hint">Coordinates, time, project and the 123Map mark printed on the picture. The position also goes into the photo\'s GPS data.</string>
+    <string name="stamp_f_height">Height</string>
+    <string name="stamp_f_accuracy">Fix and accuracy</string>
+    <string name="stamp_f_time">Date and time</string>
+    <string name="stamp_f_heading">Camera direction</string>
+    <string name="stamp_f_project">Project and feature</string>
+    <string name="set_stamp_note">Extra line (company, surveyor)</string>
+    <string name="set_gallery">Copy photos to the gallery</string>
+    <string name="set_gallery_hint">To Pictures/123Map, so they can be shared from WhatsApp or the gallery.</string>
+    <string name="set_system_camera">Use the phone\'s camera app</string>
+    <string name="set_system_camera_hint">For phones where the 123Map camera does not work. The stamp is added after the photo is taken.</string>
 </resources>

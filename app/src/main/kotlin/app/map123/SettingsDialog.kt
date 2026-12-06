@@ -1,5 +1,8 @@
 package app.map123
 
+import android.os.Build
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -70,6 +73,7 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
                 Choice(R.string.set_stake, "set_stake", prefs.stakeAlert, StakeAlert.entries.map { it to it.label }) { onChange(prefs.copy(stakeAlert = it)) }
                 SwitchRow(R.string.set_grid, R.string.set_grid_hint, prefs.grid, "set_grid") { onChange(prefs.copy(grid = it)) }
                 SwitchRow(R.string.set_mock, R.string.set_mock_hint, prefs.mockLocation, "set_mock") { onChange(prefs.copy(mockLocation = it)) }
+                CameraSettings(prefs, onChange)
                 when (mockStatus.takeIf { prefs.mockLocation }) {
                     MockStatus.NOT_ALLOWED -> {
                         Text(stringResource(R.string.mock_not_allowed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -121,3 +125,40 @@ private fun SwitchRow(title: Int, hint: Int, on: Boolean, tag: String, onChange:
         Switch(on, null)
     }
 }
+
+/** The field camera (R2): the stamp and what it shows, the gallery copy, and the fallback to the phone's camera app. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CameraSettings(prefs: AppPrefs, onChange: (AppPrefs) -> Unit) {
+    SwitchRow(R.string.set_stamp, R.string.set_stamp_hint, prefs.stamp, "set_stamp") { onChange(prefs.copy(stamp = it)) }
+    if (prefs.stamp) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StampField.entries.forEach { f ->
+                val on = f in prefs.stampFields
+                FilterChip(
+                    on, { onChange(prefs.copy(stampFields = if (on) prefs.stampFields - f else prefs.stampFields + f)) },
+                    { Text(stringResource(f.label)) }, Modifier.testTag("stamp_${f.name}"),
+                )
+            }
+        }
+        OutlinedTextField(
+            prefs.stampNote, { onChange(prefs.copy(stampNote = it.replace('\n', ' ').take(STAMP_NOTE_MAX))) },
+            Modifier.fillMaxWidth().testTag("set_stamp_note"), label = { Text(stringResource(R.string.set_stamp_note)) }, singleLine = true,
+        )
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        SwitchRow(R.string.set_gallery, R.string.set_gallery_hint, prefs.galleryCopy, "set_gallery") { onChange(prefs.copy(galleryCopy = it)) }
+    }
+    SwitchRow(R.string.set_system_camera, R.string.set_system_camera_hint, prefs.systemCamera, "set_system_camera") { onChange(prefs.copy(systemCamera = it)) }
+}
+
+private const val STAMP_NOTE_MAX = 80
+
+private val StampField.label: Int
+    get() = when (this) {
+        StampField.HEIGHT -> R.string.stamp_f_height
+        StampField.ACCURACY -> R.string.stamp_f_accuracy
+        StampField.TIME -> R.string.stamp_f_time
+        StampField.HEADING -> R.string.stamp_f_heading
+        StampField.PROJECT -> R.string.stamp_f_project
+    }

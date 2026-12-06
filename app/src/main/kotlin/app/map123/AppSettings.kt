@@ -25,6 +25,16 @@ data class AppPrefs(
     val grid: Boolean = false,
     /** The external receiver's position given to other apps as the phone's GPS (G-07). */
     val mockLocation: Boolean = false,
+    /** Coordinates, time, project and the 123Map mark burnt into field photos (R2). */
+    val stamp: Boolean = true,
+    /** What the stamp shows besides the coordinates. */
+    val stampFields: Set<StampField> = StampField.entries.toSet(),
+    /** Extra line on the stamp, such as the company or the surveyor. */
+    val stampNote: String = "",
+    /** A copy of every field photo in the phone's gallery, Pictures/123Map (Android 10 and later). */
+    val galleryCopy: Boolean = true,
+    /** The phone's own camera app instead of the 123Map camera; the stamp is added afterwards. */
+    val systemCamera: Boolean = false,
 )
 
 /** The preferences in force, for anything that prints lengths or coordinates. */
@@ -40,6 +50,11 @@ class AppSettings(private val store: SharedPreferences) {
             stakeAlert = read(KEY_STAKE, StakeAlert.M_1),
             theme = read(KEY_THEME, ThemeMode.LIGHT),
             grid = store.getBoolean(KEY_GRID, false), mockLocation = store.getBoolean(KEY_MOCK, false),
+            stamp = store.getBoolean(KEY_STAMP, true),
+            stampFields = store.getStringSet(KEY_STAMP_FIELDS, null)?.let { s -> StampField.entries.filter { it.name in s }.toSet() }
+                ?: StampField.entries.toSet(),
+            stampNote = store.getString(KEY_STAMP_NOTE, null).orEmpty(),
+            galleryCopy = store.getBoolean(KEY_GALLERY, true), systemCamera = store.getBoolean(KEY_SYSTEM_CAMERA, false),
         ),
     )
     val prefs: StateFlow<AppPrefs> = _prefs
@@ -57,6 +72,11 @@ class AppSettings(private val store: SharedPreferences) {
             putString(KEY_THEME, prefs.theme.name)
             putBoolean(KEY_GRID, prefs.grid)
             putBoolean(KEY_MOCK, prefs.mockLocation)
+            putBoolean(KEY_STAMP, prefs.stamp)
+            putStringSet(KEY_STAMP_FIELDS, prefs.stampFields.map { it.name }.toSet())
+            putString(KEY_STAMP_NOTE, prefs.stampNote)
+            putBoolean(KEY_GALLERY, prefs.galleryCopy)
+            putBoolean(KEY_SYSTEM_CAMERA, prefs.systemCamera)
         }
         _prefs.value = prefs
     }
@@ -75,5 +95,10 @@ class AppSettings(private val store: SharedPreferences) {
         const val KEY_THEME = "theme"
         const val KEY_GRID = "grid"
         const val KEY_MOCK = "mock_location"
+        const val KEY_STAMP = "stamp"
+        const val KEY_STAMP_FIELDS = "stamp_fields"
+        const val KEY_STAMP_NOTE = "stamp_note"
+        const val KEY_GALLERY = "gallery_copy"
+        const val KEY_SYSTEM_CAMERA = "system_camera"
     }
 }

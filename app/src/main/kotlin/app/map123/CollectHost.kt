@@ -1,5 +1,10 @@
 package app.map123
 
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.produceState
+import app.map123.core.model.FixQuality
+import kotlinx.coroutines.delay
 import app.map123.feature.map.MapData
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -203,7 +208,8 @@ internal fun collectPanel(
 /** Dialogs, launchers and messages of the collection UI. */
 @Composable
 internal fun CollectHost(
-    ui: CollectUi, c: CollectController, state: CollectState, work: ProjectWork, onGoTo: (List<LatLon>) -> Unit, message: (String) -> Unit,
+    ui: CollectUi, c: CollectController, state: CollectState, work: ProjectWork, onGoTo: (List<LatLon>) -> Unit,
+    position: PositionState = PositionState(), message: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -258,18 +264,64 @@ internal fun CollectHost(
 
     // ---- media ----
     val photoSaved = stringResource(R.string.msg_photo_saved)
+    val photoFailed = stringResource(R.string.msg_photo_failed)
+    val cameraFailed = stringResource(R.string.msg_camera_failed)
     val openProjectFirst = stringResource(R.string.msg_track_needs_project)
+    val prefs = LocalPrefs.current
+    val stampTexts = rememberStampTexts()
+    var developing by remember { mutableStateOf(false) }
+
+    /** What the stamp and EXIF of a picture for [cap] (layer, feature, field, …) record. */
+    fun stampInfo(cap: List<String>, at: Vertex?, heading: Float?, time: Long): StampInfo {
+        val project = c.currentDb()?.project
+        val subject = if (cap[2] == PHOTO_POINT) null else {
+            val layer = state.layers.firstOrNull { it.meta.uuid == cap[0] }
+            val feature = state.feature(FeatureRef(cap[0], cap[1]))
+            listOfNotNull(layer?.name, feature?.name?.takeIf { it.isNotBlank() }).joinToString(" / ").takeIf { it.isNotEmpty() }
+        }
+        return StampInfo(at, heading, time, project = project?.name, projectInfo = project?.info.orEmpty(), subject = subject)
+    }
+
+    /** [raw] becomes the field photo [file]: upright, stamped as set, geotagged, copied to the gallery. False on failure. */
+    suspend fun develop(raw: File, file: File, info: StampInfo): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            FieldPhoto.finish(context, raw, file, info, if (prefs.stamp) stampLines(info, prefs, stampTexts) else null)
+            if (prefs.galleryCopy) copyToGallery(context, file, galleryName(info.project, info.time))
+        }.isSuccess
+    }
+
     fun captured(ok: Boolean) {
         val cap = ui.capture ?: return
         ui.capture = null
         val (layer, feature, field, path) = cap
         val file = c.currentDb()?.let { File(mediaDir(it), path) }
         if (field == PHOTO_POINT) {
-            // A picture that was written is kept, whatever the camera app answered.
-            if (file != null && file.length() > 0) say(photoSaved) else { c.discardPhoto(path); file?.delete() }
+            // A picture that was written is kept, whatever the camera app answered; the stamp is added afterwards.
+            if (file != null && file.length() > 0) {
+                val at = state.photos.firstOrNull { it.fileName == path }?.location
+                scope.launch {
+                    develop(file, file, stampInfo(cap, at, null, at?.time ?: System.currentTimeMillis()))
+                    say(photoSaved)
+                }
+            } else {
+                c.discardPhoto(path)
+                file?.delete()
+            }
             return
         }
-        if (ok && file != null && file.length() > 0) c.setAttribute(FeatureRef(layer, feature), field, path) else file?.delete()
+        if (ok && file != null && file.length() > 0) {
+            if (path.startsWith("foto/")) {
+                val info = stampInfo(cap, c.positionVertex(), null, System.currentTimeMillis())
+                scope.launch {
+                    develop(file, file, info)
+                    c.setAttribute(FeatureRef(layer, feature), field, path)
+                }
+            } else {
+                c.setAttribute(FeatureRef(layer, feature), field, path)
+            }
+        } else {
+            file?.delete()
+        }
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured(it) }
     val takeVideo = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { captured(it) }
@@ -294,26 +346,99 @@ internal fun CollectHost(
         }
     }
 
-    if (ui.takePhoto) LaunchedEffect(Unit) {
-        ui.takePhoto = false
-        val db = c.currentDb()
-        val at = if (db == null) null else c.photoVertex()
+    /** The phone's camera app for [target] (layer, feature, field); the stamp follows in [captured]. */
+    fun systemCamera(target: List<String>) {
+        val db = c.currentDb() ?: return
+        val at = if (target[2] == PHOTO_POINT) c.photoVertex() ?: return else null
+        val (path, file) = newMediaFile(db, "foto", "jpg")
+        if (at != null) c.addPhoto(path, at)
+        ui.capture = target + path
+        try {
+            takePhoto.launch(fileUri(context, file))
+        } catch (e: ActivityNotFoundException) {
+            ui.capture = null
+            if (at != null) c.discardPhoto(path)
+            file.delete()
+            say(noApp)
+        }
+    }
+
+    // The 123Map camera is open while the capture has no file yet; that survives rotation like the rest.
+    var askedFor by remember { mutableStateOf<List<String>?>(null) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val target = askedFor ?: return@rememberLauncherForActivityResult
+        askedFor = null
+        if (granted) ui.capture = target + "" else systemCamera(target)
+    }
+    fun openCamera(target: List<String>) {
         when {
-            db == null -> say(openProjectFirst)
-            at != null -> {
-                val (path, file) = newMediaFile(db, "foto", "jpg")
-                c.addPhoto(path, at)
-                ui.capture = listOf("", "", PHOTO_POINT, path)
-                try {
-                    takePhoto.launch(fileUri(context, file))
-                } catch (e: ActivityNotFoundException) {
-                    ui.capture = null
-                    c.discardPhoto(path)
-                    file.delete()
-                    say(noApp)
-                }
+            prefs.systemCamera -> systemCamera(target)
+            target[2] == PHOTO_POINT && c.photoVertex() == null -> Unit
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> ui.capture = target + ""
+            else -> {
+                askedFor = target
+                cameraPermission.launch(Manifest.permission.CAMERA)
             }
         }
+    }
+
+    if (ui.takePhoto) LaunchedEffect(Unit) {
+        ui.takePhoto = false
+        if (c.currentDb() == null) say(openProjectFirst) else openCamera(listOf("", "", PHOTO_POINT))
+    }
+    ui.capture?.takeIf { it.size == 4 && it[3].isEmpty() }?.let { target ->
+        val magnetic by produceState<Float?>(null, context) { cameraCompass(context).collect { value = it } }
+        val now by produceState(System.currentTimeMillis()) {
+            while (true) {
+                delay(1000)
+                value = System.currentTimeMillis()
+            }
+        }
+        val live = remember(position, now) { c.positionVertex() }
+        val heading = magnetic?.let { trueBearing(it, live?.lat, live?.lon, now) }
+        val pending = remember { mutableStateOf<StampInfo?>(null) }
+        FieldCamera(
+            lines = if (prefs.stamp) stampLines(stampInfo(target, live, heading, now), prefs, stampTexts) else emptyList(),
+            fix = live?.fixQuality ?: FixQuality.NONE,
+            fixLabel = stampTexts.fix(live?.fixQuality ?: FixQuality.NONE),
+            busy = developing,
+            onShutter = {
+                val at = c.positionVertex()
+                if (target[2] == PHOTO_POINT && at == null) {
+                    c.photoVertex()
+                    null
+                } else {
+                    val time = System.currentTimeMillis()
+                    pending.value = stampInfo(target, at, magnetic?.let { trueBearing(it, at?.lat, at?.lon, time) }, time)
+                    File(context.cacheDir, "camera").apply { mkdirs() }.let { File(it, "raw-$time.jpg") }
+                }
+            },
+            onTaken = { raw ->
+                val info = pending.value
+                val db = c.currentDb()
+                if (info == null || db == null) {
+                    raw.delete()
+                } else {
+                    developing = true
+                    scope.launch {
+                        val (path, file) = newMediaFile(db, "foto", "jpg")
+                        val ok = develop(raw, file, info)
+                        raw.delete()
+                        developing = false
+                        when {
+                            !ok -> { file.delete(); say(photoFailed) }
+                            // Photo points come in series: the camera stays open for the next one.
+                            target[2] == PHOTO_POINT -> { c.addPhoto(path, info.at!!); say(photoSaved) }
+                            else -> { c.setAttribute(FeatureRef(target[0], target[1]), target[2], path); ui.capture = null }
+                        }
+                    }
+                }
+            },
+            onFailed = { starting ->
+                if (starting) { ui.capture = null; say(cameraFailed) } else say(photoFailed)
+            },
+            onClose = { if (!developing) ui.capture = null },
+        )
     }
     ui.photo?.let { uuid ->
         val p = state.photos.firstOrNull { it.meta.uuid == uuid }
@@ -342,7 +467,9 @@ internal fun CollectHost(
                     onDelete = { ui.form = null; c.deleteFeature(ref) },
                     onCapture = { field ->
                         val db = c.currentDb()
-                        if (db != null) {
+                        if (db != null && field.type == AttributeType.PHOTO) {
+                            openCamera(listOf(ref.layer, ref.feature, field.meta.uuid))
+                        } else if (db != null) {
                             val (folder, ext) = when (field.type) {
                                 AttributeType.PHOTO -> "foto" to "jpg"
                                 AttributeType.VIDEO -> "video" to "mp4"
