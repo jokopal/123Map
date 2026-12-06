@@ -1,5 +1,7 @@
 package app.map123
 
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -21,7 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -29,7 +30,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -70,13 +70,13 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
     val toggle: (String) -> Unit = { tag -> open = if (open == tag) null else tag }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose, Modifier.testTag("set_close")) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_close)) }
-                    Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge)
-                }
-                HorizontalDivider()
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            Column(Modifier.fillMaxSize()) {
+                ScreenTopBar(stringResource(R.string.settings_title), onClose, "set_close")
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                ) {
                     Section(R.string.sec_display) {
                         ChoiceRow(
                             R.string.set_theme, "set_theme", prefs.theme, open == "set_theme", toggle,
