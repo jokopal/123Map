@@ -1,5 +1,7 @@
 package app.map123
 
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -94,13 +96,11 @@ fun LicensesDialog(onClose: () -> Unit) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_close)) }
-                    Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleLarge)
-                }
-                HorizontalDivider()
-                LazyColumn(Modifier.fillMaxSize().testTag("licenses"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxSize()) {
+                ScreenTopBar(stringResource(R.string.about_title), onClose)
+                LazyColumn(
+                    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).testTag("licenses"),
+                    contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { Identity() }
                     item { SectionTitle(R.string.about_libraries) }
                     items(LIBRARIES) { CreditRow(it) }
