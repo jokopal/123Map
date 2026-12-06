@@ -105,6 +105,7 @@ class MainScreenTest {
                 MainScreen(
                     GnssBadgeState(FixQuality.NONE, null, null, null), null, MapActions(),
                     onSearch = { hits += "search" }, onMeasure = { hits += if (it) "area" else "distance" },
+                    onFindCoordinate = { hits += "find" }, onNavigateTo = { hits += "navigate" },
                 ) {}
             }
         }
@@ -114,8 +115,10 @@ class MainScreenTest {
         }
         use("Distance")
         use("Area")
-        use("Photo", "Import / export", "Search")
-        assertEquals(listOf("distance", "area", "search"), hits)
+        use("Photo", "Import / export", "Navigate to")
+        use("Find coordinate")
+        use("Search")
+        assertEquals(listOf("distance", "area", "navigate", "find", "search"), hits)
     }
 
     @Test fun transferToolOffersImportAndExport() {
@@ -128,7 +131,7 @@ class MainScreenTest {
             }
         }
         fun open() = rule.onNodeWithTag("tool_wheel_hub").performClick()
-        for (tool in listOf("Track", "Layers", "Search", "Import / export")) rule.onNodeWithContentDescription(tool).performClick()
+        for (tool in listOf("Track", "Layers", "Search", "Find coordinate", "Navigate to", "Import / export")) rule.onNodeWithContentDescription(tool).performClick()
         open()
         rule.onNodeWithText("Import…").performClick()
         open()

@@ -1,5 +1,8 @@
 package app.map123
 
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.material.icons.outlined.PinDrop
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.width
@@ -82,6 +85,8 @@ data class MapActions(
     val resetNorth: () -> Unit = {},
     val zoomToData: () -> Unit = {},
     val myLocation: () -> Unit = {},
+    /** Opens AR navigation (R5). */
+    val ar: () -> Unit = {},
 )
 
 private val Gap = 12.dp
@@ -110,6 +115,8 @@ fun MainScreen(
     onRecord: (() -> Unit)? = null,
     onHub: (() -> Unit)? = null,
     onSearch: (() -> Unit)? = null,
+    onFindCoordinate: (() -> Unit)? = null,
+    onNavigateTo: (() -> Unit)? = null,
     /** Takes a photo point at the current position (C-09). */
     onPhoto: (() -> Unit)? = null,
     /** Starts measuring; true = area. */
@@ -147,6 +154,8 @@ fun MainScreen(
         WheelTool(Icons.Outlined.Timeline, stringResource(R.string.tool_track), onClick = onRecord ?: comingSoon),
         WheelTool(Icons.Outlined.Layers, stringResource(R.string.tool_layers), onClick = onLayers ?: comingSoon),
         WheelTool(Icons.Outlined.Search, stringResource(R.string.tool_search), onClick = onSearch ?: comingSoon),
+        WheelTool(Icons.Outlined.PinDrop, stringResource(R.string.tool_find_coord), onClick = onFindCoordinate ?: comingSoon),
+        WheelTool(Icons.Outlined.Navigation, stringResource(R.string.tool_navigate), onClick = onNavigateTo ?: comingSoon),
         WheelTool(Icons.Outlined.ImportExport, stringResource(R.string.tool_transfer), onClick = { transfer = true }),
         WheelTool(Icons.Outlined.AddAPhoto, stringResource(R.string.tool_photo), onClick = onPhoto ?: comingSoon),
         WheelTool(Icons.Outlined.SquareFoot, stringResource(R.string.tool_area), onClick = { onMeasure?.invoke(true) ?: comingSoon() }),
@@ -259,6 +268,7 @@ private fun MapOverlay(
         val navigation = listOf(
             ControlAction(Icons.Outlined.Explore, stringResource(R.string.cd_north), actions.resetNorth),
             ControlAction(Icons.Outlined.ZoomOutMap, stringResource(R.string.cd_zoom_data), actions.zoomToData),
+            ControlAction(Icons.Outlined.ViewInAr, stringResource(R.string.cd_ar), actions.ar),
         )
         val zoom = listOf(
             ControlAction(Icons.Outlined.Add, stringResource(R.string.cd_zoom_in), actions.zoomIn),

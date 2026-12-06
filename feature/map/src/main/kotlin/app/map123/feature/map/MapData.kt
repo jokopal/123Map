@@ -62,7 +62,7 @@ data class MapData(val features: String = EMPTY, val sketch: String = EMPTY, val
         /** The open line/polygon with its vertices, the live track, the averaging mean, and what is being measured. */
         fun sketch(
             open: Feature?, layer: Layer?, liveTrack: List<LatLon>, trackColor: Int, mean: LatLon?, meanColor: Int,
-            measured: List<LatLon> = emptyList(), measuredArea: Boolean = false,
+            measured: List<LatLon> = emptyList(), measuredArea: Boolean = false, pin: LatLon? = null,
         ): String {
             val parts = ArrayList<String>()
             if (liveTrack.size >= 2) parts += item(geometry(GeometryType.LINE, liveTrack)!!, trackColor, trackColor, TRACK_WIDTH, null, null)
@@ -81,6 +81,8 @@ data class MapData(val features: String = EMPTY, val sketch: String = EMPTY, val
             }
             measured.forEach { parts += item(point(it), meanColor, meanColor, TRACK_WIDTH, null, null) }
             mean?.let { parts += item(point(it), meanColor, meanColor, TRACK_WIDTH, null, null) }
+            // A found coordinate: a white dot ringed in the accent.
+            pin?.let { parts += item(point(it), meanColor, 0xFFFFFFFF.toInt(), TRACK_WIDTH * 2, null, null) }
             return collection(parts)
         }
 

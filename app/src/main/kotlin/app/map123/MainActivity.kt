@@ -272,6 +272,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         MapActions(
             zoomIn = { commands?.zoomIn() },
             zoomOut = { commands?.zoomOut() },
+            ar = { ui.ar = ArRequest(ui.stake ?: ui.pin?.target) },
             resetNorth = { commands?.resetNorth() },
             zoomToData = {
                 val s = collect.state.value
@@ -314,11 +315,12 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val stake = ui.stake.takeIf { ui.measure == null }
     val here = position.lat?.let { la -> position.lon?.let { lo -> LatLon(la, lo) } }.takeIf { stake != null && position.hasPosition }
     val measured = stake?.let { listOfNotNull(here, it.place) } ?: ui.measure?.points.orEmpty()
-    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, measured, ui.measure?.area) {
+    val pin = ui.pin?.at
+    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, measured, ui.measure?.area, pin) {
         MapData.sketch(
             collected.open, openLayer, collected.liveTrack, Tokens.trackLine.toInt(),
             if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.mapAccent.toInt(),
-            measured, ui.measure?.area == true,
+            measured, ui.measure?.area == true, pin,
         )
     }
     val toggleTrack = rememberTrackToggle(
@@ -375,6 +377,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onRecord = toggleTrack,
         onHub = { ui.onHub(collect.state.value) },
         onSearch = { if (collect.state.value.projectUuid == null) ui.projects = true else ui.search = true },
+        onFindCoordinate = { ui.findCoordinate = true },
+        onNavigateTo = { if (collect.state.value.projectUuid == null) ui.projects = true else ui.navigateTo = true },
         onMeasure = { ui.measure = MeasureState(it) },
         onPhoto = { ui.takePhoto = true },
         onProjects = { ui.projects = true },
@@ -484,7 +488,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             ),
         )
     }
-    CollectHost(ui, collect, collected, app.projectWork, onGoTo = { points -> goTo(commands, points) }, position = session.position) { message(it) }
+    CollectHost(
+        ui, collect, collected, app.projectWork, onGoTo = { points -> goTo(commands, points) }, position = session.position, vectors = layers.vectors,
+        mapCentre = { camera?.bounds?.let { b -> LatLon((b.south + b.north) / 2, (b.west + b.east) / 2) } },
+    ) { message(it) }
     ImportHost(
         imports, importState, collected.projectName.takeIf { collected.projectUuid != null }, preview, commands,
         onMapNeeded = { showLayers = false }, message = { message(it) },

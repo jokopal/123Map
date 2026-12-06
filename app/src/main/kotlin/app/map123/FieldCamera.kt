@@ -405,7 +405,7 @@ internal fun cameraAzimuth(r: FloatArray): Float {
     return ((Math.toDegrees(atan2(x, y).toDouble()).toFloat()) + 360) % 360
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
