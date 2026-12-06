@@ -49,6 +49,8 @@ class MainScreenSnapshotTest {
                     ScaleBarSpec(10_000.0, 150, "10 km"),
                     MapActions(),
                     panel = panel, projectName = "Desa Cibiru", wheelSide = side, recording = recording,
+                    // 10 km = 150 px = 50 dp at xxhdpi, as the scale bar above.
+                    metresPerDp = 200.0, rulers = true, guidesOn = true, initialGuides = Guides(listOf(0.42f), listOf(0.55f)),
                 ) {
                     // Stand-in for map tiles: land/sea gradient so glass surfaces and hairlines can be judged.
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFEDEAE2), Color(0xFFB9D7E8), Color(0xFFCFE3C3)))))

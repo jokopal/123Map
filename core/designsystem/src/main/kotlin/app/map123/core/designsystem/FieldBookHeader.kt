@@ -122,17 +122,8 @@ internal fun formatSatellites(inView: Int?, used: Int?): String = when {
     else -> DASH
 }
 
-private const val RULER_MIN = 0.005
-private const val RULER_DECADES = 4.0
-
-/** Place of an accuracy (m) on the logarithmic header ruler, 5 mm to 50 m; null when unknown. */
-internal fun rulerFraction(accuracy: Double?): Float? =
-    if (accuracy == null || !accuracy.isFinite() || accuracy < 0) null
-    else (log10(accuracy.coerceAtLeast(RULER_MIN) / RULER_MIN) / RULER_DECADES).coerceIn(0.0, 1.0).toFloat()
-
 /**
- * Field-book header: one line of GNSS readings on paper, closed by a logarithmic ruler whose marker is the
- * horizontal accuracy. The readings open the GNSS details; the live position sits on its own plate between the accuracy
+ * Field-book header: one line of GNSS readings on paper. The map rulers, when shown, hang under it. The readings open the GNSS details; the live position sits on its own plate between the accuracy
  * and the satellites, and [onPosition] (copy, typically) runs when it is tapped. [menu] hosts the menu button's dropdown.
  */
 @Composable
@@ -202,7 +193,6 @@ fun FieldBookHeader(
             }
         }
         if (strip) state.position?.let { PositionStrip(it, onPosition ?: onGnss) }
-        AccuracyRuler(state)
     }
 }
 
@@ -363,38 +353,6 @@ private fun PositionStrip(plate: PositionPlate, onClick: () -> Unit) {
 private val PLATE_INSET = 6.dp
 private val PLATE_GAP = 5.dp
 private val PLATE_TAB = TextStyle(fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
-
-@Composable
-private fun AccuracyRuler(state: GnssBadgeState) {
-    val measurer = rememberTextMeasurer()
-    val style = TextStyle(fontSize = 9.sp, color = Color(Tokens.onSurfaceVariant))
-    Canvas(Modifier.fillMaxWidth().height(20.dp).testTag("accuracy_ruler")) {
-        val ink = Color(Tokens.onSurface)
-        val tick = Color(Tokens.outline)
-        val pad = 12.dp.toPx()
-        fun place(fraction: Float) = pad + fraction * (size.width - 2 * pad)
-        for (decade in -3..1) for (k in 1..9) {
-            val m = k * 10.0.pow(decade)
-            if (m < RULER_MIN * 0.999 || m > RULER_MIN * 10.0.pow(RULER_DECADES) * 1.001) continue
-            val x = place(rulerFraction(m) ?: continue)
-            val len = (if (k == 1) 9.dp else 4.dp).toPx()
-            drawLine(tick, Offset(x, size.height - len), Offset(x, size.height), 1f)
-            if (k == 1) {
-                val text = measurer.measure(RULER_LABELS[decade] ?: continue, style)
-                drawText(text, topLeft = Offset(x + 3.dp.toPx(), size.height - 5.dp.toPx() - text.size.height))
-            }
-        }
-        drawLine(ink, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
-        rulerFraction(state.accuracyH)?.let { f ->
-            val x = place(f)
-            val top = size.height - 11.dp.toPx()
-            val half = 6.dp.toPx()
-            drawPath(Path().apply { moveTo(x, size.height); lineTo(x - half, top); lineTo(x + half, top); close() }, fixColor(state.fix))
-        }
-    }
-}
-
-private val RULER_LABELS = mapOf(-2 to "1 cm", -1 to "10 cm", 0 to "1 m", 1 to "10 m")
 
 /** Index tab hanging from the header: the open project, or the running track. */
 @Composable

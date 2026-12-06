@@ -99,16 +99,6 @@ class FieldBookHeaderTest {
         rule.onNodeWithText("—").assertIsDisplayed()
     }
 
-    @Test fun rulerIsLogarithmicAndClamped() {
-        assertEquals(0f, rulerFraction(0.001)!!, 1e-6f)
-        assertEquals(0f, rulerFraction(0.005)!!, 1e-6f)
-        assertEquals(0.25f, rulerFraction(0.05)!!, 1e-6f)
-        assertEquals(0.5f, rulerFraction(0.5)!!, 1e-6f)
-        assertEquals(1f, rulerFraction(50.0)!!, 1e-6f)
-        assertEquals(1f, rulerFraction(900.0)!!, 1e-6f)
-        listOf(null, Double.NaN, -1.0).forEach { assertEquals(null, rulerFraction(it)) }
-    }
-
     // NATIVE: real font metrics.
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w320dp-h640dp") fun narrowPhoneShowsEveryReading() {
         set(GnssBadgeState(FixQuality.RTK_FLOAT, 12.345, 10.02, 28, 33, receiverConnected = true, ntripConnected = true, correctionAgeS = 99.0))

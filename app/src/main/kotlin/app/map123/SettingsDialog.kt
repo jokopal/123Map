@@ -1,5 +1,6 @@
 package app.map123
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import android.os.Build
@@ -88,6 +89,12 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
                         }
                         Divider()
                         SwitchRow(R.string.set_grid, R.string.set_grid_hint, prefs.grid, "set_grid") { onChange(prefs.copy(grid = it)) }
+                        Divider()
+                        SwitchRow(R.string.set_rulers, R.string.set_rulers_hint, prefs.rulers, "set_rulers") { onChange(prefs.copy(rulers = it)) }
+                        Divider()
+                        SwitchRow(R.string.set_guides, R.string.set_guides_hint, prefs.guides && prefs.rulers, "set_guides", enabled = prefs.rulers) {
+                            onChange(prefs.copy(guides = it))
+                        }
                     }
                     Section(R.string.sec_coords) {
                         ChoiceRow(
@@ -216,16 +223,17 @@ private fun <T : Enum<T>> SegmentedRow(@StringRes title: Int, tag: String, selec
 }
 
 @Composable
-private fun SwitchRow(@StringRes title: Int, @StringRes hint: Int, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(@StringRes title: Int, @StringRes hint: Int, on: Boolean, tag: String, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 10.dp).testTag(tag),
+        Modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onChange).padding(vertical = 10.dp).testTag(tag)
+            .alpha(if (enabled) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(on, null)
+        Switch(on, null, enabled = enabled)
     }
 }
 

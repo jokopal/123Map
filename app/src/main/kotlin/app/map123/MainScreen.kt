@@ -1,5 +1,9 @@
 package app.map123
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.width
+import app.map123.core.designsystem.hairline
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -117,8 +121,18 @@ fun MainScreen(
     wheelSide: WheelSide = WheelSide.RIGHT,
     /** Docked below the map in place of the tool wheel (collecting data). */
     panel: (@Composable () -> Unit)? = null,
+    /** Ground metres per dp at the map's centre, for the rulers; null before the map has a camera. */
+    metresPerDp: Double? = null,
+    units: Units = Units.METRIC,
+    rulers: Boolean = false,
+    guidesOn: Boolean = false,
+    /** Guides to start with (previews); the user's guides then live in saved state. */
+    initialGuides: Guides = Guides(),
     mapContent: @Composable () -> Unit,
 ) {
+    var guides by rememberSaveable(stateSaver = GuidesSaver) { mutableStateOf(initialGuides) }
+    val graduation = remember(metresPerDp, units) { metresPerDp?.let { rulerScale(it, units) } }
+    val canAdd = guidesOn && guides.count < MAX_GUIDES
     var menuOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val comingSoonText = stringResource(R.string.coming_soon)
@@ -163,6 +177,21 @@ fun MainScreen(
                     )
                 },
             )
+            if (rulers) {
+                MapRuler(
+                    graduation, metresPerDp, vertical = false, mapSideAtStart = false, guides.vertical, canAdd, guidesOn,
+                    { guides = guides.copy(vertical = it) },
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color(Tokens.paper))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .height(RulerWidth)
+                        .testTag("ruler_top"),
+                )
+            } else {
+                // Without the ruler a hairline closes the header.
+                Box(Modifier.fillMaxWidth().height(hairline()).background(Color(Tokens.hairline)))
+            }
             Column(
                 Modifier
                     .weight(1f)
@@ -171,6 +200,9 @@ fun MainScreen(
             ) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     mapContent()
+                    if (rulers) {
+                        SideRuler(graduation, metresPerDp, units, wheelSide, guides, canAdd, guidesOn) { guides = it }
+                    }
                     MapOverlay(
                         scale = scale,
                         attribution = attribution ?: stringResource(app.map123.feature.map.R.string.osm_attribution),
@@ -215,9 +247,7 @@ private fun MapOverlay(
         // Short map areas (landscape phones): map buttons go side by side.
         val compact = maxHeight < 340.dp
         val right = side == WheelSide.RIGHT
-        // Room above the rim for the index, and for the project tab when the wheel reaches under it.
-        val room = maxHeight - BaselineHeight - if (compact) 16.dp else 56.dp
-        val radius = min(min(MaxWheel, maxWidth * 0.55f), room)
+        val radius = wheelRadius(maxWidth, maxHeight)
         projectTab(Modifier.align(AbsoluteAlignment.TopLeft))
         RotaryWheel(
             tools, side,
@@ -246,6 +276,45 @@ private fun MapOverlay(
         }
 
         BaselineStrip(attribution, scale, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** The tool wheel's radius in a map area of [width] x [height]. */
+private fun wheelRadius(width: Dp, height: Dp): Dp {
+    // Room above the rim for the index, and for the project tab when the wheel reaches under it.
+    val room = height - BaselineHeight - if (height < 340.dp) 16.dp else 56.dp
+    return min(min(MaxWheel, width * 0.55f), room)
+}
+
+/**
+ * The see-through ruler on the wheel's side (the map buttons and their compass are on the other), from the top of the
+ * map down to above the wheel, and the guide lines over the map.
+ */
+@Composable
+private fun SideRuler(
+    graduation: RulerScale?,
+    metresPerDp: Double?,
+    units: Units,
+    side: WheelSide,
+    guides: Guides,
+    canAdd: Boolean,
+    guidesOn: Boolean,
+    onGuides: (Guides) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val right = side == WheelSide.RIGHT
+        val length = (maxHeight - BaselineHeight - wheelRadius(maxWidth, maxHeight) - 8.dp).coerceAtLeast(0.dp)
+        if (guidesOn && metresPerDp != null && guides.count > 0) GuideLines(guides, length, right, metresPerDp, units)
+        MapRuler(
+            graduation, metresPerDp, vertical = true, mapSideAtStart = right, guides.horizontal, canAdd, guidesOn,
+            { onGuides(guides.copy(horizontal = it)) },
+            Modifier
+                .align(if (right) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft)
+                .width(RulerWidth)
+                .height(length)
+                .background(Color(Tokens.paper).copy(alpha = 0.55f))
+                .testTag("ruler_side"),
+        )
     }
 }
 
