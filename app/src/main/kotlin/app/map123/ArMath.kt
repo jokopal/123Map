@@ -85,7 +85,9 @@ internal class ArCamera(val pose: FloatArray, val fx: Float, val fy: Float, val 
 }
 
 /** Where a walk along a line stands. [offset]: metres beside the line; [ahead]: the point [LOOK_AHEAD_M] further on. */
-internal data class PathState(val nearest: Enu, val ahead: Enu, val remaining: Double, val offset: Double, val end: Enu, val atEnd: Boolean)
+internal data class PathState(
+    val nearest: Enu, val ahead: Enu, val remaining: Double, val offset: Double, val end: Enu, val atEnd: Boolean, val chainage: Double = 0.0,
+)
 
 /** Walking along [points] from first to last; heights are ignored. */
 internal class PathFollow(private val points: List<Enu>) {
@@ -119,8 +121,25 @@ internal class PathFollow(private val points: List<Enu>) {
         val end = points.last().copy(u = -EYE_M)
         return PathState(
             Enu(bestE, bestN, -EYE_M), pointAt(minOf(bestChain + LOOK_AHEAD_M, total)), total - bestChain, best, end,
-            hypot(here.e - end.e, here.n - end.n) <= ARRIVE_M,
+            hypot(here.e - end.e, here.n - end.n) <= ARRIVE_M, bestChain,
         )
+    }
+
+    /** Chevrons along the way: every [every] metres from [from] for [upTo] metres, each with its unit direction. */
+    fun marks(from: Double, every: Double, upTo: Double): List<Pair<Enu, Enu>> {
+        if (total <= 0.0) return emptyList()
+        val out = ArrayList<Pair<Enu, Enu>>()
+        var c = (kotlin.math.floor(from / every) + 1) * every
+        while (c <= minOf(from + upTo, total)) {
+            val p = pointAt(c)
+            val q = pointAt(minOf(c + 0.5, total))
+            val r = if (q == p) pointAt(c - 0.5) else p
+            val (de, dn) = if (q == p) p.e - r.e to p.n - r.n else q.e - p.e to q.n - p.n
+            val len = hypot(de, dn)
+            if (len > 0) out += p to Enu(de / len, dn / len, 0.0)
+            c += every
+        }
+        return out
     }
 
     private fun pointAt(c: Double): Enu {

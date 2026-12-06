@@ -78,6 +78,16 @@ class ArMathTest {
         assertEquals(35.0, c.remaining, 1e-6)
     }
 
+    @Test fun chevronsFollowTheLine() {
+        val path = line(0.0 to 0.0, 0.0 to 12.0, 10.0 to 12.0)
+        val s = path.at(Enu(0.0, 3.0, 0.0))!!
+        assertEquals(3.0, s.chainage, 1e-6)
+        val m = path.marks(s.chainage, 5.0, 60.0)
+        assertEquals(listOf(5.0, 10.0, 15.0, 20.0), m.map { it.first.n + it.first.e })
+        assertEquals(1.0, m[0].second.n, 1e-6)
+        assertEquals(1.0, m[2].second.e, 1e-6)
+    }
+
     @Test fun offRouteHysteresis() {
         assertFalse(offRoute(false, 9.0))
         assertTrue(offRoute(false, 11.0))

@@ -1,5 +1,8 @@
 package app.map123
 
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import app.map123.feature.map.VectorOverlay
 import androidx.compose.runtime.mutableIntStateOf
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
@@ -69,6 +72,19 @@ import java.util.Locale
 /** What the next map tap does to an existing vertex. */
 internal data class MapEdit(val ref: FeatureRef, val vertex: String, val insert: Boolean)
 
+/** A coordinate found with the wheel tool, marked on the map until closed. */
+internal data class FoundPin(val at: LatLon, val label: String) {
+    fun encode() = "${at.lat};${at.lon};$label"
+
+    val target get() = StakeTarget(label, at.lat, at.lon)
+
+    companion object {
+        fun decode(s: String): FoundPin? = s.split(';', limit = 3).takeIf { it.size == 3 }?.let {
+            FoundPin(LatLon(it[0].toDoubleOrNull() ?: return null, it[1].toDoubleOrNull() ?: return null), it[2])
+        }
+    }
+}
+
 /** A layer being edited; null layer = a new one. */
 internal data class LayerEdit(val layer: Layer?)
 
@@ -95,6 +111,12 @@ internal class CollectUi(
     }
 
     var search by mutableStateOf(false)
+    var findCoordinate by mutableStateOf(false)
+    var navigateTo by mutableStateOf(false)
+    var pin by mutableStateOf<FoundPin?>(null)
+
+    /** AR navigation is open on this request (R5). */
+    var ar by mutableStateOf<ArRequest?>(null)
 
     /** The photo point whose dialog is open. */
     var photo by mutableStateOf<String?>(null)
@@ -144,14 +166,21 @@ internal class CollectUi(
     companion object {
         val Saver = listSaver<CollectUi, String>(
             save = { u ->
-                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "", u.stake?.encode() ?: "", u.projects.toString()) + (u.capture ?: emptyList())
+                listOf(
+                    u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "", u.stake?.encode() ?: "",
+                    u.projects.toString(), u.ar?.encode() ?: "", u.pin?.encode() ?: "",
+                ) + (u.capture ?: emptyList())
             },
             restore = { l ->
                 CollectUi(
                     l[0].toBoolean(), l[1].toBoolean(),
                     if (l[2].isEmpty()) null else FeatureRef(l[2], l[3]),
-                    l.drop(7).takeIf { it.size == 4 }, MeasureState.decode(l[4]), StakeTarget.decode(l[5]),
-                ).also { it.projects = l[6].toBoolean() }
+                    l.drop(9).takeIf { it.size == 4 }, MeasureState.decode(l[4]), StakeTarget.decode(l[5]),
+                ).also {
+                    it.projects = l[6].toBoolean()
+                    it.ar = ArRequest.decode(l[7])
+                    it.pin = FoundPin.decode(l[8])
+                }
             },
         )
     }
@@ -183,6 +212,20 @@ internal fun collectPanel(
                 )
             }
         }
+        ui.pin != null -> ui.pin?.let { p ->
+            {
+                val clipboard = LocalClipboardManager.current
+                val prefs = LocalPrefs.current
+                PinCard(
+                    p.at, p.label, canSave = state.activeLayer?.geometryType == GeometryType.POINT,
+                    onStakeout = { ui.pin = null; ui.stakeOut(p.target) },
+                    onAr = { ui.ar = ArRequest(p.target) },
+                    onSave = { c.addManual(p.at.lat, p.at.lon) },
+                    onCopy = { clipboard.setText(AnnotatedString(formatPosition(p.at.lat, p.at.lon, prefs))) },
+                    onClose = { ui.pin = null },
+                )
+            }
+        }
         ui.panel && state.activeLayer != null -> ({
             CollectPanel(
                 state, ui.tapMode,
@@ -210,7 +253,11 @@ internal fun collectPanel(
 @Composable
 internal fun CollectHost(
     ui: CollectUi, c: CollectController, state: CollectState, work: ProjectWork, onGoTo: (List<LatLon>) -> Unit,
-    position: PositionState = PositionState(), message: (String) -> Unit,
+    position: PositionState = PositionState(),
+    /** Imported vector overlays, for AR. */
+    vectors: List<VectorOverlay> = emptyList(),
+    mapCentre: () -> LatLon? = { null },
+    message: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -230,11 +277,12 @@ internal fun CollectHost(
             }
         }
     }
-    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null || ui.stake != null) {
+    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null || ui.stake != null || ui.pin != null) {
         when {
             ui.mapEdit != null -> ui.mapEdit = null
             ui.measure != null -> ui.measure = null
             ui.stake != null -> ui.stake = null
+            ui.pin != null -> ui.pin = null
             else -> { ui.panel = false; ui.tapMode = false }
         }
     }
@@ -522,6 +570,34 @@ internal fun CollectHost(
             onGoTo = { ui.search = false; onGoTo(it) },
             onStakeout = { ui.stakeOut(it) },
             onClose = { ui.search = false },
+        )
+    }
+
+    // ---- finding and navigating (R5) ----
+    if (ui.findCoordinate) {
+        FindCoordinateDialog(
+            onGo = { at, label -> ui.findCoordinate = false; ui.pin = FoundPin(at, label); onGoTo(listOf(at)) },
+            onClose = { ui.findCoordinate = false },
+        )
+    }
+    val hereLat = position.lat
+    val hereLon = position.lon
+    val here = if (position.hasPosition && hereLat != null && hereLon != null) LatLon(hereLat, hereLon) else null
+    if (ui.navigateTo) {
+        NavigateToDialog(
+            state, here, remember { mapCentre() },
+            onStakeout = { ui.navigateTo = false; ui.stakeOut(it) },
+            onAr = { ui.navigateTo = false; ui.ar = it },
+            onClose = { ui.navigateTo = false },
+        )
+    }
+    ui.ar?.let { request ->
+        val visible = vectors.filter { it.visible }
+        val overlays by produceState(emptyList<OverlayShapes>(), visible) { value = withContext(Dispatchers.IO) { visible.map(::readOverlayShapes) } }
+        val settings by c.settings.collectAsStateWithLifecycle()
+        ArScreen(
+            ArSources(state, state.photos, overlays), position, request,
+            onStakeout = { ui.ar = null; ui.stakeOut(it) }, onClose = { ui.ar = null }, antennaHeight = settings.antennaHeight,
         )
     }
 
