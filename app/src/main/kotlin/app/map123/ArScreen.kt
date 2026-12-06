@@ -1,5 +1,6 @@
 package app.map123
 
+import app.map123.core.geo.Geodesy
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -252,6 +253,7 @@ internal fun ArCameraPreview(modifier: Modifier) {
 }
 
 private val Plum = Color(Tokens.mapAccent)
+private const val ARROW_M = 0.6
 private val Paper = Color(0xF2FBF8F1)
 private val Ink = Color(0xFF1F1A24)
 
@@ -370,7 +372,8 @@ internal fun ArContent(
             val head = cam.project(p.copy(u = -EYE_M + PIN_M)) ?: return@mapIndexedNotNull null
             val margin = with(density) { 24.dp.toPx() }
             if (head.x < -margin || head.x > w + margin || head.y > h + margin || foot.y < -margin) null
-            else Shown(pin, hypot(p.e, p.n), foot, head)
+            // The same geodesic distance as the target card, so the numbers agree.
+            else Shown(pin, Geodesy.distance(here, pin.place), foot, head)
         }
         val labelled = declutter(shown, { it.head }, with(density) { 56.dp.toPx() })
 
@@ -385,7 +388,7 @@ internal fun ArContent(
                 follow.marks(path.chainage, 5.0, 60.0).forEach { (p, d) -> chevron(cam, local(p), d) }
             }
             for (s in shown.asReversed()) {
-                val mine = target != null && s.pin.target == target
+                val mine = target != null && s.pin.target.name == target.name && Geodesy.distance(s.pin.place, target.place) < 0.5
                 val ink = if (mine) Plum else Color(s.pin.color)
                 drawLine(Color.White, s.foot, s.head, 4.dp.toPx(), StrokeCap.Round)
                 drawLine(ink, s.foot, s.head, 2.dp.toPx(), StrokeCap.Round)
@@ -594,6 +597,10 @@ private fun DrawScope.ribbon(cam: ArCamera, pts: List<Enu>, color: Color, reach:
             lineTo(right.second.x, right.second.y); lineTo(right.first.x, right.first.y); close()
         }
         drawPath(p, color)
+        // Far away the band is a sliver: a line of fixed width keeps it visible.
+        val mid = cam.projectSegment(a, b) ?: continue
+        drawLine(Color.White.copy(alpha = 0.7f), mid.first, mid.second, 4.dp.toPx(), StrokeCap.Round)
+        drawLine(color.copy(alpha = 1f), mid.first, mid.second, 2.dp.toPx(), StrokeCap.Round)
     }
 }
 
@@ -628,14 +635,14 @@ private fun DrawScope.navigator(cam: ArCamera, goal: Enu) {
     fun outline(lift: Double): Path? {
         val p = Path()
         shape.forEachIndexed { i, (u, v) ->
-            val o = cam.project(Enu(c.e + (ue * u + ve * v) * 0.8, c.n + (un * u + vn * v) * 0.8, c.u + lift)) ?: return null
+            val o = cam.project(Enu(c.e + (ue * u + ve * v) * ARROW_M, c.n + (un * u + vn * v) * ARROW_M, c.u + lift)) ?: return null
             if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
         }
         p.close()
         return p
     }
     if (hypot(goal.e, goal.n) > 4.5) {
-        cam.projectSegment(Enu(c.e + ue * 0.8, c.n + un * 0.8, c.u), goal.copy(u = -EYE_M))?.let { (a, b) ->
+        cam.projectSegment(Enu(c.e + ue * ARROW_M, c.n + un * ARROW_M, c.u), goal.copy(u = -EYE_M))?.let { (a, b) ->
             drawLine(Color.White.copy(alpha = 0.9f), a, b, 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx())))
         }
     }

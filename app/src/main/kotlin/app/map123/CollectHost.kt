@@ -212,20 +212,6 @@ internal fun collectPanel(
                 )
             }
         }
-        ui.pin != null -> ui.pin?.let { p ->
-            {
-                val clipboard = LocalClipboardManager.current
-                val prefs = LocalPrefs.current
-                PinCard(
-                    p.at, p.label, canSave = state.activeLayer?.geometryType == GeometryType.POINT,
-                    onStakeout = { ui.pin = null; ui.stakeOut(p.target) },
-                    onAr = { ui.ar = ArRequest(p.target) },
-                    onSave = { c.addManual(p.at.lat, p.at.lon) },
-                    onCopy = { clipboard.setText(AnnotatedString(formatPosition(p.at.lat, p.at.lon, prefs))) },
-                    onClose = { ui.pin = null },
-                )
-            }
-        }
         ui.panel && state.activeLayer != null -> ({
             CollectPanel(
                 state, ui.tapMode,
@@ -245,6 +231,20 @@ internal fun collectPanel(
                 ),
             )
         })
+        ui.pin != null -> ui.pin?.let { p ->
+            {
+                val clipboard = LocalClipboardManager.current
+                val prefs = LocalPrefs.current
+                PinCard(
+                    p.at, p.label, canSave = state.activeLayer?.geometryType == GeometryType.POINT,
+                    onStakeout = { ui.pin = null; ui.stakeOut(p.target) },
+                    onAr = { ui.ar = ArRequest(p.target) },
+                    onSave = { c.addManual(p.at.lat, p.at.lon) },
+                    onCopy = { clipboard.setText(AnnotatedString(formatPosition(p.at.lat, p.at.lon, prefs))) },
+                    onClose = { ui.pin = null },
+                )
+            }
+        }
         else -> null
     }
 }
