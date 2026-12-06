@@ -69,6 +69,8 @@ data class GnssBadgeState(
     val ntripConnected: Boolean = false,
     /** Age of the last RTK correction the receiver applied (GGA field 13). */
     val correctionAgeS: Double? = null,
+    /** Live position and height, already in the user's coordinate format; null hides the line. */
+    val position: String? = null,
 )
 
 private const val DASH = "—"
@@ -175,6 +177,17 @@ fun FieldBookHeader(
                 IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, stringResource(R.string.cd_menu), tint = Color(Tokens.onSurface)) }
                 menu()
             }
+        }
+        state.position?.let { line ->
+            Text(
+                line,
+                Modifier
+                    .testTag("gnss_position")
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onGnss)
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                color = Color(Tokens.onSurface), style = NumberType.coordSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         AccuracyRuler(state)
     }

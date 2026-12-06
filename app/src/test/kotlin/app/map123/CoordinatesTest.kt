@@ -69,6 +69,16 @@ class CoordinatesTest {
         assertTrue(formatPosition(89.9, 0.0, prefs(CoordFormat.CRS, 3857)).startsWith("89.9"))
     }
 
+    @Test fun liveLineFollowsTheFormatAndPrefersMsl() {
+        val p = PositionState(FixQuality.RTK_FIX, lat, lon, ellipsoidHeight = 712.5, altitudeMsl = 730.1234)
+        assertEquals("-6.91470000, 107.60980000  ·  730.123 m MSL", p.liveLine(AppPrefs(), "%1\$s m MSL", "%1\$s m ell"))
+        assertTrue(p.liveLine(prefs(CoordFormat.UTM), "%1\$s m MSL", "%1\$s m ell")!!.startsWith("48S  788"))
+        assertEquals("-6.91470000, 107.60980000  ·  712.500 m ell", p.copy(altitudeMsl = null).liveLine(AppPrefs(), "%1\$s m MSL", "%1\$s m ell"))
+        assertEquals("-6.91470000, 107.60980000", p.copy(altitudeMsl = null, ellipsoidHeight = null).liveLine(AppPrefs(), "", ""))
+        assertNull(p.copy(fix = FixQuality.NONE).liveLine(AppPrefs(), "", ""))
+        assertNull(PositionState().liveLine(AppPrefs(), "", ""))
+    }
+
     @Test fun nonsenseIsNotAPosition() {
         for (s in listOf("", "Patok 12", "61S 500000 9000000", "6°70'00\" S 107°00'00\" E", "6°10'00\" S 7°10'00\" S", "788000 9230000")) {
             assertNull(s, parsePosition(s, AppPrefs()))

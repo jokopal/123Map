@@ -330,9 +330,11 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         if (p.hasPosition && lat != null && lon != null) ui.measure = ui.measure?.let { it.copy(points = it.points + LatLon(lat, lon)) } else message(waitingText)
     }
     val needsProject = stringResource(R.string.msg_export_needs_project)
+    val heightMsl = stringResource(R.string.live_height_msl)
+    val heightEllipsoid = stringResource(R.string.live_height_ellipsoid)
 
     MainScreen(
-        gnss = session.toBadge(),
+        gnss = session.toBadge().copy(position = session.position.liveLine(prefs, heightMsl, heightEllipsoid)),
         scale = scale,
         actions = actions,
         gnssSource = sourceKind,

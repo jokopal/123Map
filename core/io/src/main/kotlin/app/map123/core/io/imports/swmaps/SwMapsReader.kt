@@ -117,7 +117,7 @@ object SwMapsReader {
             }
             val db = databases.firstOrNull()
                 ?: throw ImportException(if (entries.any { FUTURE_DB.containsMatchIn(it.path()) }) ImportError.VERSION_UNSUPPORTED else ImportError.UNKNOWN_FORMAT)
-            // Only direct entries of Photos/, as SwmzWriter writes them, count as media.
+            // Only direct entries of Photos/, as SwMapsLib's SwmzWriter writes them, count as media.
             val media = entries.map { it.path() }.filter { it.startsWith("Photos/", ignoreCase = true) && '/' !in it.substring(7) }.mapTo(HashSet()) { it.substring(7) }
             val out = SwAssembler(limits, media)
             out.lost(databases.drop(1).map { it.path() }, "other projects in the archive")
