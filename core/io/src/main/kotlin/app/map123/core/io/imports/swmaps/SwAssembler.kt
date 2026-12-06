@@ -64,7 +64,9 @@ internal enum class SwMeta(val type: AttributeType) {
 }
 
 /** Collects layers and warnings of either version and turns them into the import model. */
-internal class SwAssembler(private val limits: SwLimits) {
+/** [mediaNames]: files in Photos/ of the archive; media values naming one of them are not missing. */
+internal class SwAssembler(private val limits: SwLimits, private val mediaNames: Set<String> = emptySet()) {
+    private val usedMedia = HashSet<String>()
     private val layers = ArrayList<SwLayer>()
     private val warnings = LinkedHashMap<Pair<ImportWarningKind, String>, Int>()
     private var features = 0
@@ -150,6 +152,7 @@ internal class SwAssembler(private val limits: SwLimits) {
         return ImportResult(
             ImportFormat.SWMAPS, built, "WGS84 (EPSG:4326)", warnings.map { (k, n) -> ImportWarning(k.first, n, k.second) },
             projectAttributes, templateName, templateAuthor,
+            mediaNames = usedMedia,
         )
     }
 
@@ -182,7 +185,7 @@ internal class SwAssembler(private val limits: SwLimits) {
     }
 
     private fun value(type: AttributeType, raw: String): String? = when {
-        type.isMedia -> baseName(raw)?.also { warn(ImportWarningKind.MEDIA_MISSING) }
+        type.isMedia -> baseName(raw)?.also { if (it in mediaNames) usedMedia += it else warn(ImportWarningKind.MEDIA_MISSING) }
         type == AttributeType.CHECKLIST -> raw.split("||").filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { null }
         else -> raw
     }

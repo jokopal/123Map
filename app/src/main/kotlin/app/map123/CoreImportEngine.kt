@@ -31,8 +31,8 @@ internal object CoreImportEngine : ImportEngine {
 
     override fun writeOverlay(layer: ImportedLayer, out: File) = OverlayWriter.write(layer, out)
 
-    override fun importInto(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int) =
-        ProjectImporter.import(db, result, layers, defaultColor)
+    override fun importInto(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int, source: File?) =
+        ProjectImporter.import(db, result, layers, defaultColor, media = source)
 }
 
 /** The app's CRS maths for core:raster. */

@@ -103,11 +103,12 @@ class HardeningTest {
     }
 
     @Test fun theProjectsScreenSurvivesRotation() {
-        val ui = CollectUi(capture = listOf("a", "b", "c", "d")).apply { projects = true }
+        val ui = CollectUi(capture = listOf("a", "b", "c", "d"), stake = StakeTarget("P1", -6.9, 107.6, 700.0, 717.0)).apply { projects = true }
         val saved = with(CollectUi.Saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(ui) }!!
         val back = CollectUi.Saver.restore(saved)!!
         assertTrue(back.projects)
         assertEquals(ui.capture, back.capture)
+        assertEquals(ui.stake, back.stake)
     }
 
     @Test fun naturalOrderWithKeys() {

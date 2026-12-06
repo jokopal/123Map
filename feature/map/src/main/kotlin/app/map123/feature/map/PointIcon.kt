@@ -60,6 +60,10 @@ class PointIcon private constructor(val key: String, private val shape: PointSha
         }
 
         private const val SIZE_DP = 20f
+
+        /** Photo points (C-09): an orange square, unlike any layer default. */
+        val PHOTO_COLOR = 0xFFE8770E.toInt()
+        val PHOTO = PointIcon("photo", PointShape.SQUARE, PHOTO_COLOR, null)
         private const val PNG_DP = 28f
 
         /** Longest side of a stored symbol. */

@@ -1,5 +1,6 @@
 package app.map123
 
+import app.map123.feature.map.GridCrs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -124,3 +125,23 @@ internal fun CrsPickerDialog(selected: Int, onPick: (Int) -> Unit, onDismiss: ()
 }
 
 internal fun crsLabel(epsg: Int): String = (Crs.byEpsg(epsg)?.name?.let { "$it · " } ?: "") + "EPSG:$epsg"
+
+/** Degrees on WGS 84 (a DGN95 geographic CRS is drawn the same: its datum is taken as WGS 84). */
+internal object GeographicGrid : GridCrs {
+    override val geographic = true
+    override fun forward(lat: Double, lon: Double) = doubleArrayOf(lon, lat)
+    override fun inverse(x: Double, y: Double) = LatLon(y, x)
+}
+
+internal class ProjectedGrid(val epsg: Int) : GridCrs {
+    override val geographic = false
+    override fun forward(lat: Double, lon: Double) = Crs.fromWgs84(epsg, lat, lon)?.let { doubleArrayOf(it.x, it.y) }
+    override fun inverse(x: Double, y: Double) = Crs.toWgs84(epsg, x, y)
+}
+
+/** The grid in the coordinates the user reads (M-08): UTM in the zone of the view's centre. */
+internal fun gridCrsFor(prefs: AppPrefs, lat: Double, lon: Double): GridCrs = when (prefs.coords) {
+    CoordFormat.DECIMAL, CoordFormat.DMS -> GeographicGrid
+    CoordFormat.UTM -> ProjectedGrid(Crs.utmZoneFor(lat.coerceIn(-80.0, 84.0), lon.coerceIn(-180.0, 179.999)))
+    CoordFormat.CRS -> if (Crs.byEpsg(prefs.epsg)?.geographic != false) GeographicGrid else ProjectedGrid(prefs.epsg)
+}

@@ -1,9 +1,12 @@
 package app.map123
 
+import app.map123.feature.map.MapGrid
+import app.map123.feature.map.PhotoMark
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.usb.UsbDevice
@@ -40,6 +43,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.map123.core.designsystem.GnssBadgeState
 import app.map123.core.designsystem.MapTheme
+import app.map123.core.designsystem.paletteFor
 import app.map123.core.designsystem.fixColor
 import app.map123.core.designsystem.Tokens
 import app.map123.core.geo.ScaleBar
@@ -90,20 +94,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The header is paper, so the status bar needs dark icons.
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
+        val app = application as App
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        // Before the first frame, so a dark start does not flash white.
+        Tokens.palette = paletteFor(app.settings.prefs.value.theme, systemDark)
+        barsFor(Tokens.palette.dark)
         // After rotation or a process restart the same intent comes again; it was handled the first time.
         if (savedInstanceState == null) {
             onUsbIntent(intent)
             onImportIntent(intent)
         }
         setContent {
-            MapTheme {
-                val prefs by (application as App).settings.prefs.collectAsStateWithLifecycle()
+            val prefs by app.settings.prefs.collectAsStateWithLifecycle()
+            MapTheme(prefs.theme) {
+                val dark = Tokens.palette.dark
+                LaunchedEffect(dark) { barsFor(dark) }
                 CompositionLocalProvider(LocalImport provides ::openImport, LocalPrefs provides prefs) { MainRoute(usbAttached) }
             }
         }
     }
+
+    /** The header is paper: dark icons on light paper, light icons on dark. */
+    private fun barsFor(dark: Boolean) = enableEdgeToEdge(
+        statusBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+    )
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -143,6 +157,8 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val snackbar = remember { SnackbarHostState() }
     var commands by remember { mutableStateOf<MapCommands?>(null) }
     var camera by remember { mutableStateOf<CameraInfo?>(null) }
+    // The grid follows the view when it comes to rest, not every frame.
+    var restingView by remember { mutableStateOf<CameraInfo?>(null) }
 
     val session by vm.session.collectAsStateWithLifecycle() // lifecycle-aware: GNSS stops in background
     val sourceKind by vm.source.collectAsStateWithLifecycle()
@@ -278,19 +294,28 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
 
     // Rebuilt only when the drawn parts change: finished features rarely, the sketch with every vertex.
     val openUuid = collected.open?.meta?.uuid
-    val drawn = remember(collected.layers, collected.features, collected.tracks, openUuid) {
-        MapData.features(collected.layers, collected.features, collected.tracks, openUuid)
+    val drawn = remember(collected.layers, collected.features, collected.tracks, openUuid, collected.photos) {
+        MapData.features(collected.layers, collected.features, collected.tracks, openUuid, collected.photos.map { PhotoMark(it.meta.uuid, it.location.toLatLon()) })
     }
-    val icons = remember(collected.layers) { PointIcon.of(collected.layers) }
+    val icons = remember(collected.layers) { PointIcon.of(collected.layers) + PointIcon.PHOTO }
+    val grid = remember(prefs.grid, prefs.coords, prefs.epsg, restingView) {
+        val view = restingView
+        val b = view?.bounds
+        if (!prefs.grid || view == null || b == null) MapData.EMPTY
+        else runCatching { MapGrid.geoJson(b, view.zoom, gridCrsFor(prefs, (b.south + b.north) / 2, (b.west + b.east) / 2)) }.getOrDefault(MapData.EMPTY)
+    }
     val averaging = collected.averaging
     val meanLat = averaging?.meanLat
     val meanLon = averaging?.meanLon
     val openLayer = collected.layers.firstOrNull { it.meta.uuid == collected.open?.layerUuid }
-    val measured = ui.measure?.points.orEmpty()
-    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, ui.measure) {
+    // A line from here to the stakeout target; redrawn with every position.
+    val stake = ui.stake.takeIf { ui.measure == null }
+    val here = position.lat?.let { la -> position.lon?.let { lo -> LatLon(la, lo) } }.takeIf { stake != null && position.hasPosition }
+    val measured = stake?.let { listOfNotNull(here, it.place) } ?: ui.measure?.points.orEmpty()
+    val sketch = remember(collected.open, openLayer, collected.liveTrack, meanLat, meanLon, measured, ui.measure?.area) {
         MapData.sketch(
             collected.open, openLayer, collected.liveTrack, Tokens.trackLine.toInt(),
-            if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.primary.toInt(),
+            if (meanLat != null && meanLon != null) LatLon(meanLat, meanLon) else null, Tokens.mapAccent.toInt(),
             measured, ui.measure?.area == true,
         )
     }
@@ -337,19 +362,20 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onHub = { ui.onHub(collect.state.value) },
         onSearch = { if (collect.state.value.projectUuid == null) ui.projects = true else ui.search = true },
         onMeasure = { ui.measure = MeasureState(it) },
+        onPhoto = { ui.takePhoto = true },
         onProjects = { ui.projects = true },
         onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
         onCollectSettings = { ui.settings = true },
         onSettings = { showSettings = true },
         wheelSide = prefs.wheelSide,
-        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected, measureHere),
+        panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected, measureHere, position) { goTo(commands, it) },
     ) {
         MapScreen(
             layers = layers,
-            data = MapData(drawn, sketch, icons),
+            data = MapData(drawn, sketch, icons, grid),
             showAttribution = false,
             onReady = { commands = it },
-            onCameraChanged = { camera = it },
+            onCameraChanged = { camera = it; if (!it.moving) restingView = it },
             // While the CRS panel covers the collect panel, taps must not add vertices.
             onMapClick = { lat, lon, hits, overlays -> if (importState !is ImportState.NeedCrs) ui.onMapClick(collect, lat, lon, hits, overlays) },
         )
@@ -372,7 +398,15 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val geoidFailed by app.geoids.failed.collectAsStateWithLifecycle()
     val passwordNotice by app.gnss.passwordNotice.collectAsStateWithLifecycle()
     LaunchedEffect(passwordNotice) { passwordNotice?.let { message(context.getString(it)); app.gnss.passwordNoticeSeen() } }
-    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, geoidFailed = geoidFailed, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
+    val mockStatus by app.mock.status.collectAsStateWithLifecycle()
+    // Back from the developer options: the choice may have been made.
+    LifecycleResumeEffect(app.mock) {
+        app.mock.retry()
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(showSettings) { if (showSettings) app.mock.retry() }
+    if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, geoidFailed = geoidFailed, mockStatus = mockStatus,
+        onDeveloperOptions = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { message(context.getString(R.string.msg_no_app)) } }, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
     crash?.let { report ->
         val noApp = stringResource(R.string.msg_no_app)

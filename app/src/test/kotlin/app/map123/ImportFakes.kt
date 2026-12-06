@@ -48,7 +48,7 @@ internal class FakeEngine(var reader: (File, String, ImportOptions) -> ImportRes
 
     override fun writeOverlay(layer: ImportedLayer, out: File) = writer(layer, out)
 
-    override fun importInto(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int) = importer(db, result, layers)
+    override fun importInto(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int, source: File?) = importer(db, result, layers)
 }
 
 internal class FakeDocuments : DocumentSource {

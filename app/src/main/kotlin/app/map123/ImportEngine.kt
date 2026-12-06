@@ -31,5 +31,6 @@ interface ImportEngine {
     fun writeOverlay(layer: ImportedLayer, out: File)
 
     /** All or nothing. */
-    fun importInto(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int): List<ImportWarning>
+    /** [source] is the file [result] was read from; a SW Maps archive brings its photos from it. */
+    fun importInto(db: ProjectDb, result: ImportResult, layers: Set<Int>, defaultColor: Int, source: File? = null): List<ImportWarning>
 }

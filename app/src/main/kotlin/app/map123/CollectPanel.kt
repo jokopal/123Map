@@ -188,7 +188,7 @@ private fun RowScope.PanelButton(
         modifier = Modifier.weight(1f).testTag(tag),
     ) {
         Column(
-            Modifier.heightIn(min = 56.dp).padding(horizontal = 2.dp, vertical = 6.dp),
+            Modifier.heightIn(min = if (Tokens.large) 68.dp else 56.dp).padding(horizontal = 2.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Icon(icon, null, Modifier.size(22.dp))

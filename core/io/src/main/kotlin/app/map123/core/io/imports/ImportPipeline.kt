@@ -91,6 +91,8 @@ internal class RawLayer(
     val colors: Map<GeometryType, Int> = emptyMap(),
     /** Fields the file declares as text, even if every value looks like a number. */
     val textFields: Set<String> = emptySet(),
+    /** The format holds no CRS (DXF): the user is asked even when the coordinates look like degrees. */
+    val askCrs: Boolean = false,
 )
 
 /** Field names that become the feature name and remarks. */
@@ -170,6 +172,7 @@ internal class LayerAssembler(private val ctx: ImportContext) {
             if (sample != null && points(layer).none { crs.toWgs84(it.lon, it.lat) != null }) throw crsNeeded(sample, crs.label)
             return crs
         }
+        if (layer.askCrs) sample(layer)?.let { throw crsNeeded(it, "") }
         var total = 0
         var degrees = 0
         for (p in points(layer)) {

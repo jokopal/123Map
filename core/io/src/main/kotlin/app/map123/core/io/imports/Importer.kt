@@ -54,6 +54,7 @@ object Importer {
             ImportFormat.SHAPEFILE -> ShapefileReader(ctx).let { if (FormatDetector.isZip(file)) it.readZip(file) else it.readLoose(file, base) }
             ImportFormat.GEOPACKAGE -> GeoPackageReader(ctx).read(file)
             ImportFormat.CSV -> CsvReader(ctx).read(file, base)
+            ImportFormat.DXF -> DxfReader(ctx).read(file, base)
             ImportFormat.SWMAPS -> error("read before")
         }
         val assembler = LayerAssembler(ctx)

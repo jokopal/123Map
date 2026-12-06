@@ -58,6 +58,13 @@ class App : Application(), TrackRecordingHost, AreaDownloadHost {
 
     val templates: TemplateStore by lazy { TemplateStore(File(filesDir, "templates")) }
 
+    internal val mock: MockBridge by lazy {
+        MockBridge(
+            MockLocationPublisher(this), mainScope, settings.prefs.map { it.mockLocation }, gnss.source, gnss.session.map { it.position },
+            foreground = { MockLocationService.run(this, it) },
+        )
+    }
+
     internal val projectWork: ProjectWork by lazy {
         val documents = ContentDocuments(contentResolver)
         ProjectWork(collect, templates, cacheDir, mainScope, Dispatchers.IO) { uri -> documents.open(uri) to safeName(documents.info(uri)) }
@@ -86,5 +93,7 @@ class App : Application(), TrackRecordingHost, AreaDownloadHost {
         super.onCreate()
         crashReports.install()
         MapLibreSetup.init(this, BuildConfig.VERSION_NAME)
+        // Before anything can share again: a killed 123Map may have left the phone GPS on a frozen position.
+        MockLocationPublisher(this).clearStale()
     }
 }

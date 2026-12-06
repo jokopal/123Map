@@ -158,6 +158,8 @@ internal class ProjectRestore(private val limits: RestoreLimits, private val sta
         if (!UUID.matches(project.meta.uuid)) fail(RestoreError.CORRUPT, "project uuid")
         if (project.name.isBlank()) fail(RestoreError.CORRUPT, "project name")
         p.projectAttributes()
+        p.photos()
+        if (strings(db, "SELECT path FROM $PHOTOS_TABLE").any { !isSafeMediaPath(it) }) fail(RestoreError.CORRUPT, "photo path")
         p.layers() // reads geometry type, point shape and icon
         val layers = pairs(db, "SELECT uuid, table_name FROM m123_layers")
         if (layers.map { it.second.lowercase() }.distinct().size != layers.size) fail(RestoreError.CORRUPT, "layers share a table")
@@ -172,7 +174,7 @@ internal class ProjectRestore(private val limits: RestoreLimits, private val sta
         }
         fun names(values: List<Enum<*>>) = values.joinToString { "'${it.name}'" }
         val good = "typeof(lat) IN ('real', 'integer') AND typeof(lon) IN ('real', 'integer') AND lat BETWEEN -90 AND 90 AND lon BETWEEN -180 AND 180 " +
-            "AND owner_kind IN ('feature', 'track') AND height_source IN (${names(HeightSource.entries)}) " +
+            "AND owner_kind IN ('feature', 'track', 'photo') AND height_source IN (${names(HeightSource.entries)}) " +
             "AND fix_quality IN (${names(FixQuality.entries)}) AND source IN (${names(CoordinateSource.entries)})"
         if (count(db, "SELECT COUNT(*) FROM m123_vertices WHERE NOT COALESCE($good, 0)") > 0) fail(RestoreError.CORRUPT, "vertices")
         // An export in another CRS is not a backup: its geometries would not match the vertices.

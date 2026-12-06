@@ -1,5 +1,6 @@
 package app.map123
 
+import app.map123.feature.map.MapData
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -30,11 +31,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.map123.core.designsystem.Tokens
+import app.map123.core.io.ExportError
 import app.map123.core.io.ExportException
 import app.map123.core.model.AttributeType
+import app.map123.core.model.Feature
 import app.map123.core.model.GeometryType
 import app.map123.core.model.LatLon
 import app.map123.core.model.Layer
+import app.map123.core.model.Vertex
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.TemplateSummary
 import app.map123.feature.collect.CollectController
@@ -47,6 +51,7 @@ import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.MapHit
 import app.map123.feature.map.OverlayHit
 import app.map123.feature.map.PointIcon
+import app.map123.gnss.nmea.PositionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +70,7 @@ internal data class LayerEdit(val layer: Layer?)
 @Stable
 internal class CollectUi(
     panel: Boolean = false, tapMode: Boolean = false, form: FeatureRef? = null, capture: List<String>? = null, measure: MeasureState? = null,
+    stake: StakeTarget? = null,
 ) {
     var panel by mutableStateOf(panel)
     var tapMode by mutableStateOf(tapMode)
@@ -73,7 +79,22 @@ internal class CollectUi(
     /** Media being captured: layer, feature, field, path relative to media/. */
     var capture by mutableStateOf(capture)
     var measure by mutableStateOf(measure)
+    var stake by mutableStateOf(stake)
+
+    fun stakeOut(target: StakeTarget) {
+        form = null
+        search = false
+        measure = null
+        stake = target
+    }
+
     var search by mutableStateOf(false)
+
+    /** The photo point whose dialog is open. */
+    var photo by mutableStateOf<String?>(null)
+
+    /** The wheel asked for a photo point. */
+    var takePhoto by mutableStateOf(false)
     var mapEdit by mutableStateOf<MapEdit?>(null)
     var projects by mutableStateOf(false)
     var settings by mutableStateOf(false)
@@ -98,7 +119,11 @@ internal class CollectUi(
             panel && tapMode -> c.addManual(lat, lon)
             c.state.value.open == null -> {
                 val hit = hits.firstOrNull()
-                if (hit != null) form = FeatureRef(hit.layerUuid, hit.featureUuid) else identify = overlays
+                when {
+                    hit == null -> identify = overlays
+                    hit.layerUuid == MapData.PHOTO_LAYER -> photo = hit.featureUuid
+                    else -> form = FeatureRef(hit.layerUuid, hit.featureUuid)
+                }
             }
         }
     }
@@ -113,14 +138,14 @@ internal class CollectUi(
     companion object {
         val Saver = listSaver<CollectUi, String>(
             save = { u ->
-                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "", u.projects.toString()) + (u.capture ?: emptyList())
+                listOf(u.panel.toString(), u.tapMode.toString(), u.form?.layer ?: "", u.form?.feature ?: "", u.measure?.encode() ?: "", u.stake?.encode() ?: "", u.projects.toString()) + (u.capture ?: emptyList())
             },
             restore = { l ->
                 CollectUi(
                     l[0].toBoolean(), l[1].toBoolean(),
                     if (l[2].isEmpty()) null else FeatureRef(l[2], l[3]),
-                    l.drop(6).takeIf { it.size == 4 }, MeasureState.decode(l[4]),
-                ).also { it.projects = l[5].toBoolean() }
+                    l.drop(7).takeIf { it.size == 4 }, MeasureState.decode(l[4]), StakeTarget.decode(l[5]),
+                ).also { it.projects = l[6].toBoolean() }
             },
         )
     }
@@ -131,7 +156,10 @@ internal fun rememberCollectUi(): CollectUi = rememberSaveable(saver = CollectUi
 
 /** The docked panel for the current mode, or null to show the tool wheel. */
 @Composable
-internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectState, onHere: () -> Unit = {}): (@Composable () -> Unit)? {
+internal fun collectPanel(
+    ui: CollectUi, c: CollectController, state: CollectState, onHere: () -> Unit = {}, position: PositionState = PositionState(),
+    onGoTo: (List<LatLon>) -> Unit = {},
+): (@Composable () -> Unit)? {
     val edit = ui.mapEdit
     return when {
         edit != null -> ({
@@ -139,6 +167,15 @@ internal fun collectPanel(ui: CollectUi, c: CollectController, state: CollectSta
         })
         ui.measure != null -> ui.measure?.let { m ->
             { MeasurePanel(m, { ui.measure = it }, onHere, { ui.measure = null }) }
+        }
+        ui.stake != null -> ui.stake?.let { t ->
+            {
+                val settings by c.settings.collectAsStateWithLifecycle()
+                StakeoutPanel(
+                    t, position, settings.antennaHeight, canRecord = state.activeLayer?.geometryType == GeometryType.POINT,
+                    onRecord = c::addGnss, onShow = { onGoTo(listOf(t.place)) }, onClose = { ui.stake = null },
+                )
+            }
         }
         ui.panel && state.activeLayer != null -> ({
             CollectPanel(
@@ -183,10 +220,11 @@ internal fun CollectHost(
             }
         }
     }
-    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null) {
+    BackHandler(enabled = ui.mapEdit != null || ui.panel || ui.measure != null || ui.stake != null) {
         when {
             ui.mapEdit != null -> ui.mapEdit = null
             ui.measure != null -> ui.measure = null
+            ui.stake != null -> ui.stake = null
             else -> { ui.panel = false; ui.tapMode = false }
         }
     }
@@ -196,6 +234,7 @@ internal fun CollectHost(
     val saved = stringResource(R.string.msg_export_saved)
 
     val outside = stringResource(R.string.msg_export_outside)
+    val dxfMetres = stringResource(R.string.export_dxf_metres)
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val files = work.forFolder
         work.forFolder = emptyList()
@@ -218,11 +257,18 @@ internal fun CollectHost(
     }
 
     // ---- media ----
+    val photoSaved = stringResource(R.string.msg_photo_saved)
+    val openProjectFirst = stringResource(R.string.msg_track_needs_project)
     fun captured(ok: Boolean) {
         val cap = ui.capture ?: return
         ui.capture = null
         val (layer, feature, field, path) = cap
         val file = c.currentDb()?.let { File(mediaDir(it), path) }
+        if (field == PHOTO_POINT) {
+            // A picture that was written is kept, whatever the camera app answered.
+            if (file != null && file.length() > 0) say(photoSaved) else { c.discardPhoto(path); file?.delete() }
+            return
+        }
         if (ok && file != null && file.length() > 0) c.setAttribute(FeatureRef(layer, feature), field, path) else file?.delete()
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured(it) }
@@ -245,6 +291,42 @@ internal fun CollectHost(
             }
             ui.capture = ok.getOrNull()?.let { cap.dropLast(1) + it }
             captured(ok.isSuccess)
+        }
+    }
+
+    if (ui.takePhoto) LaunchedEffect(Unit) {
+        ui.takePhoto = false
+        val db = c.currentDb()
+        val at = if (db == null) null else c.photoVertex()
+        when {
+            db == null -> say(openProjectFirst)
+            at != null -> {
+                val (path, file) = newMediaFile(db, "foto", "jpg")
+                c.addPhoto(path, at)
+                ui.capture = listOf("", "", PHOTO_POINT, path)
+                try {
+                    takePhoto.launch(fileUri(context, file))
+                } catch (e: ActivityNotFoundException) {
+                    ui.capture = null
+                    c.discardPhoto(path)
+                    file.delete()
+                    say(noApp)
+                }
+            }
+        }
+    }
+    ui.photo?.let { uuid ->
+        val p = state.photos.firstOrNull { it.meta.uuid == uuid }
+        if (p == null) {
+            LaunchedEffect(uuid) { ui.photo = null }
+        } else {
+            PhotoPointDialog(
+                p, c.currentDb()?.let(::mediaDir),
+                onSave = { c.updatePhoto(uuid, it); ui.photo = null },
+                onDelete = { c.deletePhoto(uuid); ui.photo = null },
+                onStakeout = { name -> ui.photo = null; ui.stakeOut(StakeTarget.of(name, p.location)) },
+                onClose = { ui.photo = null },
+            )
         }
     }
 
@@ -284,6 +366,7 @@ internal fun CollectHost(
                     onMoveVertex = { v -> ui.form = null; ui.mapEdit = MapEdit(ref, v.meta.uuid, insert = false) },
                     onInsertAfter = { v -> ui.form = null; ui.mapEdit = MapEdit(ref, v.meta.uuid, insert = true) },
                     onDeleteVertex = { v -> c.deleteVertex(ref, v.meta.uuid) },
+                    onStakeout = { v -> ui.stakeOut(stakeTarget(layer, feature, v)) },
                 ),
             )
         }
@@ -296,6 +379,7 @@ internal fun CollectHost(
             state,
             onOpen = { ui.search = false; ui.form = it },
             onGoTo = { ui.search = false; onGoTo(it) },
+            onStakeout = { ui.stakeOut(it) },
             onClose = { ui.search = false },
         )
     }
@@ -372,7 +456,9 @@ internal fun CollectHost(
                 val db = c.currentDb()
                 if (db != null) scope.launch {
                     val r = withContext(Dispatchers.IO) { runCatching { exportProject(context, db, format, options) } }
-                    r.onSuccess { files -> work.deliver(files, toFolder) }.onFailure { say((it as? ExportException)?.let { e -> outside.format(e.count) } ?: failed) }
+                    r.onSuccess { files -> work.deliver(files, toFolder) }.onFailure { e ->
+                        say(if (e is ExportException && e.error == ExportError.OUTSIDE_CRS) outside.format(e.count) else if (e is ExportException && e.error == ExportError.CRS_NOT_PROJECTED) dxfMetres else failed)
+                    }
                 }
             },
             onDismiss = { ui.export = false },
@@ -393,6 +479,14 @@ internal fun CollectHost(
 }
 
 private const val MAX_SYMBOL_BYTES = 8 shl 20
+
+/** [CollectUi.capture] field of a photo point rather than an attribute. */
+internal const val PHOTO_POINT = "photo-point"
+
+internal fun stakeTarget(layer: Layer, f: Feature, v: Vertex): StakeTarget {
+    val name = f.name.ifBlank { layer.name }
+    return StakeTarget.of(if (f.geometryType == GeometryType.POINT) name else "$name #${f.orderedVertices().indexOfFirst { it.meta.uuid == v.meta.uuid } + 1}", v)
+}
 
 /** Duplicate, back up, restore and templates (P-01, P-05, P-07); the work itself runs in [ProjectWork]. */
 private fun projectActions(ui: CollectUi, c: CollectController, work: ProjectWork, templates: List<TemplateSummary>, pickFolder: () -> Unit, launch: (() -> Unit) -> Unit, restore: () -> Unit, importTemplate: () -> Unit) =

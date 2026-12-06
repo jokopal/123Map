@@ -558,8 +558,10 @@ fun ExportDialog(
     var from by remember { mutableStateOf("") }
     var to by remember { mutableStateOf("") }
     val range = timeRange(span, from, to, now())
-    val ok = (chosen.isNotEmpty() || tracks) && range != null
-    val projected = format == ExportFormat.SHAPEFILE || format == ExportFormat.GEOPACKAGE || format == ExportFormat.CSV
+    // DXF is drawn in metres: a CRS in degrees is refused before anything is written.
+    val needsMetres = format == ExportFormat.DXF && Crs.byEpsg(epsg)?.geographic != false
+    val ok = (chosen.isNotEmpty() || tracks) && range != null && !needsMetres
+    val projected = format == ExportFormat.SHAPEFILE || format == ExportFormat.GEOPACKAGE || format == ExportFormat.CSV || format == ExportFormat.DXF
     fun go(folder: Boolean) {
         val (a, b) = range ?: return
         onExport(format, ExportOptions(chosen.toSet(), tracks, media, if (projected) epsg else 4326, a, b), folder)
@@ -589,6 +591,7 @@ fun ExportDialog(
                     Text(stringResource(R.string.set_crs), style = MaterialTheme.typography.labelLarge)
                     TextButton({ pickingCrs = true }, Modifier.testTag("export_crs")) { Text(crsLabel(epsg)) }
                     if (Crs.byEpsg(epsg)?.datumAssumed == true) Text(stringResource(R.string.export_datum_note), style = MaterialTheme.typography.bodySmall)
+                    if (needsMetres) Text(stringResource(R.string.export_dxf_metres), Modifier.testTag("export_dxf_metres"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text(stringResource(R.string.export_crs_note), style = MaterialTheme.typography.bodySmall)
                 }

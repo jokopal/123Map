@@ -1,9 +1,11 @@
-SW Maps file format support (app.map123.core.io.imports.swmaps)
+SW Maps file format support (app.map123.core.io.imports.swmaps, the reader, and
+app.map123.core.io.SwmzWriter, the .swmz export)
 
 The knowledge of the SW Maps project and template formats comes only from
 SwMapsLib (https://github.com/avinabmalla/SwMapsLib). The Kotlin code is a
 re-implementation. Table and column names, and the table definitions used by
-the tests, are taken from SwMapsLib under the licence below.
+the tests and by the export (SwMapsV2Writer.CreateTables), are taken from
+SwMapsLib under the licence below.
 
 BSD 3-Clause License
 
