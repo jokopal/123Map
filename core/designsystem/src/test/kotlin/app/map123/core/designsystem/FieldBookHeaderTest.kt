@@ -37,9 +37,9 @@ class FieldBookHeaderTest {
 
     @Test fun livePositionShownAndOpensTheDetails() {
         var n = 0
-        set(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 20, position = "-6.91470000, 107.60980000  ·  730.123 m MSL")) { n++ }
+        set(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 20, position = listOf("-6.91470000", "107.60980000", "730.123 m MSL"))) { n++ }
         rule.onNodeWithTag("gnss_position").assertIsDisplayed().performClick()
-        rule.onNodeWithText("-6.91470000, 107.60980000  ·  730.123 m MSL").assertIsDisplayed()
+        rule.onNodeWithText("107.60980000").assertIsDisplayed()
         assertEquals(1, n)
     }
 
@@ -47,7 +47,7 @@ class FieldBookHeaderTest {
         var details = 0
         var copies = 0
         rule.setContent {
-            MapTheme { FieldBookHeader(GnssBadgeState(FixQuality.SINGLE, 3.0, 4.0, 9, position = "-3.26360161, 122.28605150"), { details++ }, {}, onPosition = { copies++ }) }
+            MapTheme { FieldBookHeader(GnssBadgeState(FixQuality.SINGLE, 3.0, 4.0, 9, position = listOf("-3.26360161", "122.28605150")), { details++ }, {}, onPosition = { copies++ }) }
         }
         rule.onNodeWithTag("gnss_position").performClick()
         assertEquals(1, copies)

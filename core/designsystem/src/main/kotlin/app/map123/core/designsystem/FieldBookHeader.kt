@@ -1,6 +1,5 @@
 package app.map123.core.designsystem
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,8 +69,8 @@ data class GnssBadgeState(
     val ntripConnected: Boolean = false,
     /** Age of the last RTK correction the receiver applied (GGA field 13). */
     val correctionAgeS: Double? = null,
-    /** Live position and height, already in the user's coordinate format; null hides the line. */
-    val position: String? = null,
+    /** Live position and height, one short line each, already in the user's coordinate format; empty hides them. */
+    val position: List<String> = emptyList(),
 )
 
 private const val DASH = "—"
@@ -119,8 +118,8 @@ internal fun rulerFraction(accuracy: Double?): Float? =
 
 /**
  * Field-book header: one line of GNSS readings on paper, closed by a logarithmic ruler whose marker is the
- * horizontal accuracy. The readings open the GNSS details; the live position sits on the ruler and [onPosition]
- * (copy, typically) runs when it is tapped. [menu] hosts the menu button's dropdown.
+ * horizontal accuracy. The readings open the GNSS details; the live position fills the room between the accuracy and
+ * the satellites, and [onPosition] (copy, typically) runs when it is tapped. [menu] hosts the menu button's dropdown.
  */
 @Composable
 fun FieldBookHeader(
@@ -143,7 +142,8 @@ fun FieldBookHeader(
                 // Two lines where one would be cut (phones), and satellites over the links on the narrowest or with large text.
                 val room = maxWidth / LocalDensity.current.fontScale
                 val stacked = room < 420.dp
-                val tight = room < 340.dp
+                // With a position the right-hand readings stack, to leave the position its room.
+                val tight = room < 340.dp || state.position.isNotEmpty()
                 Row(
                     Modifier
                         .testTag("gnss_status_bar")
@@ -155,7 +155,8 @@ fun FieldBookHeader(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     FixBadge(state.fix)
-                    Accuracy(state, stacked)
+                    Accuracy(state, stacked, fill = state.position.isEmpty())
+                    if (state.position.isNotEmpty()) Position(state.position, onPosition ?: onGnss, Modifier.weight(1f))
                     Rule()
                     val satellites: @Composable () -> Unit = {
                         Text(
@@ -181,7 +182,7 @@ fun FieldBookHeader(
                 menu()
             }
         }
-        AccuracyRuler(state, onPosition ?: onGnss)
+        AccuracyRuler(state)
     }
 }
 
@@ -198,18 +199,19 @@ private fun FixBadge(fix: FixQuality) {
 }
 
 @Composable
-private fun RowScope.Accuracy(state: GnssBadgeState, stacked: Boolean) {
+private fun RowScope.Accuracy(state: GnssBadgeState, stacked: Boolean, fill: Boolean) {
     val h = stringResource(R.string.gnss_h, formatAccuracy(state.accuracyH))
     val v = stringResource(R.string.gnss_v, formatAccuracy(state.accuracyV))
     val ink = Color(Tokens.onSurface)
-    val style = NumberType.coordMedium
+    val style = if (fill) NumberType.coordMedium else NumberType.coordMedium.copy(fontSize = 13.sp, lineHeight = 17.sp)
+    val room = if (fill) Modifier.weight(1f) else Modifier
     if (stacked) {
-        Column(Modifier.weight(1f)) {
+        Column(room) {
             Text(h, color = ink, style = style, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(v, color = ink, style = style, maxLines = 1)
         }
     } else {
-        Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
+        Row(room, Arrangement.spacedBy(12.dp)) {
             Text(h, color = ink, style = style, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(v, color = ink, style = style, maxLines = 1)
         }
@@ -246,51 +248,47 @@ private fun Links(state: GnssBadgeState) {
 @Composable
 private fun Rule() = Box(Modifier.width(hairline()).height(28.dp).background(Color(Tokens.hairline)))
 
-/**
- * Logarithmic accuracy ruler. With a position, the position is read off the ruler in place of the decade labels, so
- * the header grows by two dp, not a line.
- */
+/** The live position in small mono lines; tapping it runs [onClick] (copy) rather than the readings' action. */
 @Composable
-private fun AccuracyRuler(state: GnssBadgeState, onPosition: () -> Unit) {
+private fun Position(lines: List<String>, onClick: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier
+            .testTag("gnss_position")
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.gnss_copy_position), onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val style = NumberType.coordSmall.copy(fontSize = 10.sp, lineHeight = 13.sp)
+        lines.forEach { Text(it, color = Color(Tokens.onSurface), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+@Composable
+private fun AccuracyRuler(state: GnssBadgeState) {
     val measurer = rememberTextMeasurer()
     val style = TextStyle(fontSize = 9.sp, color = Color(Tokens.onSurfaceVariant))
-    val position = state.position
-    Box(Modifier.fillMaxWidth().height(if (position == null) 20.dp else 22.dp)) {
-        Canvas(Modifier.fillMaxSize().testTag("accuracy_ruler")) {
-            val ink = Color(Tokens.onSurface)
-            val tick = Color(Tokens.outline)
-            val pad = 12.dp.toPx()
-            fun place(fraction: Float) = pad + fraction * (size.width - 2 * pad)
-            for (decade in -3..1) for (k in 1..9) {
-                val m = k * 10.0.pow(decade)
-                if (m < RULER_MIN * 0.999 || m > RULER_MIN * 10.0.pow(RULER_DECADES) * 1.001) continue
-                val x = place(rulerFraction(m) ?: continue)
-                val len = (if (position != null) (if (k == 1) 6.dp else 3.dp) else if (k == 1) 9.dp else 4.dp).toPx()
-                drawLine(tick, Offset(x, size.height - len), Offset(x, size.height), 1f)
-                if (k == 1 && position == null) {
-                    val text = measurer.measure(RULER_LABELS[decade] ?: continue, style)
-                    drawText(text, topLeft = Offset(x + 3.dp.toPx(), size.height - 5.dp.toPx() - text.size.height))
-                }
-            }
-            drawLine(ink, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
-            rulerFraction(state.accuracyH)?.let { f ->
-                val x = place(f)
-                val top = size.height - (if (position == null) 11.dp else 7.dp).toPx()
-                val half = (if (position == null) 6.dp else 4.dp).toPx()
-                drawPath(Path().apply { moveTo(x, size.height); lineTo(x - half, top); lineTo(x + half, top); close() }, fixColor(state.fix))
+    Canvas(Modifier.fillMaxWidth().height(20.dp).testTag("accuracy_ruler")) {
+        val ink = Color(Tokens.onSurface)
+        val tick = Color(Tokens.outline)
+        val pad = 12.dp.toPx()
+        fun place(fraction: Float) = pad + fraction * (size.width - 2 * pad)
+        for (decade in -3..1) for (k in 1..9) {
+            val m = k * 10.0.pow(decade)
+            if (m < RULER_MIN * 0.999 || m > RULER_MIN * 10.0.pow(RULER_DECADES) * 1.001) continue
+            val x = place(rulerFraction(m) ?: continue)
+            val len = (if (k == 1) 9.dp else 4.dp).toPx()
+            drawLine(tick, Offset(x, size.height - len), Offset(x, size.height), 1f)
+            if (k == 1) {
+                val text = measurer.measure(RULER_LABELS[decade] ?: continue, style)
+                drawText(text, topLeft = Offset(x + 3.dp.toPx(), size.height - 5.dp.toPx() - text.size.height))
             }
         }
-        if (position != null) {
-            Text(
-                position,
-                Modifier
-                    .testTag("gnss_position")
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.gnss_copy_position), onClick = onPosition)
-                    .padding(horizontal = 12.dp),
-                color = Color(Tokens.onSurface), style = NumberType.coordSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        drawLine(ink, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
+        rulerFraction(state.accuracyH)?.let { f ->
+            val x = place(f)
+            val top = size.height - 11.dp.toPx()
+            val half = 6.dp.toPx()
+            drawPath(Path().apply { moveTo(x, size.height); lineTo(x - half, top); lineTo(x + half, top); close() }, fixColor(state.fix))
         }
     }
 }
