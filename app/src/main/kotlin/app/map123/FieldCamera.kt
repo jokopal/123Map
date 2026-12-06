@@ -217,6 +217,8 @@ internal fun FieldCamera(
                 StampPreview(lines)
                 Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                     val working = busy || shooting
+                    // Dark ring behind the white button, so it shows against a bright scene.
+                    Box(Modifier.size(88.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape))
                     Box(
                         Modifier
                             .size(76.dp)
@@ -255,8 +257,9 @@ private fun StampPreview(lines: List<String>) {
         Column(Modifier.weight(1f)) {
             lines.forEachIndexed { i, line ->
                 Text(
+                    // The photo is wider than the screen: a line that fits there may need two here.
                     line, color = Color.White, style = NumberType.coordSmall, fontWeight = if (i == 0) FontWeight.Bold else null,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
