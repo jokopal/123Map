@@ -419,4 +419,6 @@
     <string name="mock_channel_name">Position for other apps</string>
     <string name="mock_notification_title">Sharing the receiver position</string>
     <string name="mock_stop">Stop sharing</string>
+    <string name="live_height_msl">%1$s m MSL</string>
+    <string name="live_height_ellipsoid">%1$s m ellipsoid</string>
 </resources>

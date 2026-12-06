@@ -419,4 +419,6 @@
     <string name="mock_channel_name">Posisi untuk aplikasi lain</string>
     <string name="mock_notification_title">Membagikan posisi receiver</string>
     <string name="mock_stop">Berhenti membagikan</string>
+    <string name="live_height_msl">%1$s m MSL</string>
+    <string name="live_height_ellipsoid">%1$s m elipsoid</string>
 </resources>

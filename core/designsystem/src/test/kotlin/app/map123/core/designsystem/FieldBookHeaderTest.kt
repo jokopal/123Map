@@ -35,6 +35,19 @@ class FieldBookHeaderTest {
         rule.onNodeWithText("2 s").assertIsDisplayed()
     }
 
+    @Test fun livePositionShownAndOpensTheDetails() {
+        var n = 0
+        set(GnssBadgeState(FixQuality.RTK_FIX, 0.01, 0.02, 20, position = "-6.91470000, 107.60980000  ·  730.123 m MSL")) { n++ }
+        rule.onNodeWithTag("gnss_position").assertIsDisplayed().performClick()
+        rule.onNodeWithText("-6.91470000, 107.60980000  ·  730.123 m MSL").assertIsDisplayed()
+        assertEquals(1, n)
+    }
+
+    @Test fun noPositionLineWithoutAPosition() {
+        set(GnssBadgeState(FixQuality.NONE, null, null, null))
+        rule.onNodeWithTag("gnss_position").assertDoesNotExist()
+    }
+
     @Test fun correctionAgeHiddenWhenUnknown() {
         set(GnssBadgeState(FixQuality.SINGLE, 3.0, 5.0, 8))
         rule.onNodeWithTag("gnss_correction_age", useUnmergedTree = true).assertDoesNotExist()

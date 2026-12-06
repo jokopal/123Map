@@ -1,5 +1,6 @@
 package app.map123
 
+import app.map123.gnss.nmea.PositionState
 import app.map123.feature.map.GridCrs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,19 @@ internal fun formatPosition(lat: Double, lon: Double, prefs: AppPrefs): String {
             }
         }
     }
+}
+
+/**
+ * The header line under the GNSS readings: the position as the user prints coordinates, then the height above
+ * mean sea level, or the ellipsoidal height when no geoid gives one. [msl] and [ellipsoid] take the metres. Null
+ * without a position.
+ */
+internal fun PositionState.liveLine(prefs: AppPrefs, msl: String, ellipsoid: String): String? {
+    val lat = lat ?: return null
+    val lon = lon ?: return null
+    if (!hasPosition) return null
+    val height = altitudeMsl?.let { msl.format(metres(it)) } ?: ellipsoidHeight?.let { ellipsoid.format(metres(it)) }
+    return listOfNotNull(formatPosition(lat, lon, prefs), height).joinToString("  ·  ")
 }
 
 private const val UTM_SOUTH = 32700
