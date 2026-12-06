@@ -337,7 +337,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     val heightEllipsoid = stringResource(R.string.live_height_ellipsoid)
 
     MainScreen(
-        gnss = session.toBadge().copy(position = session.position.liveLine(prefs, heightMsl, heightEllipsoid)),
+        gnss = session.toBadge().copy(position = session.position.liveLines(prefs, heightMsl, heightEllipsoid)),
         scale = scale,
         actions = actions,
         gnssSource = sourceKind,

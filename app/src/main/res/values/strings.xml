@@ -396,7 +396,7 @@
     <string name="set_theme">Theme</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="theme_contrast">High contrast, big buttons (sun, gloves)</string>
+    <string name="theme_contrast">High contrast (sun, gloves)</string>
     <string name="theme_system">As the phone</string>
     <string name="msg_working">Working in the background; you can keep collecting.</string>
     <string name="msg_ntrip_password_lost">The NTRIP password could not be read on this phone. Please enter it again.</string>
@@ -465,4 +465,10 @@
     <string name="lib_fonts">App type and map labels</string>
     <string name="lib_egm96">Geoid heights above mean sea level</string>
     <string name="lib_osm">Basemap data, when the OpenStreetMap basemap is shown</string>
+    <string name="sec_display">Display</string>
+    <string name="sec_coords">Coordinates and heights</string>
+    <string name="sec_survey">Survey and receiver</string>
+    <string name="sec_camera">Field camera</string>
+    <string name="sec_other">Other</string>
+    <string name="set_stamp_fields">The stamp shows</string>
 </resources>

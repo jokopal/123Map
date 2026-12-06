@@ -79,6 +79,15 @@ class CoordinatesTest {
         assertNull(PositionState().liveLine(AppPrefs(), "", ""))
     }
 
+    @Test fun headerLinesAreShort() {
+        val p = PositionState(FixQuality.SINGLE, lat, lon, altitudeMsl = 730.1234)
+        assertEquals(listOf("-6.91470000", "107.60980000", "730.123 m MSL"), p.liveLines(AppPrefs(), "%1\$s m MSL", "%1\$s m ell"))
+        val utm = p.liveLines(prefs(CoordFormat.UTM), "%1\$s m MSL", "%1\$s m ell")
+        assertTrue(utm[0], utm[0].startsWith("48S 788") && utm[0].endsWith(" E"))
+        assertTrue(utm[1], utm[1].startsWith("9234") && utm[1].endsWith(" N"))
+        assertTrue(PositionState().liveLines(AppPrefs(), "", "").isEmpty())
+    }
+
     @Test fun nonsenseIsNotAPosition() {
         for (s in listOf("", "Patok 12", "61S 500000 9000000", "6°70'00\" S 107°00'00\" E", "6°10'00\" S 7°10'00\" S", "788000 9230000")) {
             assertNull(s, parsePosition(s, AppPrefs()))
@@ -127,11 +136,14 @@ class CoordinatesTest {
             val p by prefs.collectAsState()
             MapTheme { SettingsDialog(p, { prefs.value = it }, onPickGeoid = { picked++ }) {} }
         }
+        rule.onNodeWithTag("set_geoid").performScrollTo().performClick()
         rule.onNodeWithTag("set_geoid_FILE").performScrollTo().performClick()
         assertEquals(1, picked) // nothing to switch to yet
         assertEquals(GeoidChoice.RECEIVER, prefs.value.geoid)
+        rule.onNodeWithTag("set_geoid").performScrollTo().performClick()
         rule.onNodeWithTag("set_geoid_EGM96").performScrollTo().performClick()
         assertEquals(GeoidChoice.EGM96, prefs.value.geoid)
+        rule.onNodeWithTag("set_coords").performScrollTo().performClick()
         rule.onNodeWithTag("set_coords_CRS").performScrollTo().performClick()
         assertEquals(CoordFormat.CRS, prefs.value.coords)
         rule.onNodeWithTag("crspick_search").performTextInput("32748")

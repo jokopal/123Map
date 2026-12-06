@@ -396,7 +396,7 @@
     <string name="set_theme">Tema</string>
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
-    <string name="theme_contrast">Kontras tinggi, tombol besar (terik, sarung tangan)</string>
+    <string name="theme_contrast">Kontras tinggi (terik, sarung tangan)</string>
     <string name="theme_system">Ikuti HP</string>
     <string name="msg_working">Dikerjakan di latar belakang; pengukuran bisa dilanjutkan.</string>
     <string name="msg_ntrip_password_lost">Password NTRIP tidak bisa dibaca di HP ini. Silakan isi lagi.</string>
@@ -465,4 +465,10 @@
     <string name="lib_fonts">Huruf aplikasi dan label peta</string>
     <string name="lib_egm96">Tinggi geoid di atas muka laut rata-rata</string>
     <string name="lib_osm">Data basemap, saat basemap OpenStreetMap ditampilkan</string>
+    <string name="sec_display">Tampilan</string>
+    <string name="sec_coords">Koordinat dan tinggi</string>
+    <string name="sec_survey">Survei dan receiver</string>
+    <string name="sec_camera">Kamera lapangan</string>
+    <string name="sec_other">Lainnya</string>
+    <string name="set_stamp_fields">Isi cap</string>
 </resources>

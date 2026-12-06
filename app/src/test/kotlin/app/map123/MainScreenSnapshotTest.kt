@@ -42,7 +42,7 @@ class MainScreenSnapshotTest {
                 MainScreen(
                     GnssBadgeState(
                         FixQuality.RTK_FLOAT, 0.021, 0.034, 18, 33, receiverConnected = true, ntripConnected = true, correctionAgeS = 2.0,
-                        position = "-6.91470000, 107.60980000  ·  730.123 m MSL",
+                        position = listOf("-6.91470000", "107.60980000", "730.123 m MSL"),
                     ),
                     ScaleBarSpec(10_000.0, 150, "10 km"),
                     MapActions(),

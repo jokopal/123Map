@@ -73,6 +73,39 @@ internal fun PositionState.liveLine(prefs: AppPrefs, msl: String, ellipsoid: Str
     return listOfNotNull(formatPosition(lat, lon, prefs), height).joinToString("  ·  ")
 }
 
+/** [formatPosition] split in two short lines, in the order each format reads, for narrow places. */
+internal fun positionPair(lat: Double, lon: Double, prefs: AppPrefs): Pair<String, String> {
+    val decimal = CoordinateFormat.decimal(lat, 8) to CoordinateFormat.decimal(lon, 8)
+    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return decimal
+    return when (prefs.coords) {
+        CoordFormat.DECIMAL -> decimal
+        CoordFormat.DMS -> CoordinateFormat.dms(lat, true, 4) to CoordinateFormat.dms(lon, false, 4)
+        CoordFormat.UTM -> {
+            val epsg = Crs.utmZoneFor(lat, lon)
+            Crs.fromWgs84(epsg, lat, lon)?.let { "${epsg % 100}${if (epsg >= UTM_SOUTH) "S" else "N"} ${metres(it.x)} E" to "${metres(it.y)} N" } ?: decimal
+        }
+        CoordFormat.CRS -> {
+            val def = Crs.byEpsg(prefs.epsg)
+            val xy = Crs.fromWgs84(prefs.epsg, lat, lon)
+            when {
+                def == null || xy == null -> decimal
+                def.geographic -> CoordinateFormat.decimal(xy.y, 8) to CoordinateFormat.decimal(xy.x, 8)
+                else -> "${metres(xy.x)} E" to "${metres(xy.y)} N"
+            }
+        }
+    }
+}
+
+/** The header's position: two coordinate lines and the height, as [liveLine]; empty without a position. */
+internal fun PositionState.liveLines(prefs: AppPrefs, msl: String, ellipsoid: String): List<String> {
+    val lat = lat ?: return emptyList()
+    val lon = lon ?: return emptyList()
+    if (!hasPosition) return emptyList()
+    val (first, second) = positionPair(lat, lon, prefs)
+    val height = altitudeMsl?.let { msl.format(metres(it)) } ?: ellipsoidHeight?.let { ellipsoid.format(metres(it)) }
+    return listOfNotNull(first, second, height)
+}
+
 private const val UTM_SOUTH = 32700
 
 private fun metres(v: Double) = String.format(Locale.ROOT, "%.3f", v)
