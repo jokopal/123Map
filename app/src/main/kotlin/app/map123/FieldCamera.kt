@@ -1,5 +1,23 @@
 package app.map123
 
+import androidx.compose.runtime.produceState
+import android.media.MediaActionSound
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.offset
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -103,6 +121,11 @@ internal fun FieldCamera(
     fix: FixQuality,
     fixLabel: String,
     busy: Boolean,
+    /** Last word to show over the preview (saved, failed, waiting for a position); a new [CameraNotice.id] shows it again. */
+    notice: CameraNotice?,
+    /** The last picture taken in this session and how many there are, for the corner thumbnail. */
+    last: File?,
+    count: Int,
     onShutter: () -> File?,
     onTaken: (File) -> Unit,
     onFailed: (starting: Boolean) -> Unit,
@@ -117,6 +140,11 @@ internal fun FieldCamera(
         var flash by rememberSaveable { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
         var shooting by remember { mutableStateOf(false) }
         var preview by remember { mutableStateOf<PreviewView?>(null) }
+        val scope = rememberCoroutineScope()
+        val haptics = LocalHapticFeedback.current
+        val flashOverlay = remember { Animatable(0f) }
+        val sound = remember { MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) } }
+        DisposableEffect(sound) { onDispose { sound.release() } }
         val selector = remember {
             ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -170,6 +198,13 @@ internal fun FieldCamera(
             if (shooting || busy) return
             val file = onShutter() ?: return
             shooting = true
+            // The picture is taken now: sound, a tap in the hand, and the screen blinks.
+            sound.play(MediaActionSound.SHUTTER_CLICK)
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            scope.launch {
+                flashOverlay.snapTo(0.85f)
+                flashOverlay.animateTo(0f, tween(260))
+            }
             capture.takePicture(
                 ImageCapture.OutputFileOptions.Builder(file).build(), ContextCompat.getMainExecutor(context),
                 object : ImageCapture.OnImageSavedCallback {
@@ -193,6 +228,7 @@ internal fun FieldCamera(
                 modifier = Modifier.fillMaxSize(),
             )
             Viewfinder(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 120.dp))
+            Box(Modifier.fillMaxSize().alpha(flashOverlay.value).background(Color.White))
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose, Modifier.testTag("camera_close")) { Icon(Icons.Outlined.Close, stringResource(R.string.action_close), tint = Color.White) }
@@ -213,9 +249,11 @@ internal fun FieldCamera(
                         )
                     }
                 }
+                Notice(notice)
                 Spacer(Modifier.weight(1f))
                 StampPreview(lines)
                 Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                    LastPhoto(last, count, Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
                     val working = busy || shooting
                     // Dark ring behind the white button, so it shows against a bright scene.
                     Box(Modifier.size(88.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape))
@@ -231,6 +269,49 @@ internal fun FieldCamera(
                     ) { if (working) CircularProgressIndicator(Modifier.size(32.dp), color = Color(PLUM), strokeWidth = 3.dp) }
                 }
             }
+        }
+    }
+}
+
+/** A word over the camera preview; [id] tells two equal words apart. */
+internal data class CameraNotice(val text: String, val id: Long = System.nanoTime())
+
+/** Shows [notice] for a moment under the top bar. */
+@Composable
+private fun Notice(notice: CameraNotice?) {
+    var shown by remember { mutableStateOf<CameraNotice?>(null) }
+    LaunchedEffect(notice?.id) {
+        shown = notice
+        delay(2500)
+        shown = null
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+        shown?.let {
+            Text(
+                it.text, Modifier.background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp).testTag("camera_notice"),
+                color = Color.White, style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** The picture just taken, small, with the number taken so far. */
+@Composable
+private fun LastPhoto(file: File?, count: Int, modifier: Modifier) {
+    if (file == null) return
+    val bitmap by produceState<Bitmap?>(null, file) { value = withContext(Dispatchers.IO) { thumbnail(file) } }
+    Box(modifier.size(56.dp).testTag("camera_last")) {
+        bitmap?.let {
+            Image(
+                it.asImageBitmap(), null, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, Color.White, RoundedCornerShape(8.dp)),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        if (count > 1) {
+            Text(
+                count.toString(), Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).background(Color(PLUM), CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
+                color = Color.White, style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }

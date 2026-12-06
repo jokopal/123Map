@@ -1,5 +1,6 @@
 package app.map123
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.produceState
@@ -216,13 +217,16 @@ internal fun CollectHost(
     val say by rememberUpdatedState(message)
 
     LaunchedEffect(c) { c.restore() }
+    // While the 123Map camera is open its own notices replace the snackbar, which the camera covers.
+    var cameraNotice by remember { mutableStateOf<CameraNotice?>(null) }
+    val tell: (String) -> Unit = { text -> if (ui.capture?.let { it.size == 4 && it[3].isEmpty() } == true) cameraNotice = CameraNotice(text) else say(text) }
     val texts = collectMessageTexts()
     val currentTexts by rememberUpdatedState(texts)
     LaunchedEffect(c) {
         c.events.collect { e ->
             when (e) {
                 is CollectEvent.OpenForm -> ui.form = e.ref
-                is CollectEvent.Message -> say(currentTexts.getValue(e.message))
+                is CollectEvent.Message -> tell(currentTexts.getValue(e.message))
             }
         }
     }
@@ -397,11 +401,16 @@ internal fun CollectHost(
         val live = remember(position, now) { c.positionVertex() }
         val heading = magnetic?.let { trueBearing(it, live?.lat, live?.lon, now) }
         val pending = remember { mutableStateOf<StampInfo?>(null) }
+        var last by remember { mutableStateOf<File?>(null) }
+        var count by remember { mutableIntStateOf(0) }
         FieldCamera(
             lines = if (prefs.stamp) stampLines(stampInfo(target, live, heading, now), prefs, stampTexts) else emptyList(),
             fix = live?.fixQuality ?: FixQuality.NONE,
             fixLabel = stampTexts.fix(live?.fixQuality ?: FixQuality.NONE),
             busy = developing,
+            notice = cameraNotice,
+            last = last,
+            count = count,
             onShutter = {
                 val at = c.positionVertex()
                 if (target[2] == PHOTO_POINT && at == null) {
@@ -426,16 +435,21 @@ internal fun CollectHost(
                         raw.delete()
                         developing = false
                         when {
-                            !ok -> { file.delete(); say(photoFailed) }
+                            !ok -> { file.delete(); tell(photoFailed) }
                             // Photo points come in series: the camera stays open for the next one.
-                            target[2] == PHOTO_POINT -> { c.addPhoto(path, info.at!!); say(photoSaved) }
+                            target[2] == PHOTO_POINT -> {
+                                c.addPhoto(path, info.at!!)
+                                last = file
+                                count++
+                                tell(photoSaved)
+                            }
                             else -> { c.setAttribute(FeatureRef(target[0], target[1]), target[2], path); ui.capture = null }
                         }
                     }
                 }
             },
             onFailed = { starting ->
-                if (starting) { ui.capture = null; say(cameraFailed) } else say(photoFailed)
+                if (starting) { ui.capture = null; say(cameraFailed) } else tell(photoFailed)
             },
             onClose = { if (!developing) ui.capture = null },
         )

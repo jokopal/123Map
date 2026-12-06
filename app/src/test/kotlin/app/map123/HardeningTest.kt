@@ -1,5 +1,8 @@
 package app.map123
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
@@ -174,6 +177,11 @@ class HardeningTest {
         for (f in LICENSE_FILES) assertTrue(f, app.assets.open("licenses/$f").use { it.readBytes() }.size > 300)
         rule.setContent { MapTheme { LicensesDialog {} } }
         rule.onNodeWithTag("licenses").assertIsDisplayed()
+        rule.onNodeWithText("Jokopal").assertIsDisplayed()
+        rule.onNodeWithTag("licenses").performScrollToNode(hasTestTag("license_MIT.txt"))
+        rule.onNodeWithTag("license_MIT.txt").performClick()
+        rule.onNodeWithTag("licenses").performScrollToNode(hasText("Permission is hereby granted", substring = true))
+        rule.onNodeWithText("Permission is hereby granted", substring = true).assertIsDisplayed()
     }
 
     @Test fun crashDialogShowsTheReport() {

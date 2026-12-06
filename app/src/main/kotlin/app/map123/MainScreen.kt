@@ -94,6 +94,8 @@ fun MainScreen(
     usbName: String? = null,
     onNtrip: () -> Unit = {},
     onGnssClick: (() -> Unit)? = null,
+    /** The live position line was tapped: copy it. */
+    onCopyPosition: (() -> Unit)? = null,
     onLayers: (() -> Unit)? = null,
     /** Credits of the visible map sources; shown on the baseline strip. Null = OSM default. */
     attribution: String? = null,
@@ -143,6 +145,7 @@ fun MainScreen(
                 state = gnss,
                 onGnss = onGnssClick ?: comingSoon,
                 onMenu = { menuOpen = true },
+                onPosition = onCopyPosition,
                 menu = {
                     GnssSourceMenu(
                         expanded = menuOpen,

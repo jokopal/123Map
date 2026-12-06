@@ -43,6 +43,17 @@ class FieldBookHeaderTest {
         assertEquals(1, n)
     }
 
+    @Test fun tappingThePositionCopiesInsteadOfOpeningTheDetails() {
+        var details = 0
+        var copies = 0
+        rule.setContent {
+            MapTheme { FieldBookHeader(GnssBadgeState(FixQuality.SINGLE, 3.0, 4.0, 9, position = "-3.26360161, 122.28605150"), { details++ }, {}, onPosition = { copies++ }) }
+        }
+        rule.onNodeWithTag("gnss_position").performClick()
+        assertEquals(1, copies)
+        assertEquals(0, details)
+    }
+
     @Test fun noPositionLineWithoutAPosition() {
         set(GnssBadgeState(FixQuality.NONE, null, null, null))
         rule.onNodeWithTag("gnss_position").assertDoesNotExist()

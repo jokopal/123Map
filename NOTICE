@@ -1,7 +1,8 @@
 123Map
+Copyright (C) 2026 123Map. Developer: Jokopal.
 Licensed under GPL-3.0-or-later (see LICENSE).
 
-Portions of the SW Maps file format support are derived from SwMapsLib, Copyright (c) 2021 Avinab Malla, BSD 3-Clause License
+Portions of the project import code are derived from SwMapsLib, Copyright (c) 2021 Avinab Malla, BSD 3-Clause License:
 
 BSD 3-Clause License
 
