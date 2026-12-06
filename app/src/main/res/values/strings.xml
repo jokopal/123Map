@@ -473,4 +473,15 @@
     <string name="set_stamp_fields">The stamp shows</string>
     <string name="plate_height_msl">%1$s MSL</string>
     <string name="plate_height_ellipsoid">%1$s ell</string>
+    <string name="set_rulers">Map rulers</string>
+    <string name="set_rulers_hint">A scale ruler under the header and one beside the tool wheel; both follow the zoom.</string>
+    <string name="set_guides">Guide lines</string>
+    <string name="set_guides_hint">Press a ruler to drop a guide and drag it. Hold its handle to remove it. Up to 4.</string>
+    <string name="cd_map_ruler">Map ruler</string>
+    <string name="action_add_guide">Add a guide line</string>
+    <string name="action_clear_guides">Remove all guide lines</string>
+    <plurals name="ruler_guides_count">
+        <item quantity="one">%d guide line</item>
+        <item quantity="other">%d guide lines</item>
+    </plurals>
 </resources>

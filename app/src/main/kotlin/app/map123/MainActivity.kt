@@ -382,6 +382,10 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onCollectSettings = { ui.settings = true },
         onSettings = { showSettings = true },
         wheelSide = prefs.wheelSide,
+        metresPerDp = camera?.metersPerDp,
+        units = prefs.units,
+        rulers = prefs.rulers,
+        guidesOn = prefs.guides && prefs.rulers,
         panel = importPanel(imports, importState) { preview = it } ?: collectPanel(ui, collect, collected, measureHere, position) { goTo(commands, it) },
     ) {
         MapScreen(

@@ -473,4 +473,14 @@
     <string name="set_stamp_fields">Isi cap</string>
     <string name="plate_height_msl">%1$s MSL</string>
     <string name="plate_height_ellipsoid">%1$s elp</string>
+    <string name="set_rulers">Penggaris peta</string>
+    <string name="set_rulers_hint">Penggaris skala di bawah header dan di sisi roda alat; keduanya mengikuti zoom.</string>
+    <string name="set_guides">Guide line</string>
+    <string name="set_guides_hint">Tekan penggaris untuk membuat garis bantu lalu geser. Tahan pegangannya untuk menghapus. Maksimal 4.</string>
+    <string name="cd_map_ruler">Penggaris peta</string>
+    <string name="action_add_guide">Tambah garis bantu</string>
+    <string name="action_clear_guides">Hapus semua garis bantu</string>
+    <plurals name="ruler_guides_count">
+        <item quantity="other">%d garis bantu</item>
+    </plurals>
 </resources>
