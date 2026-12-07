@@ -14,7 +14,7 @@ Updated 2026-12-07. Status: ✅ released · 🔜 next · ⏸ on hold.
 
 ## Next (v1.0.x)
 
-- Field test on the owner's phone (Samsung A36):
+- Field test on the owner's phone (Samsung A36), starting with `docs/testing/2026-12-07-v1.0.0-uji-rilis.md`:
   - device checklists T2–T5 in `docs/testing/`;
   - RTK with a real receiver and NTRIP caster;
   - AR walk to a point and along an imported line.
