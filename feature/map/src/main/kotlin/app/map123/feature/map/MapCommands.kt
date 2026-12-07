@@ -14,8 +14,11 @@ interface MapCommands {
     /** Centres on a position, zooming in to at least [minZoom] but never zooming out. */
     fun centerOn(lat: Double, lon: Double, minZoom: Double)
 
-    /** Shows the user's position dot in [colorArgb] (the fix colour). */
-    fun showPosition(lat: Double, lon: Double, colorArgb: Int)
+    /** Shows the user's position in [colorArgb] (the fix colour), facing [heading] (degrees from true north) when known. */
+    fun showPosition(lat: Double, lon: Double, colorArgb: Int, heading: Float? = null)
+
+    /** Turns the map so that [bearing] (degrees from north) points up, without animation (follow the compass). */
+    fun rotateTo(bearing: Double) = Unit
 
     fun hidePosition()
 

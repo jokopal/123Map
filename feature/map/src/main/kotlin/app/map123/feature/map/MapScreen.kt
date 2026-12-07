@@ -1,5 +1,7 @@
 package app.map123.feature.map
 
+import org.maplibre.android.style.layers.PropertyFactory.iconRotate
+import org.maplibre.android.style.layers.PropertyFactory.iconRotationAlignment
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textAnchor
@@ -169,6 +171,9 @@ private const val MARKER_COLOR = 0xFF4A1F5E.toInt() // brand plum, Tokens.primar
 private const val POSITION_SOURCE = "app-position"
 private const val POSITION_LAYER = "app-position-dot"
 
+/** Last position shown, kept across style reloads. */
+private data class ShownPosition(val lat: Double, val lon: Double, val color: Int, val heading: Float?)
+
 /** Owns the style lifecycle so the UI can swap layers without losing the camera or the position dot. */
 private class MapHolder {
     var map: MapLibreMap? = null
@@ -176,7 +181,7 @@ private class MapHolder {
     var emitCamera: (moving: Boolean) -> Unit = {}
     var onReady: (MapCommands) -> Unit = {}
     var appliedKey: String? = null
-    var lastPosition: Triple<Double, Double, Int>? = null
+    var lastPosition: ShownPosition? = null
     var marker: LatLng? = null
     private var latest: MapLayers? = null
     private var data = MapData()
@@ -244,11 +249,10 @@ private class MapHolder {
             )
             style.addSource(GeoJsonSource(POSITION_SOURCE))
             style.addLayer(
-                CircleLayer(POSITION_LAYER, POSITION_SOURCE).withProperties(
-                    circleRadius(7f),
-                    circleColor(android.graphics.Color.GRAY),
-                    circleStrokeColor(android.graphics.Color.WHITE),
-                    circleStrokeWidth(3f),
+                SymbolLayer(POSITION_LAYER, POSITION_SOURCE).withProperties(
+                    iconAllowOverlap(true), iconIgnorePlacement(true),
+                    // The heading is from north, so the mark turns with the map.
+                    iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
                 ),
             )
             // Set the camera after the style loads; setting it earlier gets reset to the world view.
@@ -261,7 +265,7 @@ private class MapHolder {
             // Opacity/visibility changed while the style was loading still applies.
             latest?.takeIf { LayerStyle.structureKey(it) == appliedKey }?.let { applyPaint(style, it) }
             val commands = MapLibreMapCommands(map, style, this)
-            lastPosition?.let { (lat, lon, c) -> commands.showPosition(lat, lon, c) }
+            lastPosition?.let { commands.showPosition(it.lat, it.lon, it.color, it.heading) }
             commands.drawMarker()
             emitCamera(false)
             onReady(commands)
@@ -352,6 +356,7 @@ private class MapLibreMapCommands(private val map: MapLibreMap, private val styl
     override fun zoomIn() = map.animateCamera(CameraUpdateFactory.zoomIn())
     override fun zoomOut() = map.animateCamera(CameraUpdateFactory.zoomOut())
     override fun resetNorth() = map.animateCamera(CameraUpdateFactory.bearingTo(0.0))
+    override fun rotateTo(bearing: Double) = map.moveCamera(CameraUpdateFactory.bearingTo(bearing))
     override fun flyTo(lat: Double, lon: Double, zoom: Double) =
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), zoom), 1200)
 
@@ -378,11 +383,13 @@ private class MapLibreMapCommands(private val map: MapLibreMap, private val styl
 
     override fun zoom(): Double = map.cameraPosition.zoom
 
-    override fun showPosition(lat: Double, lon: Double, colorArgb: Int) {
-        holder.lastPosition = Triple(lat, lon, colorArgb)
+    override fun showPosition(lat: Double, lon: Double, colorArgb: Int, heading: Float?) {
+        holder.lastPosition = ShownPosition(lat, lon, colorArgb, heading)
         if (!style.isFullyLoaded) return
+        val key = PositionMarker.key(colorArgb, heading != null)
+        if (style.getImage(key) == null) style.addImage(key, PositionMarker.bitmap(colorArgb, heading != null, holder.density))
         style.getSourceAs<GeoJsonSource>(POSITION_SOURCE)?.setGeoJson(Point.fromLngLat(lon, lat))
-        style.getLayerAs<CircleLayer>(POSITION_LAYER)?.setProperties(circleColor(colorArgb))
+        style.getLayerAs<SymbolLayer>(POSITION_LAYER)?.setProperties(iconImage(key), iconRotate(heading ?: 0f))
     }
 
     override fun showMarker(lat: Double, lon: Double) {

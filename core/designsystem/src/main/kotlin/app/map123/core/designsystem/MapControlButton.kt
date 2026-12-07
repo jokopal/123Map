@@ -1,5 +1,7 @@
 package app.map123.core.designsystem
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -55,7 +57,14 @@ fun MapControlButton(
     }
 }
 
-data class ControlAction(val icon: ImageVector, val contentDescription: String, val onClick: () -> Unit)
+/** A map button; [content] draws instead of [icon] (a needle that turns), [selected] fills it with the brand colour. */
+data class ControlAction(
+    val icon: ImageVector,
+    val contentDescription: String,
+    val onClick: () -> Unit,
+    val selected: Boolean = false,
+    val content: (@Composable () -> Unit)? = null,
+)
 
 /** Several map buttons in one hairline card, split by hairlines (e.g. zoom in / zoom out). */
 @Composable
@@ -76,9 +85,13 @@ fun MapControlGroup(actions: List<ControlAction>, modifier: Modifier = Modifier,
                 }
                 IconButton(
                     onClick = a.onClick,
-                    modifier = Modifier.size(controlSize()),
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = Color(Tokens.onSurface)),
-                ) { Icon(a.icon, contentDescription = a.contentDescription) }
+                    modifier = Modifier.size(controlSize()).semantics { contentDescription = a.contentDescription },
+                    colors = if (a.selected) {
+                        IconButtonDefaults.iconButtonColors(containerColor = Color(Tokens.primary), contentColor = Color(Tokens.onPrimary))
+                    } else {
+                        IconButtonDefaults.iconButtonColors(contentColor = Color(Tokens.onSurface))
+                    },
+                ) { a.content?.invoke() ?: Icon(a.icon, contentDescription = null) }
             }
         }
         if (vertical) {

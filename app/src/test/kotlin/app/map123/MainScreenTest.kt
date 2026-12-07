@@ -52,7 +52,7 @@ class MainScreenTest {
     }
 
     private val allButtons = listOf(
-        "My location", "Record", "Track", "Distance", "Zoom in", "Zoom out", "Reset north", "Zoom to data",
+        "My location", "Record", "Track", "Distance", "Zoom in", "Zoom out", "North", "Zoom to data",
     )
 
     @Test fun layoutHasAllRegions() {
@@ -83,7 +83,7 @@ class MainScreenTest {
         set()
         val wheel = rule.onNodeWithTag("tool_wheel").getBoundsInRoot()
         val label = rule.onNodeWithTag("tool_wheel_label").getBoundsInRoot()
-        val zoom = rule.onNodeWithContentDescription("Reset north").getBoundsInRoot()
+        val zoom = rule.onNodeWithContentDescription("North").getBoundsInRoot()
         assertTrue(zoom.right < label.left && zoom.right < wheel.left)
         assertTrue(rule.onNodeWithTag("project_tab").getBoundsInRoot().bottom < zoom.top)
     }
@@ -92,7 +92,7 @@ class MainScreenTest {
         set()
         val wheel = rule.onNodeWithTag("tool_wheel").getBoundsInRoot()
         val here = rule.onNodeWithContentDescription("My location").getBoundsInRoot()
-        val north = rule.onNodeWithContentDescription("Reset north").getBoundsInRoot()
+        val north = rule.onNodeWithContentDescription("North").getBoundsInRoot()
         assertTrue(here.right < wheel.left)
         assertTrue(rule.onNodeWithTag("project_tab").getBoundsInRoot().bottom < north.top)
         allButtons.forEach { rule.onNodeWithContentDescription(it).assertIsDisplayed() }
@@ -159,7 +159,7 @@ class MainScreenTest {
         set(MapActions({ zin++ }, { zout++ }, { north++ }, { data++ }))
         rule.onNodeWithContentDescription("Zoom in").performClick()
         rule.onNodeWithContentDescription("Zoom out").performClick()
-        rule.onNodeWithContentDescription("Reset north").performClick()
+        rule.onNodeWithContentDescription("North").performClick()
         rule.onNodeWithContentDescription("Zoom to data").performClick()
         assertEquals(listOf(1, 1, 1, 1), listOf(zin, zout, north, data))
     }

@@ -1,5 +1,11 @@
 package app.map123
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.outlined.PinDrop
 import androidx.compose.material.icons.outlined.Navigation
@@ -82,11 +88,16 @@ import kotlinx.coroutines.launch
 data class MapActions(
     val zoomIn: () -> Unit = {},
     val zoomOut: () -> Unit = {},
+    /** The north button: back to north-up, or start following the compass ([northTap]). */
     val resetNorth: () -> Unit = {},
     val zoomToData: () -> Unit = {},
     val myLocation: () -> Unit = {},
     /** Opens AR navigation (R5). */
     val ar: () -> Unit = {},
+    /** The map's bearing now (read while drawing the needle, so turning the map does not recompose the screen). */
+    val bearing: () -> Float = { 0f },
+    /** The map turns with the phone's compass. */
+    val followCompass: Boolean = false,
 )
 
 private val Gap = 12.dp
@@ -266,7 +277,12 @@ private fun MapOverlay(
 
         val locate = listOf(ControlAction(Icons.Outlined.MyLocation, stringResource(R.string.cd_my_location), actions.myLocation))
         val navigation = listOf(
-            ControlAction(Icons.Outlined.Explore, stringResource(R.string.cd_north), actions.resetNorth),
+            ControlAction(
+                Icons.Outlined.Explore,
+                stringResource(if (actions.followCompass) R.string.cd_north_following else R.string.cd_north),
+                actions.resetNorth,
+                selected = actions.followCompass,
+            ) { NorthNeedle(actions.bearing, actions.followCompass) },
             ControlAction(Icons.Outlined.ZoomOutMap, stringResource(R.string.cd_zoom_data), actions.zoomToData),
             ControlAction(Icons.Outlined.ViewInAr, stringResource(R.string.cd_ar), actions.ar),
         )
@@ -425,4 +441,29 @@ private fun TransferDialog(onExport: () -> Unit, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+/** The north button's needle: its plum half points to true north on screen (red would read as a SINGLE fix). */
+@Composable
+private fun NorthNeedle(bearing: () -> Float, follow: Boolean) {
+    val north = Color(if (follow) Tokens.onPrimary else Tokens.primary)
+    val south = Color(if (follow) Tokens.secondary else Tokens.outline)
+    Canvas(Modifier.size(26.dp).graphicsLayer { rotationZ = -bearing() }) {
+        val half = size.width * 0.23f
+        val c = center
+        drawPath(Path().apply { moveTo(c.x, 0f); lineTo(c.x + half, c.y); lineTo(c.x - half, c.y); close() }, north)
+        drawPath(
+            Path().apply { moveTo(c.x - half, c.y); lineTo(c.x + half, c.y); lineTo(c.x, size.height); close() },
+            south, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round),
+        )
+    }
+}
+
+/** What a tap on the north button does. */
+internal enum class NorthTap { NORTH_UP, FOLLOW }
+
+/** Following → north-up; turned by hand → north-up; already north-up → follow the compass. */
+internal fun northTap(following: Boolean, bearing: Double): NorthTap {
+    val turned = bearing.mod(360.0).let { it > 1.0 && it < 359.0 }
+    return if (following || turned) NorthTap.NORTH_UP else NorthTap.FOLLOW
 }

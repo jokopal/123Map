@@ -5,7 +5,8 @@
     <string name="cd_my_location">Lokasi saya</string>
     <string name="cd_zoom_in">Perbesar</string>
     <string name="cd_zoom_out">Perkecil</string>
-    <string name="cd_north">Arahkan ke utara</string>
+    <string name="cd_north">Utara</string>
+    <string name="cd_north_following">Utara, mengikuti kompas</string>
     <string name="cd_zoom_data">Ke data</string>
     <string name="coming_soon">Tersedia di tahap berikutnya</string>
     <string name="menu_gnss_source">Sumber GNSS</string>

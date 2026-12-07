@@ -5,7 +5,8 @@
     <string name="cd_my_location">My location</string>
     <string name="cd_zoom_in">Zoom in</string>
     <string name="cd_zoom_out">Zoom out</string>
-    <string name="cd_north">Reset north</string>
+    <string name="cd_north">North</string>
+    <string name="cd_north_following">North, following the compass</string>
     <string name="cd_zoom_data">Zoom to data</string>
     <string name="coming_soon">Coming in a later stage</string>
     <string name="menu_gnss_source">GNSS source</string>

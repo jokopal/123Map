@@ -1,5 +1,8 @@
 package app.map123
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import android.content.Context
 import android.hardware.GeomagneticField
 import android.hardware.Sensor
@@ -103,10 +106,16 @@ private object Declination {
     }
 }
 
+/** The compass while [active] and the screen is visible; the sensor is off otherwise (battery). */
 @Composable
-internal fun rememberCompass(): Compass? {
+internal fun rememberCompass(active: Boolean = true): Compass? {
     val context = LocalContext.current
     val view = LocalView.current
-    val reading by produceState<Compass?>(null, context, view) { compass(context) { view.display?.rotation ?: Surface.ROTATION_0 }.collect { value = it } }
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val on = active && state.isAtLeast(Lifecycle.State.STARTED)
+    val reading by produceState<Compass?>(null, context, view, on) {
+        value = null
+        if (on) compass(context) { view.display?.rotation ?: Surface.ROTATION_0 }.collect { value = it }
+    }
     return reading
 }

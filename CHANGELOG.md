@@ -2,6 +2,17 @@
 
 All notable changes to 123Map. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Map
+
+- **Position mark:** a survey monument in the fix colour, with a sight cone that shows where the phone faces. The cone hides while the heading is unknown.
+- **North button:**
+  - The needle always points to true north on screen.
+  - Tap once for north up. Tap again to follow the compass, so the map turns with the phone.
+  - The choice is remembered.
+- **Compass:** the sensor is off in the background, and on the map while AR or stakeout is open.
+
 ## [1.0.0] - 2026-12-07
 
 First public release.

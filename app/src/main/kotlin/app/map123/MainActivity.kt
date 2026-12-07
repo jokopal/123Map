@@ -1,5 +1,7 @@
 package app.map123
 
+import kotlin.math.roundToInt
+import androidx.core.content.edit
 import android.net.Uri
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -79,6 +81,7 @@ import kotlinx.coroutines.launch
 
 private const val MY_LOCATION_ZOOM = 17.0
 private const val FIRST_FIX_ZOOM = 16.0
+private const val KEY_NORTH_FOLLOW = "north_follow"
 
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
@@ -266,12 +269,22 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         usbAttached.value = null
     }
 
-    // Position dot follows the fix colour.
-    LaunchedEffect(position, commands) {
+    // The compass turns the position mark's sight cone, and the map in follow mode. Off in the background and under
+    // AR / stakeout, which read their own.
+    val compass = rememberCompass(active = ui.ar == null && ui.stake == null)
+    // 2° steps: sensor noise does not redraw the map.
+    val facing = heading(position, compass)?.let { (it / 2f).roundToInt() * 2f }
+    val appPrefs = remember { context.getSharedPreferences("app", Context.MODE_PRIVATE) }
+    var followCompass by remember { mutableStateOf(appPrefs.getBoolean(KEY_NORTH_FOLLOW, false)) }
+    LaunchedEffect(followCompass) { appPrefs.edit { putBoolean(KEY_NORTH_FOLLOW, followCompass) } }
+    LaunchedEffect(followCompass, facing, commands) { if (followCompass && facing != null) commands?.rotateTo(facing.toDouble()) }
+
+    // Position mark: the fix colour, facing where the phone points.
+    LaunchedEffect(position, commands, facing) {
         val lat = position.lat
         val lon = position.lon
         if (position.hasPosition && lat != null && lon != null) {
-            commands?.showPosition(lat, lon, fixColor(position.fix).toArgb())
+            commands?.showPosition(lat, lon, fixColor(position.fix).toArgb(), facing)
         } else {
             commands?.hidePosition()
         }
@@ -307,7 +320,13 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             zoomIn = { commands?.zoomIn() },
             zoomOut = { commands?.zoomOut() },
             ar = { ui.ar = ArRequest(ui.stake ?: ui.pin?.target) },
-            resetNorth = { commands?.resetNorth() },
+            resetNorth = {
+                when (northTap(followCompass, camera?.bearing ?: 0.0)) {
+                    NorthTap.NORTH_UP -> { followCompass = false; commands?.resetNorth() }
+                    NorthTap.FOLLOW -> followCompass = true
+                }
+            },
+            bearing = { camera?.bearing?.toFloat() ?: 0f },
             zoomToData = {
                 val s = collect.state.value
                 val b = MapData.bounds(s.layers, s.features, s.tracks)
@@ -377,7 +396,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     MainScreen(
         gnss = session.toBadge().copy(position = session.position.plate(prefs, plateMsl, plateEllipsoid)),
         scale = scale,
-        actions = actions,
+        actions = remember(followCompass) { actions.copy(followCompass = followCompass) },
         gnssSource = sourceKind,
         onGnssSourceChange = { kind ->
             when {
