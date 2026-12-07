@@ -39,6 +39,8 @@ data class AppPrefs(
     val rulers: Boolean = true,
     /** Guide lines dragged out of the rulers (only with [rulers]). */
     val guides: Boolean = true,
+    /** Look once a day for a newer release on GitHub. */
+    val updateCheck: Boolean = true,
 )
 
 /** The preferences in force, for anything that prints lengths or coordinates. */
@@ -60,6 +62,7 @@ class AppSettings(private val store: SharedPreferences) {
             stampNote = store.getString(KEY_STAMP_NOTE, null).orEmpty(),
             galleryCopy = store.getBoolean(KEY_GALLERY, true), systemCamera = store.getBoolean(KEY_SYSTEM_CAMERA, false),
             rulers = store.getBoolean(KEY_RULERS, true), guides = store.getBoolean(KEY_GUIDES, true),
+            updateCheck = store.getBoolean(KEY_UPDATE, true),
         ),
     )
     val prefs: StateFlow<AppPrefs> = _prefs
@@ -84,6 +87,7 @@ class AppSettings(private val store: SharedPreferences) {
             putBoolean(KEY_SYSTEM_CAMERA, prefs.systemCamera)
             putBoolean(KEY_RULERS, prefs.rulers)
             putBoolean(KEY_GUIDES, prefs.guides)
+            putBoolean(KEY_UPDATE, prefs.updateCheck)
         }
         _prefs.value = prefs
     }
@@ -107,6 +111,7 @@ class AppSettings(private val store: SharedPreferences) {
         const val KEY_STAMP_NOTE = "stamp_note"
         const val KEY_RULERS = "rulers"
         const val KEY_GUIDES = "guides"
+        const val KEY_UPDATE = "update_check"
         const val KEY_GALLERY = "gallery_copy"
         const val KEY_SYSTEM_CAMERA = "system_camera"
     }

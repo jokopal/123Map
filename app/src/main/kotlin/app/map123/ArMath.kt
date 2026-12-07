@@ -1,5 +1,6 @@
 package app.map123
 
+import kotlin.math.sin
 import androidx.compose.ui.geometry.Offset
 import app.map123.core.model.LatLon
 import kotlin.math.abs
@@ -18,6 +19,8 @@ internal const val RIBBON_M = 0.6
 internal const val NEAR_M = 0.3
 internal const val LOOK_AHEAD_M = 10.0
 internal const val ARRIVE_M = 5.0
+/** Inside this circle the phone's GNSS cannot tell you any closer: about its usual accuracy. */
+internal const val INSIDE_M = 3.0
 internal const val MAX_PINS = 30
 internal const val FALLBACK_HFOV = 63f
 internal const val FALLBACK_VFOV = 49f
@@ -179,4 +182,13 @@ internal fun <T> declutter(items: List<T>, at: (T) -> Offset, minPx: Float): Set
         }
     }
     return kept
+}
+
+/**
+ * The target split along the way the camera faces: metres ahead (negative = behind) and to the right
+ * (negative = left).
+ */
+internal fun aheadSide(distance: Double, targetAz: Double, cameraAz: Float): Pair<Double, Double> {
+    val rel = Math.toRadians(relativeTurn(targetAz, cameraAz))
+    return distance * cos(rel) to distance * sin(rel)
 }

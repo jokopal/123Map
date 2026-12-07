@@ -127,4 +127,13 @@ class ArMathTest {
         val at = listOf(Offset(0f, 0f), Offset(10f, 0f), Offset(100f, 0f))
         assertEquals(setOf(0, 2), declutter(listOf(0, 1, 2), { at[it] }, 40f))
     }
+
+    @Test fun aheadAndSideFollowTheCamera() {
+        val (a, r) = aheadSide(10.0, 90.0, 0f)
+        assertEquals(0.0, a, 1e-9); assertEquals(10.0, r, 1e-9)
+        val (b, l) = aheadSide(10.0, 0.0, 90f)
+        assertEquals(0.0, b, 1e-9); assertEquals(-10.0, l, 1e-9)
+        val (back, _) = aheadSide(10.0, 180.0, 0f)
+        assertEquals(-10.0, back, 1e-9)
+    }
 }

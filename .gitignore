@@ -12,3 +12,11 @@ captures/
 .cxx/
 *.apk
 !out/*.apk
+
+# Release signing (never commit): see docs/RELEASING.md
+keystore.properties
+keystore/
+*.jks
+*.keystore
+!config/debug.keystore
+release/

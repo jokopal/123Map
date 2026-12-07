@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -12,8 +14,10 @@ android {
         applicationId = "app.map123"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 10000
+        versionName = "1.0.0"
+        // Where the app looks for a newer release (Settings > Check for updates). A fork points this at its own.
+        buildConfigField("String", "UPDATE_URL", "\"https://api.github.com/repos/jokopal/123Map/releases/latest\"")
     }
 
     // Fixed debug key (public Android debug credentials, not a release key). Docker builds run in throwaway
@@ -24,6 +28,26 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        // The release key lives outside git: keystore.properties (storeFile, storePassword, keyAlias, keyPassword),
+        // see docs/RELEASING.md. Without it a release build is left unsigned.
+        val release = rootProject.file("keystore.properties")
+        if (release.exists()) {
+            val p = Properties().apply { release.inputStream().use { load(it) } }
+            create("release") {
+                storeFile = rootProject.file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+            // R8 shrinking stays off until a release build has been tried on a phone end to end.
+            isMinifyEnabled = false
         }
     }
 

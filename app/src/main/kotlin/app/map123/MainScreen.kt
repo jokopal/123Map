@@ -381,7 +381,7 @@ private fun GnssSourceMenu(
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        GnssSourceKind.entries.forEach { kind ->
+        GNSS_SOURCES.forEach { kind ->
             DropdownMenuItem(
                 text = {
                     val label = stringResource(

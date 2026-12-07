@@ -1,5 +1,6 @@
 package app.map123
 
+import android.net.Uri
 import android.content.ClipData
 import android.content.ClipboardManager
 import app.map123.feature.map.MapGrid
@@ -94,9 +95,12 @@ class MainActivity : ComponentActivity() {
     /** A receiver the user just plugged in (Android offered 123Map and granted access). */
     private val usbAttached = MutableStateFlow<UsbDevice?>(null)
 
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLocale.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as App
+        AppLocale.sync(this)
         val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         // Before the first frame, so a dark start does not flash white.
         Tokens.palette = paletteFor(app.settings.prefs.value.theme, systemDark)
@@ -199,6 +203,36 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     var preview by remember { mutableStateOf<ImportedPoint?>(null) }
 
     fun message(text: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) }
+
+    // A newer release on GitHub: looked for once a day, and from the settings on demand.
+    val language = remember { AppLocale.stored(context) }
+    val updates = remember { UpdateChecker(context.getSharedPreferences("app", Context.MODE_PRIVATE)) }
+    var update by remember { mutableStateOf<Release?>(null) }
+    LaunchedEffect(prefs.updateCheck) {
+        if (prefs.updateCheck && !isRobolectric()) (updates.check(manual = false) as? UpdateResult.Available)?.let { update = it.release }
+    }
+    val upToDate = stringResource(R.string.update_none, BuildConfig.VERSION_NAME)
+    val updateFailed = stringResource(R.string.update_failed)
+    val checkUpdate: () -> Unit = {
+        scope.launch {
+            when (val r = updates.check(manual = true)) {
+                is UpdateResult.Available -> update = r.release
+                UpdateResult.Failed -> message(updateFailed)
+                else -> message(upToDate)
+            }
+        }
+    }
+    update?.let { r ->
+        UpdateDialog(
+            r, BuildConfig.VERSION_NAME,
+            onDownload = {
+                update = null
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.apk ?: r.page))) }.onFailure { message(context.getString(R.string.msg_no_app)) }
+            },
+            onSkip = { updates.skip(r); update = null },
+            onLater = { update = null },
+        )
+    }
 
     val btPermissionText = stringResource(R.string.msg_bluetooth_permission)
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -428,6 +462,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
     }
     LaunchedEffect(showSettings) { if (showSettings) app.mock.retry() }
     if (showSettings) SettingsDialog(prefs, { app.settings.save(it) }, geoidFailed = geoidFailed, mockStatus = mockStatus,
+        language = language, onLanguage = { l -> context.findActivity()?.let { AppLocale.set(it, l) } }, onCheckUpdate = checkUpdate,
         onDeveloperOptions = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { message(context.getString(R.string.msg_no_app)) } }, onLicenses = { showSettings = false; showLicenses = true }, onPickGeoid = { runCatching { pickGeoid.launch(arrayOf("*/*")) } }) { showSettings = false }
     if (showLicenses) LicensesDialog { showLicenses = false }
     crash?.let { report ->

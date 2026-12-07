@@ -33,6 +33,12 @@ import kotlinx.coroutines.flow.stateIn
 
 private const val PREFS = "gnss"
 private const val KEY_SOURCE = "source"
+
+/**
+ * The receivers the user can choose. The simulated RTK receiver is a development aid: it exists in debug builds
+ * only, so a production phone can never record a made-up fix.
+ */
+internal val GNSS_SOURCES: List<GnssSourceKind> = GnssSourceKind.entries.filter { it != GnssSourceKind.SIMULATOR || BuildConfig.DEBUG }
 private const val KEY_BT_ADDRESS = "bt_address"
 private const val KEY_BT_NAME = "bt_name"
 private const val KEY_TCP = "tcp_host_port"
@@ -57,7 +63,7 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
 
     private val _source = MutableStateFlow(
         prefs.getString(KEY_SOURCE, null)?.let { runCatching { GnssSourceKind.valueOf(it) }.getOrNull() }
-            ?: GnssSourceKind.INTERNAL,
+            ?.takeIf { it in GNSS_SOURCES } ?: GnssSourceKind.INTERNAL,
     )
     val source: StateFlow<GnssSourceKind> = _source.asStateFlow()
 
@@ -119,6 +125,7 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
     }
 
     fun selectSource(kind: GnssSourceKind) {
+        if (kind !in GNSS_SOURCES) return
         _source.value = kind
         prefs.edit { putString(KEY_SOURCE, kind.name) }
     }

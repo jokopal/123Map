@@ -60,6 +60,21 @@ class ArScreenTest {
         rule.onNodeWithTag("ar_pin_A").assertIsDisplayed().performClick()
         rule.onNodeWithText("A").assertIsDisplayed()
         rule.onNodeWithTag("ar_distance").assertTextContains("49.7 m")
+        rule.onNodeWithTag("ar_offsets").assertTextContains("49.7 m ahead · 0.0 m right")
+        assertEquals(0, rule.onAllNodesWithTag("ar_inside").fetchSemanticsNodes().size)
+    }
+
+    @Test fun targetBehindAndLeftIsSplit() {
+        val p = offset(-30.0, -40.0)
+        show(request = ArRequest(StakeTarget("B", p.lat, p.lon)))
+        rule.onNodeWithTag("ar_offsets").assertTextContains("behind", substring = true)
+        rule.onNodeWithTag("ar_offsets").assertTextContains("left", substring = true)
+    }
+
+    @Test fun insideThreeMetresShowsTheBadge() {
+        val near = offset(2.0, 1.0)
+        show(request = ArRequest(StakeTarget("Patok 2", near.lat, near.lon)))
+        rule.onNodeWithTag("ar_inside").assertIsDisplayed()
     }
 
     @Test fun nearTargetOffersStakeout() {
@@ -77,6 +92,33 @@ class ArScreenTest {
         rule.onNodeWithTag("ar_remaining").assertTextContains("90.0 m", substring = true)
         rule.onNodeWithTag("ar_reverse").performClick()
         rule.onNodeWithTag("ar_remaining").assertTextContains("10.0 m", substring = true)
+    }
+
+    @Test fun opensWithNearbyList() {
+        var got: StakeTarget? = null
+        show { got = it }
+        rule.onNodeWithTag("ar_list").assertIsDisplayed()
+        rule.onNodeWithTag("ar_item_Batas").assertIsDisplayed()
+        rule.onNodeWithTag("ar_item_A").assertIsDisplayed()
+        rule.onNodeWithTag("ar_item_stake_A").performClick()
+        assertEquals("A", got?.name)
+    }
+
+    @Test fun listGoesToPointOrFollowsLine() {
+        show()
+        rule.onNodeWithTag("ar_item_go_A").performClick()
+        rule.onNodeWithTag("ar_distance").assertTextContains("49.7 m")
+        rule.onNodeWithTag("ar_stop").performClick()
+        rule.onNodeWithTag("ar_item_go_Batas").performClick()
+        rule.onNodeWithTag("ar_remaining").assertTextContains("90.0 m", substring = true)
+    }
+
+    @Test fun listFoldsAway() {
+        show()
+        rule.onNodeWithTag("ar_list_toggle").performClick()
+        assertEquals(0, rule.onAllNodesWithTag("ar_item_A").fetchSemanticsNodes().size)
+        rule.onNodeWithTag("ar_list_toggle").performClick()
+        rule.onNodeWithTag("ar_item_A").assertIsDisplayed()
     }
 
     @Test fun requestSurvivesSaving() {

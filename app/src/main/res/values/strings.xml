@@ -33,7 +33,7 @@
     <string name="ntrip_v1">NTRIP 1.0</string>
     <string name="ntrip_connect">Connect</string>
     <string name="ntrip_disconnect">Disconnect</string>
-    <string name="msg_ntrip_needs_receiver">NTRIP needs an external receiver (Bluetooth or simulator); the phone GPS cannot use corrections</string>
+    <string name="msg_ntrip_needs_receiver">NTRIP needs an external receiver (Bluetooth, USB or TCP); the phone GPS cannot use corrections</string>
     <string name="msg_ntrip_unauthorized">NTRIP: username or password rejected</string>
     <string name="msg_ntrip_mount">NTRIP: mountpoint not found</string>
     <string name="msg_ntrip_network">NTRIP: caster unreachable, retrying in %1$d s</string>
@@ -495,7 +495,7 @@
     <string name="ar_honest">Direction follows the phone compass (±5–15°). Use AR to get close.</string>
     <string name="ar_lines">Lines</string>
     <string name="ar_no_lines">No lines nearby</string>
-    <string name="ar_hint_pick">Tap a marker to walk to it, or choose a line to follow.</string>
+    <string name="ar_hint_pick">Pick a destination, or tap a marker in the view.</string>
     <string name="ar_turn_ahead">Straight ahead</string>
     <string name="ar_turn_right">%1$d° to the right</string>
     <string name="ar_turn_left">%1$d° to the left</string>
@@ -526,4 +526,29 @@
     <string name="nav_ar">AR</string>
     <string name="nav_centre_hint">The point at the centre of the map</string>
     <string name="nav_empty">No features in this project yet</string>
+    <string name="set_language">Language</string>
+    <string name="lang_english">English</string>
+    <string name="lang_indonesian">Bahasa Indonesia</string>
+    <string name="lang_system">Phone language</string>
+    <string name="set_update">Check for updates</string>
+    <string name="set_update_hint">Once a day, looks on GitHub for a newer 123Map. Only the app version is sent.</string>
+    <string name="set_update_now">Check for updates now</string>
+    <string name="update_title">Update available</string>
+    <string name="update_body">123Map %1$s is out. You have %2$s.</string>
+    <string name="update_download">Download</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_later">Later</string>
+    <string name="update_none">123Map %1$s is the latest version.</string>
+    <string name="update_failed">Could not reach GitHub. Check the connection and try again.</string>
+    <string name="ar_nearby">Nearby · %1$d</string>
+    <string name="ar_list_hide">Hide the list</string>
+    <string name="ar_list_show">Show the list</string>
+    <string name="ar_nothing_near">Nothing to walk to within %1$s. Try a longer range.</string>
+    <string name="ar_go">Go</string>
+    <string name="ar_follow_short">Follow</string>
+    <string name="ar_ahead">%1$s ahead</string>
+    <string name="ar_behind">%1$s behind</string>
+    <string name="ar_right_by">%1$s right</string>
+    <string name="ar_left_by">%1$s left</string>
+    <string name="ar_inside">Inside the %1$s circle: about as close as GNSS can tell</string>
 </resources>
