@@ -33,7 +33,7 @@
     <string name="ntrip_v1">NTRIP 1.0</string>
     <string name="ntrip_connect">Sambungkan</string>
     <string name="ntrip_disconnect">Putuskan</string>
-    <string name="msg_ntrip_needs_receiver">NTRIP butuh receiver eksternal (Bluetooth atau simulator); GPS HP tidak bisa memakai koreksi</string>
+    <string name="msg_ntrip_needs_receiver">NTRIP butuh receiver eksternal (Bluetooth, USB, atau TCP); GPS HP tidak bisa memakai koreksi</string>
     <string name="msg_ntrip_unauthorized">NTRIP: nama pengguna atau kata sandi ditolak</string>
     <string name="msg_ntrip_mount">NTRIP: mountpoint tidak ditemukan</string>
     <string name="msg_ntrip_network">NTRIP: caster tidak terjangkau, mencoba lagi dalam %1$d dtk</string>
@@ -494,7 +494,7 @@
     <string name="ar_honest">Arah mengikuti kompas HP (±5–15°). Pakai AR untuk mendekat.</string>
     <string name="ar_lines">Jalur</string>
     <string name="ar_no_lines">Tidak ada jalur di sekitar</string>
-    <string name="ar_hint_pick">Ketuk penanda untuk menuju ke sana, atau pilih jalur untuk diikuti.</string>
+    <string name="ar_hint_pick">Pilih tujuan, atau ketuk penanda di layar.</string>
     <string name="ar_turn_ahead">Lurus</string>
     <string name="ar_turn_right">%1$d° ke kanan</string>
     <string name="ar_turn_left">%1$d° ke kiri</string>
@@ -525,4 +525,29 @@
     <string name="nav_ar">AR</string>
     <string name="nav_centre_hint">Titik di tengah peta</string>
     <string name="nav_empty">Belum ada fitur di proyek ini</string>
+    <string name="set_language">Bahasa</string>
+    <string name="lang_english">English</string>
+    <string name="lang_indonesian">Bahasa Indonesia</string>
+    <string name="lang_system">Bahasa HP</string>
+    <string name="set_update">Periksa pembaruan</string>
+    <string name="set_update_hint">Sehari sekali mencari versi 123Map yang lebih baru di GitHub. Hanya versi aplikasi yang dikirim.</string>
+    <string name="set_update_now">Periksa pembaruan sekarang</string>
+    <string name="update_title">Pembaruan tersedia</string>
+    <string name="update_body">123Map %1$s sudah rilis. Versi Anda %2$s.</string>
+    <string name="update_download">Unduh</string>
+    <string name="update_skip">Lewati versi ini</string>
+    <string name="update_later">Nanti</string>
+    <string name="update_none">123Map %1$s adalah versi terbaru.</string>
+    <string name="update_failed">Tidak bisa menghubungi GitHub. Periksa koneksi lalu coba lagi.</string>
+    <string name="ar_nearby">Di sekitar · %1$d</string>
+    <string name="ar_list_hide">Sembunyikan daftar</string>
+    <string name="ar_list_show">Tampilkan daftar</string>
+    <string name="ar_nothing_near">Tidak ada tujuan dalam %1$s. Coba jangkauan lebih jauh.</string>
+    <string name="ar_go">Ke sini</string>
+    <string name="ar_follow_short">Ikuti</string>
+    <string name="ar_ahead">Maju %1$s</string>
+    <string name="ar_behind">Mundur %1$s</string>
+    <string name="ar_right_by">Kanan %1$s</string>
+    <string name="ar_left_by">Kiri %1$s</string>
+    <string name="ar_inside">Di dalam lingkaran %1$s: sedekat yang bisa dibaca GNSS</string>
 </resources>

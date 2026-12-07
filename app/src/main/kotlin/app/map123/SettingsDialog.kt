@@ -65,7 +65,8 @@ import app.map123.core.geo.Crs
  */
 @Composable
 fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: () -> Unit = {}, onPickGeoid: () -> Unit = {}, geoidFailed: Boolean = false,
-    mockStatus: MockStatus = MockStatus.OFF, onDeveloperOptions: () -> Unit = {}, onClose: () -> Unit) {
+    mockStatus: MockStatus = MockStatus.OFF, onDeveloperOptions: () -> Unit = {},
+    language: AppLanguage = AppLanguage.ENGLISH, onLanguage: (AppLanguage) -> Unit = {}, onCheckUpdate: () -> Unit = {}, onClose: () -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val toggle: (String) -> Unit = { tag -> open = if (open == tag) null else tag }
@@ -79,6 +80,10 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
                         .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 ) {
                     Section(R.string.sec_display) {
+                        ChoiceRow(R.string.set_language, "set_language", language, open == "set_language", toggle, AppLanguage.entries.map { it to it.label }) {
+                            if (it != language) onLanguage(it)
+                        }
+                        Divider()
                         ChoiceRow(
                             R.string.set_theme, "set_theme", prefs.theme, open == "set_theme", toggle,
                             listOf(ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark, ThemeMode.CONTRAST to R.string.theme_contrast, ThemeMode.SYSTEM to R.string.theme_system),
@@ -138,6 +143,9 @@ fun SettingsDialog(prefs: AppPrefs, onChange: (AppPrefs) -> Unit, onLicenses: ()
                     Section(R.string.sec_camera) { CameraSettings(prefs, onChange) }
                     Section(R.string.sec_other) {
                         SwitchRow(R.string.set_crash, R.string.set_crash_hint, prefs.crashReports, "set_crash") { onChange(prefs.copy(crashReports = it)) }
+                        Divider()
+                        SwitchRow(R.string.set_update, R.string.set_update_hint, prefs.updateCheck, "set_update") { onChange(prefs.copy(updateCheck = it)) }
+                        NavRow(R.string.set_update_now, stringResource(R.string.about_version, BuildConfig.VERSION_NAME), "set_update_now", onCheckUpdate)
                         Divider()
                         NavRow(R.string.set_licenses, null, "set_licenses", onLicenses)
                     }

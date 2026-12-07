@@ -1,5 +1,14 @@
 package app.map123
 
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilledTonalButton
 import app.map123.core.geo.Geodesy
 import android.Manifest
 import android.content.Context
@@ -353,6 +362,17 @@ internal fun ArContent(
     val arrived = (reading != null && reading.distance <= ARRIVE_M) || path?.atEnd == true
     LaunchedEffect(arrived) { if (arrived) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
 
+    // What can be walked to, nearest first: AR opens with this list, so nothing has to be picked on the map first.
+    val nearby = remember(scene, here) {
+        if (here == null) emptyList() else buildList {
+            scene.pins.forEachIndexed { i, pin -> add(Nearby(pin.name, Geodesy.distance(here, pin.place), azimuthOf(local(pinsEnu[i])), pin.color, null, pin.target)) }
+            scene.lines.forEachIndexed { i, line ->
+                val s = PathFollow(linesEnu[i]).at(origin) ?: return@forEachIndexed
+                add(Nearby(line.name, s.offset, azimuthOf(local(s.nearest)), line.color, line.id, line.nearestVertexTarget(here)))
+            }
+        }.sortedBy { it.distance }
+    }
+
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelMedium.copy(color = Ink)
 
@@ -403,6 +423,8 @@ internal fun ArContent(
                     drawText(text, topLeft = Offset(tl.x + pad, tl.y + pad))
                 }
             }
+            // The circle the phone's GNSS can find: green once you stand in it.
+            if (target != null && goal != null) ring(cam, goal, (reading?.distance ?: Double.MAX_VALUE) <= INSIDE_M)
             if (goal != null) navigator(cam, goal)
         }
 
@@ -484,12 +506,17 @@ internal fun ArContent(
                     here == null -> CardState.Waiting
                     target != null -> CardState.Point(target, reading?.distance ?: 0.0, reading?.azimuth, reading?.up)
                     followed != null && path != null -> CardState.Line(followed.name, path.remaining, path.offset, off, path.atEnd, azimuthOf(path.ahead))
-                    else -> CardState.Pick(shown.size)
+                    else -> CardState.Pick(nearby, rangeLabel(range, units))
                 },
                 cam?.azimuth, units,
                 onStakeout = { target?.let(onStakeout) },
                 onReverse = { reversed = !reversed },
                 onStop = { targetCode = null; lineId = null },
+                onGo = { item ->
+                    if (item.lineId != null) { lineId = item.lineId; targetCode = null; reversed = false }
+                    else { targetCode = item.target.encode(); lineId = null }
+                },
+                onStakeTarget = onStakeout,
             )
         }
     }
@@ -499,7 +526,7 @@ private fun azimuthOf(p: Enu) = (Math.toDegrees(kotlin.math.atan2(p.e, p.n)) + 3
 
 private sealed interface CardState {
     data object Waiting : CardState
-    data class Pick(val count: Int) : CardState
+    data class Pick(val nearby: List<Nearby>, val range: String) : CardState
     data class Point(val target: StakeTarget, val distance: Double, val azimuth: Double?, val up: Double?) : CardState
     data class Line(val name: String, val remaining: Double, val offset: Double, val off: Boolean, val atEnd: Boolean, val azimuth: Double) : CardState
 }
@@ -530,17 +557,37 @@ private fun turnText(azimuth: Double, camera: Float?): String? {
 private fun Card(
     modifier: Modifier, state: CardState, camera: Float?, units: Units,
     onStakeout: () -> Unit, onReverse: () -> Unit, onStop: () -> Unit,
+    onGo: (Nearby) -> Unit = {}, onStakeTarget: (StakeTarget) -> Unit = {},
 ) {
-    Surface(modifier.fillMaxWidth().testTag("ar_card"), color = Paper, shape = RoundedCornerShape(10.dp), border = HairlineBorder) {
+    val inside = state is CardState.Point && state.distance <= INSIDE_M
+    val border = if (inside) BorderStroke(3.dp, Color(Tokens.fixRtk)) else HairlineBorder
+    Surface(modifier.fillMaxWidth().testTag("ar_card"), color = Paper, shape = RoundedCornerShape(10.dp), border = border) {
         Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
             when (state) {
                 CardState.Waiting -> Text(stringResource(R.string.msg_waiting_position), Modifier.padding(end = 10.dp).testTag("ar_waiting"), color = Ink)
-                is CardState.Pick -> Text(stringResource(R.string.ar_hint_pick), Modifier.padding(end = 10.dp), color = Ink)
+                is CardState.Pick -> NearbyList(state.nearby, state.range, camera, units, onGo, onStakeTarget)
                 is CardState.Point -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(state.target.name, style = MaterialTheme.typography.labelLarge, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(arDistance(state.distance, units), Modifier.testTag("ar_distance"), style = NumberType.coordMedium, color = Ink)
+                            // How far ahead and to which side, along the way the phone faces.
+                            if (camera != null && state.azimuth != null) {
+                                val (fwd, side) = aheadSide(state.distance, state.azimuth, camera)
+                                Text(
+                                    stringResource(if (fwd >= 0) R.string.ar_ahead else R.string.ar_behind, arDistance(abs(fwd), units)) + " · " +
+                                        stringResource(if (side >= 0) R.string.ar_right_by else R.string.ar_left_by, arDistance(abs(side), units)),
+                                    Modifier.testTag("ar_offsets"), style = MaterialTheme.typography.bodyLarge, color = Ink,
+                                )
+                            }
+                            if (inside) {
+                                Text(
+                                    stringResource(R.string.ar_inside, arDistance(INSIDE_M, units)),
+                                    Modifier.padding(vertical = 4.dp).background(Color(Tokens.fixRtk), RoundedCornerShape(5.dp))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp).testTag("ar_inside"),
+                                    color = Color.White, style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
                             val extra = listOfNotNull(
                                 state.azimuth?.let { turnText(it, camera) },
                                 state.up?.let { stringResource(R.string.ar_height, (if (it >= 0) "+" else "−") + arDistance(abs(it), units)) },
@@ -617,6 +664,27 @@ private fun DrawScope.chevron(cam: ArCamera, p: Enu, d: Enu) {
 }
 
 /** The navigator: a raised arrow on the ground 4 m ahead of the camera, turned toward [goal], and a dashed line to it. */
+private fun DrawScope.ring(cam: ArCamera, centre: Enu, inside: Boolean) {
+    val steps = 48
+    val pts = (0..steps).map { i ->
+        val a = 2 * Math.PI * i / steps
+        Enu(centre.e + INSIDE_M * kotlin.math.cos(a), centre.n + INSIDE_M * kotlin.math.sin(a), -EYE_M)
+    }
+    val ink = if (inside) Color(Tokens.fixRtk) else Color.White
+    val width = (if (inside) 5 else 3).dp.toPx()
+    // One stroked path (a new piece where the near plane cuts it), so the circle reads as a line, not a chain.
+    val path = Path()
+    var last: Offset? = null
+    pts.zipWithNext { a, b ->
+        val (p, q) = cam.projectSegment(a, b) ?: run { last = null; return@zipWithNext }
+        if (last != p) path.moveTo(p.x, p.y)
+        path.lineTo(q.x, q.y)
+        last = q
+    }
+    drawPath(path, Color(0xFF2A1036).copy(alpha = 0.6f), style = Stroke(width + 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, ink, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
 private fun DrawScope.navigator(cam: ArCamera, goal: Enu) {
     val r = cam.pose
     var fe = -r[2].toDouble()
@@ -662,5 +730,53 @@ private fun DrawScope.navigator(cam: ArCamera, goal: Enu) {
         val tri = Path().apply { moveTo(x + k * 0.6f, y); lineTo(x - k * 0.6f, y - abs(k)); lineTo(x - k * 0.6f, y + abs(k)); close() }
         drawPath(tri, Plum)
         drawPath(tri, Color.White, style = Stroke(2.dp.toPx()))
+    }
+}
+
+/** A place in the AR list: a marker to walk to, or a line ([lineId]) to follow; [target] is where stakeout goes. */
+internal data class Nearby(val name: String, val distance: Double, val azimuth: Double, val color: Int, val lineId: String?, val target: StakeTarget)
+
+/** The destinations around the phone, nearest first, each with Navigate (in AR) and Stakeout; it folds away to free the view. */
+@Composable
+private fun NearbyList(items: List<Nearby>, range: String, camera: Float?, units: Units, onGo: (Nearby) -> Unit, onStake: (StakeTarget) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(true) }
+    Column(Modifier.testTag("ar_list")) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { open = !open }.testTag("ar_list_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.ar_nearby, items.size), style = MaterialTheme.typography.labelLarge, color = Ink)
+                Text(stringResource(R.string.ar_hint_pick), style = MaterialTheme.typography.bodySmall, color = Ink.copy(alpha = 0.75f))
+            }
+            Icon(
+                if (open) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                stringResource(if (open) R.string.ar_list_hide else R.string.ar_list_show), Modifier.padding(horizontal = 10.dp), tint = Ink,
+            )
+        }
+        if (!open) return@Column
+        if (items.isEmpty()) {
+            Text(stringResource(R.string.ar_nothing_near, range), Modifier.padding(top = 6.dp, end = 10.dp).testTag("ar_empty"), style = MaterialTheme.typography.bodyMedium, color = Ink)
+            return@Column
+        }
+        Column(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState())) {
+            items.forEach { item ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("ar_item_${item.name}"), verticalAlignment = Alignment.CenterVertically) {
+                    if (item.lineId != null) Icon(Icons.Outlined.Route, null, Modifier.size(18.dp), tint = Color(item.color))
+                    else Box(Modifier.padding(4.dp).size(10.dp).background(Color(item.color), CircleShape))
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(item.name, style = MaterialTheme.typography.labelLarge, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull(arDistance(item.distance, units), turnText(item.azimuth, camera)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton({ onStake(item.target) }, Modifier.testTag("ar_item_stake_${item.name}")) { Text(stringResource(R.string.nav_stake)) }
+                    FilledTonalButton({ onGo(item) }, Modifier.padding(end = 6.dp).testTag("ar_item_go_${item.name}")) {
+                        Text(stringResource(if (item.lineId != null) R.string.ar_follow_short else R.string.ar_go))
+                    }
+                }
+            }
+        }
     }
 }

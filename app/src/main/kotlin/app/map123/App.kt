@@ -89,6 +89,8 @@ class App : Application(), TrackRecordingHost, AreaDownloadHost {
 
     override fun trackGnssContext(): GnssContext = collect.settings.value.gnssContext()
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
+
     override fun onCreate() {
         super.onCreate()
         crashReports.install()
