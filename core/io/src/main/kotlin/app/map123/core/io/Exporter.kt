@@ -5,6 +5,7 @@ import app.map123.core.storage.MEDIA_DIR
 import app.map123.core.storage.ProjectDb
 import app.map123.core.storage.WGS84_SRS_ID
 import java.io.File
+import java.time.ZoneId
 import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -26,6 +27,8 @@ enum class ExportFormat {
     GEOPACKAGE,
     /** One .dxf (R12) for CAD, in a projected CRS: layers, points, polylines and the feature names as text. */
     DXF,
+    /** One .pdf survey report (E-05): per layer a table of coordinates, height, fix, accuracy and attributes. */
+    PDF,
 }
 
 /**
@@ -67,7 +70,7 @@ class ExportException(val error: ExportError, val detail: String, val count: Int
  * Pure Kotlin, no GDAL. Run off the main thread.
  */
 object Exporter {
-    private val PROJECTED_FORMATS = setOf(ExportFormat.SHAPEFILE, ExportFormat.GEOPACKAGE, ExportFormat.CSV, ExportFormat.DXF)
+    private val PROJECTED_FORMATS = setOf(ExportFormat.SHAPEFILE, ExportFormat.GEOPACKAGE, ExportFormat.CSV, ExportFormat.DXF, ExportFormat.PDF)
 
     /**
      * Writes the export into [outDir] (created if needed, same-named files replaced) and returns the files to share.
@@ -105,10 +108,15 @@ object Exporter {
             ExportFormat.KML -> listOf(fileFor(base, "kml").also { f -> f.bufferedWriter().use { KmlWriter.write(db.project.name, tables, it) } })
             ExportFormat.KMZ -> listOf(fileFor(base, "kmz").also { writeKmz(db.project.name, tables, options.includeMedia, it) })
             ExportFormat.DXF -> listOf(fileFor(base, "dxf").also { f -> f.writer(Charsets.ISO_8859_1).buffered().use { DxfWriter.write(tables, it) } })
+            ExportFormat.PDF -> listOf(
+                fileFor(base, "pdf").also { f ->
+                    f.outputStream().buffered().use { PdfReportWriter.write(db.project.name, tables, epsg, System.currentTimeMillis(), ZoneId.systemDefault(), it) }
+                },
+            )
             ExportFormat.GEOPACKAGE -> error("handled above")
         }
         val media = if (options.includeMedia && format != ExportFormat.KMZ) mediaZip(tables, fileFor("${base}_media", "zip")) else null
-        val note = if (epsg != WGS84_SRS_ID) fileFor("${base}_crs", "txt").also { it.writeText(crsNote(epsg)) } else null
+        val note = if (epsg != WGS84_SRS_ID && format != ExportFormat.PDF) fileFor("${base}_crs", "txt").also { it.writeText(crsNote(epsg)) } else null
         return files + listOfNotNull(note, media)
     }
 

@@ -216,6 +216,52 @@ class ExporterTest {
         assertFalse(File(out, "Contoh_Ekspor_media.zip").exists())
     }
 
+    @Test fun pdfReportIsAValidPdfWithEveryFeature() {
+        val files = export(ExportFormat.PDF, ExportOptions(epsg = 32748))
+        assertEquals(listOf("Contoh_Ekspor.pdf"), files.map { it.name }) // no CRS note: the report names it
+        val bytes = files.single().readBytes()
+        val text = String(bytes, Charsets.ISO_8859_1)
+        assertTrue(text.startsWith("%PDF-1.4\n"))
+        assertTrue(text.endsWith("%%EOF\n"))
+        // Every xref entry points at its "n 0 obj", and startxref at the table.
+        val startxref = Regex("startxref\n(\\d+)").find(text)!!.groupValues[1].toInt()
+        assertTrue(text.startsWith("xref\n", startxref))
+        val entries = Regex("(\\d{10}) 00000 n ").findAll(text.substring(startxref)).map { it.groupValues[1].toInt() }.toList()
+        entries.forEachIndexed { i, off -> assertTrue("object ${i + 1}", text.startsWith("${i + 1} 0 obj", off)) }
+        // Stream lengths are exact.
+        Regex("<< /Length (\\d+) >>\nstream\n").findAll(text).forEach { m ->
+            val start = m.range.last + 1
+            assertTrue(text.startsWith("\nendstream", start + m.groupValues[1].toInt()))
+        }
+        for (s in listOf("Contoh Ekspor", "Patok Batas", "Jalan", "Bidang Tanah", "EPSG:32748")) assertTrue(s, text.contains(s))
+    }
+
+    @Test fun longPdfTablesBreakAcrossPagesWithTheirHeader() {
+        val cols = listOf(Column("name", Kind.TEXT), Column("remarks", Kind.TEXT), Column("uuid", Kind.TEXT), Column("created", Kind.TEXT), Column("n_vertices", Kind.INT), Column("length_m", Kind.REAL))
+        val rows = List(150) { ExportRow("R$it", "", listOf("R$it", "", "u", "c", 2, 1.0), emptyList(), emptyList()) }
+        val layer = sample.jalan
+        val bytes = java.io.ByteArrayOutputStream().also { PdfReportWriter.write("P", listOf(ExportTable("Panjang", GeometryType.LINE, layer, cols, rows)), 4326, 0L, java.time.ZoneOffset.UTC, it) }.toByteArray()
+        val text = String(bytes, Charsets.ISO_8859_1)
+        val pages = Regex("/Count (\\d+)").find(text)!!.groupValues[1].toInt()
+        assertTrue(pages >= 3)
+        assertTrue(text.contains("(123Map \\267 P \\267 $pages / $pages)"))
+        assertEquals(pages - 1, text.split("(Panjang \\(cont.\\))").size - 1)
+        assertTrue(text.contains("(R149)"))
+        // Nothing is drawn below the bottom margin, except the footer.
+        val ys = Regex(" Tf [\\d.]+ ([\\d.]+) Td").findAll(text).map { it.groupValues[1].toFloat() }.toList()
+        assertTrue(ys.filter { it < 36f }.all { it == 18f })
+    }
+
+    @Test fun pdfTextOutsideWindows1252BecomesAQuestionMark() {
+        val t = ExportTable("Layer (1)", GeometryType.LINE, null, listOf(Column("name", Kind.TEXT), Column("remarks", Kind.TEXT), Column("uuid", Kind.TEXT), Column("created", Kind.TEXT), Column("n_vertices", Kind.INT), Column("length_m", Kind.REAL)),
+            listOf(ExportRow("Désa 中", "", listOf("Désa 中", "", "u", "c", 2, 12.5), emptyList(), emptyList())))
+        val bytes = java.io.ByteArrayOutputStream().also { PdfReportWriter.write("P\\x", listOf(t), 4326, 0L, java.time.ZoneOffset.UTC, it) }.toByteArray()
+        val text = String(bytes, Charsets.ISO_8859_1)
+        assertTrue(text.contains("(D\\351sa ?)")) // é as WinAnsi octal, the CJK character replaced
+        assertTrue(text.contains("Layer \\(1\\)")) // parentheses escaped
+        assertTrue(text.contains("(P\\\\x)")) // backslash escaped in the title
+    }
+
     @Test fun dbfNamesAreShortAndUnique() {
         assertEquals(
             listOf("Keterangan", "Keterang_2", "name", "NAME_2", "f_lt_ch", "field"),

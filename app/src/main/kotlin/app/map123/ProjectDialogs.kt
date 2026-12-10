@@ -562,7 +562,7 @@ fun ExportDialog(
     // DXF is drawn in metres: a CRS in degrees is refused before anything is written.
     val needsMetres = format == ExportFormat.DXF && Crs.byEpsg(epsg)?.geographic != false
     val ok = (chosen.isNotEmpty() || tracks) && range != null && !needsMetres
-    val projected = format == ExportFormat.SHAPEFILE || format == ExportFormat.GEOPACKAGE || format == ExportFormat.CSV || format == ExportFormat.DXF
+    val projected = format == ExportFormat.SHAPEFILE || format == ExportFormat.GEOPACKAGE || format == ExportFormat.CSV || format == ExportFormat.DXF || format == ExportFormat.PDF
     fun go(folder: Boolean) {
         val (a, b) = range ?: return
         onExport(format, ExportOptions(chosen.toSet(), tracks, media, if (projected) epsg else 4326, a, b), folder)
