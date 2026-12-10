@@ -565,4 +565,10 @@
     <string name="ar_right_by">Kanan %1$s</string>
     <string name="ar_left_by">Kiri %1$s</string>
     <string name="ar_inside">Di dalam lingkaran %1$s: sedekat yang bisa dibaca GNSS</string>
+    <string name="raw_log_title">Data mentah receiver</string>
+    <string name="raw_log_hint">Merekam semua yang dikirim receiver (NMEA, UBX, RTCM…) ke file untuk post-processing di RTKLIB atau software pabrikan receiver. Atur dulu receiver agar mengeluarkan data mentah.</string>
+    <string name="raw_log_file">File</string>
+    <string name="raw_log_start">Mulai rekam</string>
+    <string name="raw_log_stop">Stop</string>
+    <string name="raw_log_share">Bagikan file</string>
 </resources>

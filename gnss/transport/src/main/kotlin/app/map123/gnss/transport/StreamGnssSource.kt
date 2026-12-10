@@ -33,6 +33,9 @@ abstract class StreamGnssSource : GnssSource, CorrectionSink {
     @Volatile private var output: OutputStream? = null
     private val writeLock = Any()
 
+    /** Receives every byte read from the receiver, untouched (G-08). */
+    @Volatile var rawLog: RawLog? = null
+
     /** Opens the link, blocking; throws IOException (or SecurityException) on failure. */
     protected abstract fun open(): ReceiverLink
 
@@ -50,6 +53,7 @@ abstract class StreamGnssSource : GnssSource, CorrectionSink {
                 while (true) {
                     val n = link.input.read(buf)
                     if (n < 0) { channel.close(IOException("receiver disconnected")); break }
+                    rawLog?.write(buf, n)
                     val lines = splitter.feed(buf, n)
                     if (lines.isNotEmpty()) {
                         lines.forEach(aggregator::feed)

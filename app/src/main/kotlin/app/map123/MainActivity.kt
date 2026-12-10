@@ -86,6 +86,9 @@ private const val KEY_NORTH_FOLLOW = "north_follow"
 /** Snapping reach (C-12): a little wider than the 14 dp touch box, so a finger on a corner catches it. */
 private const val SNAP_DP = 16.0
 
+/** Sources whose bytes [app.map123.gnss.transport.RawLog] can record. */
+private val RAW_SOURCES = setOf(GnssSourceKind.BLUETOOTH, GnssSourceKind.USB, GnssSourceKind.TCP)
+
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
 private fun granted(context: Context, permission: String) =
@@ -592,7 +595,19 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             GnssSourceKind.TCP -> tcp
             else -> null
         }
-        GnssDetailScreen(session, if (detail != null) "$label: $detail" else label) {
+        val rawLog by vm.rawLog.state.collectAsStateWithLifecycle()
+        GnssDetailScreen(
+            session, if (detail != null) "$label: $detail" else label,
+            // Raw bytes exist for external receivers only; a running recording stays visible whatever the source.
+            rawLog = rawLog.takeIf { it.recording || sourceKind in RAW_SOURCES },
+            onRawLog = { action ->
+                when (action) {
+                    RawLogAction.START -> vm.startRawLog()
+                    RawLogAction.STOP -> vm.stopRawLog()
+                    RawLogAction.SHARE -> rawLog.file?.let { runCatching { context.startActivity(shareIntent(context, listOf(it))) } }
+                }
+            },
+        ) {
             showDetail = false
         }
     }

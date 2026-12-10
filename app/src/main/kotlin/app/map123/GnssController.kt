@@ -16,7 +16,9 @@ import app.map123.gnss.transport.GnssSessionState
 import app.map123.gnss.transport.GnssSourceKind
 import app.map123.gnss.transport.InternalGnssSource
 import app.map123.gnss.transport.PairedDevice
+import app.map123.gnss.transport.RawLog
 import app.map123.gnss.transport.SimulatorSource
+import app.map123.gnss.transport.StreamGnssSource
 import app.map123.gnss.transport.TcpGnssSource
 import app.map123.gnss.transport.USB_DEFAULT_BAUD
 import app.map123.gnss.transport.UsbGnssSource
@@ -26,6 +28,10 @@ import app.map123.gnss.transport.parseHostPort
 import app.map123.gnss.transport.parseUdpPort
 import app.map123.gnss.transport.gnssSession
 import kotlinx.coroutines.CoroutineScope
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +42,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
 private const val PREFS = "gnss"
+/** Raw receiver recordings, shared through the FileProvider. */
+internal const val RAW_DIR = "raw"
 private const val KEY_SOURCE = "source"
 
 /**
@@ -122,10 +130,24 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
             GnssSourceKind.TCP -> sel.tcp?.let { t -> parseUdpPort(t)?.let(::UdpGnssSource) ?: parseHostPort(t)?.let { (h, p) -> TcpGnssSource(h, p) } }
             GnssSourceKind.SIMULATOR -> SimulatorSource()
         }
+        (source as? StreamGnssSource)?.rawLog = rawLog
         source to ntrip
     }.flatMapLatest { (source, ntrip) -> gnssSession(source, ntrip) }
         .combine(geoid) { s, grid -> s.copy(position = s.position.withGeoid(grid)) }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), GnssSessionState())
+
+    /** Raw bytes of the external receiver, recorded on request (G-08). */
+    val rawLog = RawLog()
+
+    /** Starts a new raw recording in files/raw/; the file name carries the time and the receiver kind. */
+    fun startRawLog() {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
+        runCatching { rawLog.start(File(File(app.filesDir, RAW_DIR), "123map_${stamp}_${_source.value.name.lowercase()}.log")) }
+    }
+
+    fun stopRawLog() {
+        rawLog.stop()
+    }
 
     fun setPermissions(location: Boolean, bluetooth: Boolean) {
         locationPermitted.value = location

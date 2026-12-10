@@ -566,4 +566,10 @@
     <string name="ar_right_by">%1$s right</string>
     <string name="ar_left_by">%1$s left</string>
     <string name="ar_inside">Inside the %1$s circle: about as close as GNSS can tell</string>
+    <string name="raw_log_title">Raw receiver data</string>
+    <string name="raw_log_hint">Records everything the receiver sends (NMEA, UBX, RTCM…) to a file for post-processing in RTKLIB or the receiver maker\'s software. Set the receiver to output raw measurements first.</string>
+    <string name="raw_log_file">File</string>
+    <string name="raw_log_start">Start recording</string>
+    <string name="raw_log_stop">Stop</string>
+    <string name="raw_log_share">Share file</string>
 </resources>

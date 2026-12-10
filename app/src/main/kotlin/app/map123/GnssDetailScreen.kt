@@ -1,5 +1,8 @@
 package app.map123
 
+import app.map123.gnss.transport.RawLogState
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -110,7 +113,13 @@ internal fun skyOffset(elevationDeg: Int, azimuthDeg: Int): Pair<Float, Float> {
 }
 
 @Composable
-fun GnssDetailScreen(session: GnssSessionState, sourceLabel: String, onClose: () -> Unit) {
+fun GnssDetailScreen(
+    session: GnssSessionState,
+    sourceLabel: String,
+    rawLog: RawLogState? = null,
+    onRawLog: (RawLogAction) -> Unit = {},
+    onClose: () -> Unit,
+) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().testTag("gnss_detail"), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
@@ -130,6 +139,7 @@ fun GnssDetailScreen(session: GnssSessionState, sourceLabel: String, onClose: ()
                     StatusSection(session, sourceLabel)
                     PositionSection(session.position)
                     SkySection(session.position.satellites)
+                    if (rawLog != null) RawLogSection(rawLog, onRawLog)
                 }
             }
         }
@@ -159,6 +169,27 @@ private fun StatusSection(session: GnssSessionState, sourceLabel: String) {
                 is NtripStatus.Error -> stringResource(R.string.ntrip_state_error, n.retryInS)
             },
         )
+    }
+}
+
+enum class RawLogAction { START, STOP, SHARE }
+
+/** Records the external receiver's bytes untouched, for post-processing (G-08). */
+@Composable
+private fun RawLogSection(log: RawLogState, onAction: (RawLogAction) -> Unit) {
+    Section(stringResource(R.string.raw_log_title)) {
+        Text(stringResource(R.string.raw_log_hint), style = MaterialTheme.typography.bodySmall, color = Color(Tokens.onSurfaceVariant))
+        log.file?.let { f -> Field(R.string.raw_log_file, "${f.name}\n${fmt(log.bytes / 1024.0, 1, " KiB")}", mono = true) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (log.recording) {
+                Button(onClick = { onAction(RawLogAction.STOP) }, modifier = Modifier.testTag("raw_stop")) { Text(stringResource(R.string.raw_log_stop)) }
+            } else {
+                Button(onClick = { onAction(RawLogAction.START) }, modifier = Modifier.testTag("raw_start")) { Text(stringResource(R.string.raw_log_start)) }
+                if (log.file != null && log.bytes > 0) {
+                    OutlinedButton(onClick = { onAction(RawLogAction.SHARE) }, modifier = Modifier.testTag("raw_share")) { Text(stringResource(R.string.raw_log_share)) }
+                }
+            }
+        }
     }
 }
 
