@@ -574,4 +574,8 @@
     <string name="raw_log_share">Share file</string>
     <string name="ntrip_tls">Encrypted connection (TLS)</string>
     <string name="ntrip_plaintext_warning">Without TLS, your NTRIP password and position are sent unencrypted. Use TLS if your caster supports it (often port 443 or 2102).</string>
+    <string name="photo_360">360°</string>
+    <string name="photo_point_360">360° photo point</string>
+    <string name="photo_360_hint">Drag to look around, pinch to zoom.</string>
+    <string name="photo_360_not_equirect">Not a 360° photo: pick the panorama (twice as wide as high) your 360 camera\'s app saved.</string>
 </resources>

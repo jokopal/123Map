@@ -19,6 +19,7 @@ import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -440,6 +441,40 @@ internal fun CollectHost(
         }
     }
 
+    // R5b: a 360° photo from the 360 camera's app, placed where the user stands now; its dialog opens once saved.
+    var pano360At by remember { mutableStateOf<app.map123.core.model.Vertex?>(null) }
+    var pano360Path by remember { mutableStateOf<String?>(null) }
+    val not360 = stringResource(R.string.photo_360_not_equirect)
+    val pick360 = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val at = pano360At
+        val db = c.currentDb()
+        pano360At = null
+        if (uri == null || at == null || db == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val (path, file) = newMediaFile(db, PHOTO_360_DIR, "jpg")
+                    context.contentResolver.openInputStream(uri)!!.use { i -> file.outputStream().use { i.copyTo(it) } }
+                    val b = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.path, b)
+                    if (looksEquirectangular(b.outWidth, b.outHeight)) path else { file.delete(); null }
+                }.getOrNull()
+            }
+            if (saved == null) {
+                tell(not360)
+            } else {
+                c.addPhoto(saved, at)
+                pano360Path = saved
+                ui.capture = null
+            }
+        }
+    }
+    pano360Path?.let { path ->
+        LaunchedEffect(path, state.photos) {
+            state.photos.firstOrNull { it.fileName == path }?.let { ui.photo = it.meta.uuid; pano360Path = null }
+        }
+    }
+
     if (ui.takePhoto) LaunchedEffect(Unit) {
         ui.takePhoto = false
         if (c.currentDb() == null) say(openProjectFirst) else openCamera(listOf("", "", PHOTO_POINT))
@@ -506,6 +541,16 @@ internal fun CollectHost(
                 if (starting) { ui.capture = null; say(cameraFailed) } else tell(photoFailed)
             },
             onClose = { if (!developing) ui.capture = null },
+            on360 = if (target[2] == PHOTO_POINT) {
+                {
+                    c.photoVertex()?.let { at ->
+                        pano360At = at
+                        pick360.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                }
+            } else {
+                null
+            },
         )
     }
     ui.photo?.let { uuid ->

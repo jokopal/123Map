@@ -573,4 +573,8 @@
     <string name="raw_log_share">Bagikan file</string>
     <string name="ntrip_tls">Koneksi terenkripsi (TLS)</string>
     <string name="ntrip_plaintext_warning">Tanpa TLS, password NTRIP dan posisi Anda terkirim tanpa enkripsi. Pakai TLS bila caster mendukung (biasanya port 443 atau 2102).</string>
+    <string name="photo_360">360°</string>
+    <string name="photo_point_360">Titik foto 360°</string>
+    <string name="photo_360_hint">Geser untuk melihat sekeliling, cubit untuk zoom.</string>
+    <string name="photo_360_not_equirect">Bukan foto 360°: pilih panorama (lebar dua kali tinggi) yang disimpan aplikasi kamera 360 Anda.</string>
 </resources>
