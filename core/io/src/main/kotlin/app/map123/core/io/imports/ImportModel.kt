@@ -17,6 +17,12 @@ enum class ImportFormat(val extensions: List<String>) {
 
     /** ASCII DXF of CAD programs; it names no CRS, so one is always asked for. */
     DXF(listOf("dxf")),
+
+    /** FlatGeobuf (I-08). */
+    FLATGEOBUF(listOf("fgb")),
+
+    /** MapInfo Interchange Format: a zip of .mif + .mid, or a lone .mif (I-08). Binary .tab is not read. */
+    MAPINFO(listOf("mif")),
 }
 
 /** WGS84 degrees; [height] in metres as written in the file, meaning unknown. */

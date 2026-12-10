@@ -162,6 +162,16 @@ ogr(f"{OUT}/patok_xy.csv", points, "-f", "CSV", "-lco", "GEOMETRY=AS_XY")
 ogr(f"{OUT}/patok_utm_semicolon.csv", points, "-f", "CSV", "-lco", "GEOMETRY=AS_XY", "-lco", "SEPARATOR=SEMICOLON", "-t_srs", "EPSG:32748")
 ogr(f"{OUT}/bidang_wkt.csv", polygons, "-f", "CSV", "-lco", "GEOMETRY=AS_WKT")
 ogr(f"{OUT}/patok_yx_tab.csv", points, "-f", "CSV", "-lco", "GEOMETRY=AS_YX", "-lco", "SEPARATOR=TAB", "-lco", "WRITE_BOM=YES")
+# ---- FlatGeobuf and MapInfo MIF/MID (I-08) ----
+ogr(f"{OUT}/patok.fgb", points, "-f", "FlatGeobuf")
+ogr(f"{OUT}/bidang_32748.fgb", polygons, "-f", "FlatGeobuf", "-t_srs", "EPSG:32748", "-lco", "SPATIAL_INDEX=NO")
+ogr(f"{OUT}/jalan_3d.fgb", lines, "-f", "FlatGeobuf", "-dim", "XYZ")
+for mif_name, src, extra in (("mif_patok", points, ()), ("mif_bidang_32748", polygons, ("-t_srs", "EPSG:32748"))):
+    d = f"{TMP}/{mif_name}"
+    os.makedirs(d, exist_ok=True)
+    run("ogr2ogr", "-f", "MapInfo File", f"{d}/{mif_name}.mif", src, "-dsco", "FORMAT=MIF", *extra)
+    zip_dirs(f"{OUT}/{mif_name}.zip", d)
+
 # ---- DXF: GDAL's own writer (R2000 template), an independent writer for the DXF reader ----
 from osgeo import ogr, osr  # noqa: E402
 

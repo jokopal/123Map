@@ -134,6 +134,8 @@ private fun formatName(f: ImportFormat): String = when (f) {
     ImportFormat.GEOJSON -> "GeoJSON"
     ImportFormat.GEOPACKAGE -> "GeoPackage"
     ImportFormat.SWMAPS -> "SW Maps"
+    ImportFormat.FLATGEOBUF -> "FlatGeobuf"
+    ImportFormat.MAPINFO -> "MapInfo MIF"
     ImportFormat.KML, ImportFormat.KMZ, ImportFormat.GPX, ImportFormat.CSV, ImportFormat.DXF -> f.name
 }
 

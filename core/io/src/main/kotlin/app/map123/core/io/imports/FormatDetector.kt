@@ -13,11 +13,13 @@ internal object FormatDetector {
         // The .shx shares the magic number of the .shp.
         if (n >= 4 && head[0].toInt() == 0 && head[1].toInt() == 0 && head[2].toInt() == 0x27 && head[3].toInt() == 0x0A && extension != "shx") return ImportFormat.SHAPEFILE
         if (DxfReader.isBinary(head, n)) return ImportFormat.DXF
+        if (FlatGeobufReader.isFlatGeobuf(head, n)) return ImportFormat.FLATGEOBUF
         if (n >= 16 && String(head, 0, 16, Charsets.ISO_8859_1) == "SQLite format 3\u0000") return sqlite(file, String(head, 68, 4, Charsets.ISO_8859_1), extension)
         val text = TextFiles.head(file).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
         if (text.startsWith("{")) return json(text, extension)
         if (text.startsWith("<")) return xml(text, extension)
         if (extension in ImportFormat.SWMAPS.extensions) return ImportFormat.SWMAPS
+        if (MifReader.looksLikeMif(text)) return ImportFormat.MAPINFO
         if (DxfReader.START.containsMatchIn(text) || extension in ImportFormat.DXF.extensions) return ImportFormat.DXF
         if (text.any { it < ' ' && !it.isWhitespace() }) return null
         return if (extension in CSV_EXTENSIONS || CsvReader.looksLikeCsv(text)) ImportFormat.CSV else null
@@ -36,6 +38,7 @@ internal object FormatDetector {
         return when {
             extension == "kmz" && "kml" in extensions -> ImportFormat.KMZ
             "shp" in extensions -> ImportFormat.SHAPEFILE
+            "mif" in extensions -> ImportFormat.MAPINFO
             "kml" in extensions -> ImportFormat.KMZ
             "swmaps" in extensions || SwMapsReader.canRead(file) -> ImportFormat.SWMAPS
             else -> null
