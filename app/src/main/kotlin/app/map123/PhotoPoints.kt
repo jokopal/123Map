@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -40,21 +39,17 @@ internal fun PhotoPointDialog(
 ) {
     var remarks by rememberSaveable(photo.meta.uuid) { mutableStateOf(photo.remarks) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val is360 = isPhoto360(photo.fileName)
     val image by produceState<Bitmap?>(null, photo.fileName, media) {
-        value = withContext(Dispatchers.IO) { media?.let { File(it, photo.fileName) }?.takeIf { it.isFile }?.let { if (is360) panorama(it) else thumbnail(it) } }
+        value = withContext(Dispatchers.IO) { media?.let { File(it, photo.fileName) }?.takeIf { it.isFile }?.let(::thumbnail) }
     }
     val name = photo.fileName.substringAfterLast('/')
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(if (is360) R.string.photo_point_360 else R.string.photo_point)) },
+        title = { Text(stringResource(R.string.photo_point)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val shown = image
-                if (shown != null && is360) {
-                    Panorama360(shown, Modifier.fillMaxWidth().height(240.dp))
-                    Text(stringResource(R.string.photo_360_hint), style = MaterialTheme.typography.bodySmall)
-                } else if (shown != null) {
+                if (shown != null) {
                     Image(shown.asImageBitmap(), name, Modifier.fillMaxWidth().heightIn(max = 280.dp).testTag("photo_image"), contentScale = ContentScale.Fit)
                 } else {
                     Text(stringResource(R.string.photo_missing), style = MaterialTheme.typography.bodySmall)

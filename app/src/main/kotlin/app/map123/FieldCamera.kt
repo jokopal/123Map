@@ -66,7 +66,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -131,8 +130,6 @@ internal fun FieldCamera(
     onTaken: (File) -> Unit,
     onFailed: (starting: Boolean) -> Unit,
     onClose: () -> Unit,
-    /** Adds a 360° photo from a 360 camera's app (R5b); null hides the button. */
-    on360: (() -> Unit)? = null,
 ) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val context = LocalContext.current
@@ -257,11 +254,6 @@ internal fun FieldCamera(
                 StampPreview(lines)
                 Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                     LastPhoto(last, count, Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
-                    if (on360 != null) {
-                        TextButton(
-                            on360, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(20.dp)).testTag("camera_360"),
-                        ) { Text(stringResource(R.string.photo_360), color = Color.White, style = MaterialTheme.typography.titleMedium) }
-                    }
                     val working = busy || shooting
                     // Dark ring behind the white button, so it shows against a bright scene.
                     Box(Modifier.size(88.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape))
