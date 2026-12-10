@@ -14,8 +14,8 @@ android {
         applicationId = "app.map123"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 10100
+        versionName = "1.1.0"
         // Where the app looks for a newer release (Settings > Check for updates). A fork points this at its own.
         buildConfigField("String", "UPDATE_URL", "\"https://api.github.com/repos/jokopal/123Map/releases/latest\"")
     }

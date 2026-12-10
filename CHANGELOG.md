@@ -2,6 +2,27 @@
 
 All notable changes to 123Map. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-10
+
+### Added
+
+- **Offline team (R3):** phones on the same Wi-Fi or phone hotspot find each other without internet, show members' positions on the map, and send layers to each other. The receiver imports them through the normal import flow. The team code keeps teams apart. The data is not encrypted.
+- **360° photo points (R5b):** the 360° button in the 123Map camera takes the panorama your 360 camera's app saved and places it at your position. The photo dialog has a pan viewer.
+- **More receivers (G-01):** Bluetooth LE (Nordic UART) and Wi-Fi receivers that send NMEA over UDP.
+- **Raw receiver data (G-08):** records everything the external receiver sends (NMEA, UBX, RTCM) to a file for post-processing.
+- **PDF report (E-05):** export a survey report with coordinates, height, fix, accuracy, attributes, lengths and areas.
+- **Import FlatGeobuf and MapInfo MIF/MID (I-08).**
+- **Snapping (C-12):** vertices placed by tap or moved snap to existing vertices within 16 dp.
+- **NTRIP over TLS (0.4).** The NTRIP dialog warns when the password and position would travel unencrypted.
+
+### Changed
+
+- Feature counts use proper singular and plural forms. GNSS system names are written as the systems spell them (Galileo, BeiDou, NavIC).
+
+### Verified
+
+- Every import and export format was checked against GDAL 3.11 (`scripts/verify-import.sh`: 29 overlays, 0 failures; `scripts/verify-export.sh`: 122 layer checks, 0 failures). This covers zipped Shapefiles in UTF-8, CP1252 and without .cpg, with Z/M values, and with two layers in a folder.
+
 ## [1.0.0] - 2026-12-07
 
 First public release.
@@ -44,4 +65,5 @@ First public release.
   - On Android 13+ the language can also be set in the phone's per-app language setting.
 - **Update check:** once a day the app checks GitHub Releases for a newer version. This can be turned off in Settings, and Settings also has "Check for updates now".
 
+[1.1.0]: https://github.com/jokopal/123Map/releases/tag/v1.1.0
 [1.0.0]: https://github.com/jokopal/123Map/releases/tag/v1.0.0

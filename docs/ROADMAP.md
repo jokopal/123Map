@@ -58,10 +58,10 @@ Urutannya menuju establish. Setiap milestone punya syarat lulus. Milestone berik
 | 0.1 | Uji HP rilis: `docs/testing/2026-12-07-v1.0.0-uji-rilis.md` serta T2–T5 | Semua butir (HP) lulus di Samsung A36 |
 | 0.2 | RTK sungguhan: receiver + NTRIP, rekam titik FIX | Fix FIX tercapai, dan reconnect setelah force-stop jalan |
 | 0.3 | Hasil ekspor diperiksa di QGIS, Google Earth, ArcGIS Field Maps | Posisi, atribut, dan CRS benar |
-| 0.4 | **Peringatan NTRIP plaintext** di UI, serta opsi TLS untuk caster yang mendukung | Pengguna tahu password dan posisinya terkirim tanpa enkripsi |
+| 0.4 | **Peringatan NTRIP plaintext** di UI, serta opsi TLS untuk caster yang mendukung ✅ v1.1.0 | Pengguna tahu password dan posisinya terkirim tanpa enkripsi |
 | 0.5 | R8 aktif (`isMinifyEnabled = true` + keep rules) | Rilis R8 lulus checklist 0.1 |
 | 0.6 | Keputusan `allowBackup` | Ditulis di spec |
-| 0.7 | Cek area download untuk OSM (`isOsmTileServer`): OSMF melarang unduh offline dari tile.openstreetmap.org | Unduh area OSM diblokir |
+| 0.7 | Cek area download untuk OSM (`isOsmTileServer`): OSMF melarang unduh offline dari tile.openstreetmap.org ✅ | Unduh area OSM diblokir |
 
 ### M1 · v1.1: Tiga saluran rilis 🔜 (Jan 2027)
 
@@ -80,13 +80,13 @@ Item dari PRD yang belum dibangun:
 
 | ID | Fitur | Prio |
 |---|---|---|
-| G-01 | Receiver **Bluetooth LE** dan **UDP** | S |
-| C-12 | **Snapping** ke vertex yang sudah ada | C → S |
-| G-08 | **Rekam data mentah** receiver untuk post-processing | C |
-| E-01 | **Ekspor DXF** | S |
-| E-05 | **Laporan PDF**: titik, koordinat, akurasi, atribut. Versi bermerek masuk premium | C |
-| I-08 | Format GDAL tambahan (FlatGeobuf, MapInfo TAB) | C |
-| — | Batas foreground service `dataSync` 6 jam per 24 jam untuk unduh area: tangani `onTimeout` | M |
+| G-01 | Receiver **Bluetooth LE** dan **UDP** ✅ v1.1.0 | S |
+| C-12 | **Snapping** ke vertex yang sudah ada ✅ v1.1.0 | C → S |
+| G-08 | **Rekam data mentah** receiver untuk post-processing ✅ v1.1.0 | C |
+| E-01 | **Ekspor DXF** ✅ | S |
+| E-05 | **Laporan PDF**: titik, koordinat, akurasi, atribut. Versi bermerek masuk premium ✅ v1.1.0 (versi polos) | C |
+| I-08 | Format GDAL tambahan (FlatGeobuf, MapInfo TAB) ✅ v1.1.0: FlatGeobuf dan MIF/MID. TAB biner belum | C |
+| — | Batas foreground service `dataSync` 6 jam per 24 jam untuk unduh area: tangani `onTimeout` ✅ | M |
 
 ### M3 · v1.3: Performa dan hemat baterai ⏳ (Mar 2027)
 
@@ -120,9 +120,9 @@ Lihat CTA §4. Gerbang terpanjang adalah **12 penguji × 14 hari** closed test, 
 
 | Rilis | Isi |
 |---|---|
-| R3 | Tim offline: cari partner lewat BLE, data lewat Wi-Fi Direct, posisi anggota di peta, tanpa server |
+| R3 | Tim offline: cari partner lewat BLE, data lewat Wi-Fi Direct, posisi anggota di peta, tanpa server. ✅ v1.1.0 lewat Wi-Fi/hotspot yang sama (DNS-SD + TCP). BLE/Wi-Fi Direct belum |
 | R4 | Traveler, tracker, edu: mode sederhana, statistik perjalanan, mode belajar |
-| R5b | **Foto 360°** sebagai opsi tombol kamera: pilih Foto atau 360°, jepret, lalu dialog foto muncul setelah shutter. Juga **video AR** dengan overlay dan jejak GPX/CSV |
+| R5b | **Foto 360°** sebagai opsi tombol kamera: pilih Foto atau 360°, jepret, lalu dialog foto muncul setelah shutter. Juga **video AR** dengan overlay dan jejak GPX/CSV. ✅ v1.1.0 foto 360° (dari aplikasi kamera 360). Video AR belum |
 
 ---
 
@@ -179,7 +179,7 @@ Lihat CTA §4. Gerbang terpanjang adalah **12 penguji × 14 hari** closed test, 
 | # | Item | Status |
 |---|---|---|
 | S1 | CI: pin semua action ke **commit SHA**, plus blok `permissions:` dengan izin minimal | 🔜 M0 |
-| S2 | NTRIP: peringatan plaintext dan opsi TLS (lihat 0.4) | 🔜 M0 |
+| S2 | NTRIP: peringatan plaintext dan opsi TLS (lihat 0.4) | ✅ v1.1.0 |
 | S3 | Password NTRIP di Android Keystore dan dikecualikan dari backup | ✅ |
 | S4 | Komponen exported, intent filter, FileProvider: audit dengan checklist MASVS | ⏳ M1 |
 | S5 | Kunci rilis disimpan di 2 cadangan offline. Di CI hanya lewat secret terenkripsi, dan hanya kalau rilis memang dibangun di CI | 🔜 |

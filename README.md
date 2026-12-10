@@ -52,25 +52,30 @@ Walk to a stake without staring at a map. 123Map's AR view uses the phone's came
 ## Features
 
 - **GNSS / RTK**
-  - Phone GPS, Bluetooth, USB (OTG) or Wi-Fi/TCP receivers, with a built-in NTRIP client.
+  - Phone GPS, Bluetooth (SPP and LE), USB (OTG), or Wi-Fi receivers (TCP or UDP), with a built-in NTRIP client (TLS optional).
+  - Raw receiver data recording (NMEA, UBX, RTCM) for post-processing.
   - Live fix quality (RTK FIX, FLOAT, DGPS, SINGLE) with matching colours, H/V accuracy, satellites and correction age.
   - Geoid (EGM96 or your own grid), and mock location so other apps can use the external receiver.
 - **Projects and layers**
   - Point, line and polygon layers with attribute templates, colours, symbols and map labels.
-  - Tracks, a field camera with geotag stamp, and distance and area tools.
+  - Tracks, a field camera with geotag stamp, 360° photo points, and distance and area tools.
+  - Snapping to existing vertices while drawing.
+- **Offline team**
+  - Phones on one Wi-Fi or hotspot see each other's positions and send layers, with no server or internet.
 - **Stakeout and navigation**
   - Precise stakeout, AR navigation (above), Find coordinate and Navigate to.
   - Your position mark points the way the phone faces. The north button can keep the map turned with the compass.
 - **Import / export**
-  - Import: KML/KMZ, GeoJSON, GPX, CSV, Shapefile, GeoPackage, DXF, and SW Maps projects (for migration).
-  - Export: KML/KMZ, GeoJSON, GPX, CSV, Shapefile and GeoPackage.
+  - Import: KML/KMZ, GeoJSON, GPX, CSV, Shapefile (also zipped), GeoPackage, DXF, FlatGeobuf, MapInfo MIF/MID, and SW Maps projects (for migration).
+  - Export: KML/KMZ, GeoJSON, GPX, CSV, Shapefile, GeoPackage, DXF, and a PDF survey report.
+  - Every format is checked against GDAL (`scripts/verify-import.sh`, `scripts/verify-export.sh`).
   - CRS support, with offline basemaps, GeoTIFF and GeoPDF.
 - **Languages:** English (default) and Bahasa Indonesia. Change it in Settings, or on Android 13+ under the phone's per-app language setting.
 - **Updates:** the app checks GitHub Releases once a day for a newer version. You can turn this off in Settings.
 
 ## Privacy
 
-123Map has no account, no ads and no analytics or crash-reporting SDKs. Your projects stay on your phone until you export or back them up. The app only goes online for the map tiles and NTRIP caster you choose, and for the daily update check on GitHub, which you can turn off.
+123Map has no account, no ads and no analytics or crash-reporting SDKs. Your projects stay on your phone until you export or back them up. The app only goes online for the map tiles and NTRIP caster you choose, and for the daily update check on GitHub, which you can turn off. The offline team talks only to phones on your local network.
 
 ## Install
 
