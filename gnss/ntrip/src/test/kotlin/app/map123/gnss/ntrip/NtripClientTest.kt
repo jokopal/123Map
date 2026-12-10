@@ -8,6 +8,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -104,6 +105,23 @@ class NtripClientTest {
         val c = caster { s, _ -> s.getOutputStream().write("SOURCETABLE 200 OK\r\n\r\nSTR;OTHER;;\r\nENDSOURCETABLE\r\n".toByteArray()) }
         val e = runCatching { NtripClient(cfg(c.port, NtripVersion.V1, "NOPE")).corrections { null }.first() }.exceptionOrNull()
         assertEquals(NtripFailure.MOUNTPOINT_NOT_FOUND, (e as NtripException).reason)
+    }
+
+    @Test fun tlsToAPlainCasterFailsWithoutSendingTheLogin() = runBlocking {
+        // A caster that answers in clear text: the TLS handshake must fail before any request (with the password) goes out.
+        val server = ServerSocket(0)
+        val seen = java.io.ByteArrayOutputStream()
+        thread(isDaemon = true) {
+            runCatching { server.accept().use { s -> s.getOutputStream().write("ICY 200 OK\r\n\r\n".toByteArray()); s.getOutputStream().flush()
+                s.soTimeout = 2_000; runCatching { val b = ByteArray(4096); while (true) { val n = s.getInputStream().read(b); if (n < 0) break; seen.write(b, 0, n) } } } }
+        }
+        try {
+            val e = runCatching { NtripClient(cfg(server.localPort, NtripVersion.V2).copy(tls = true)).corrections { null }.first() }.exceptionOrNull()
+            assertEquals(NtripFailure.NETWORK, (e as NtripException).reason)
+            assertFalse(seen.toString(Charsets.ISO_8859_1.name()).contains("Authorization"))
+        } finally {
+            server.close()
+        }
     }
 
     @Test fun unreachableCasterIsNetworkError() = runBlocking {

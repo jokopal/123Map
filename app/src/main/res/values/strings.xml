@@ -572,4 +572,6 @@
     <string name="raw_log_start">Start recording</string>
     <string name="raw_log_stop">Stop</string>
     <string name="raw_log_share">Share file</string>
+    <string name="ntrip_tls">Encrypted connection (TLS)</string>
+    <string name="ntrip_plaintext_warning">Without TLS, your NTRIP password and position are sent unencrypted. Use TLS if your caster supports it (often port 443 or 2102).</string>
 </resources>

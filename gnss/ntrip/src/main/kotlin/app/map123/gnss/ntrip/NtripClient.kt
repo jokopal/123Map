@@ -16,6 +16,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import java.util.Base64
 
 enum class NtripVersion { V1, V2 }
@@ -34,6 +38,8 @@ data class NtripConfig(
     val ggaIntervalS: Int = 10,
     val frame: String = "",
     val epoch: Double? = null,
+    /** Encrypt the connection (casters on 443 or 2102); without it the password and position travel in clear text. */
+    val tls: Boolean = false,
 )
 
 sealed interface NtripStatus {
@@ -145,12 +151,28 @@ class NtripClient(private val config: NtripConfig) {
         }
     }
 
-    private fun open(): Socket = Socket().apply {
+    private fun open(): Socket {
+        val plain = Socket()
         try {
-            connect(InetSocketAddress(config.host, config.port), CONNECT_TIMEOUT_MS)
+            plain.connect(InetSocketAddress(config.host, config.port), CONNECT_TIMEOUT_MS)
         } catch (e: IOException) {
-            close()
+            plain.close()
             throw NtripException(NtripFailure.NETWORK, "cannot reach ${config.host}:${config.port} (${e.message})")
+        }
+        if (!config.tls) return plain
+        try {
+            val tls = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(plain, config.host, config.port, true) as SSLSocket
+            tls.soTimeout = CONNECT_TIMEOUT_MS
+            tls.startHandshake()
+            // SSLSocket checks the chain, not the name: check that the certificate is the caster's.
+            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(config.host, tls.session)) {
+                tls.close()
+                throw SSLException("certificate is not for ${config.host}")
+            }
+            return tls
+        } catch (e: IOException) {
+            runCatching { plain.close() }
+            throw NtripException(NtripFailure.NETWORK, "TLS with ${config.host}:${config.port} failed (${e.message})")
         }
     }
 

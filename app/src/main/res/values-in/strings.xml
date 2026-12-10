@@ -571,4 +571,6 @@
     <string name="raw_log_start">Mulai rekam</string>
     <string name="raw_log_stop">Stop</string>
     <string name="raw_log_share">Bagikan file</string>
+    <string name="ntrip_tls">Koneksi terenkripsi (TLS)</string>
+    <string name="ntrip_plaintext_warning">Tanpa TLS, password NTRIP dan posisi Anda terkirim tanpa enkripsi. Pakai TLS bila caster mendukung (biasanya port 443 atau 2102).</string>
 </resources>

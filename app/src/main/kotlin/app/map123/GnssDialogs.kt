@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -195,10 +196,10 @@ fun TcpReceiverDialog(initial: String?, onConnect: (String) -> Unit, onDismiss: 
 }
 
 /** Port 1..65535, non-blank host and mountpoint; null otherwise. */
-internal fun ntripConfigOrNull(host: String, port: String, mount: String, user: String, pass: String, version: NtripVersion): NtripConfig? {
+internal fun ntripConfigOrNull(host: String, port: String, mount: String, user: String, pass: String, version: NtripVersion, tls: Boolean = false): NtripConfig? {
     val p = port.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
     if (host.isBlank() || mount.isBlank()) return null
-    return NtripConfig(host.trim(), p, mount.trim(), user.trim(), pass, version)
+    return NtripConfig(host.trim(), p, mount.trim(), user.trim(), pass, version, tls = tls)
 }
 
 @Composable
@@ -216,12 +217,13 @@ fun NtripDialog(
     var user by remember { mutableStateOf(initial?.username ?: "") }
     var pass by remember { mutableStateOf(initial?.password ?: "") }
     var version by remember { mutableStateOf(initial?.version ?: NtripVersion.V2) }
+    var tls by remember { mutableStateOf(initial?.tls ?: false) }
     var mounts by remember { mutableStateOf<List<SourcetableEntry>>(emptyList()) }
     var mountMenu by remember { mutableStateOf(false) }
     var listError by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val config = ntripConfigOrNull(host, port, mount, user, pass, version)
+    val config = ntripConfigOrNull(host, port, mount, user, pass, version, tls)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -254,7 +256,7 @@ fun NtripDialog(
                         scope.launch {
                             try {
                                 // Sourcetable needs no mountpoint; a placeholder keeps the config valid.
-                                mounts = fetchMountpoints(NtripConfig(host.trim(), port.toInt(), "-", user.trim(), pass, version))
+                                mounts = fetchMountpoints(NtripConfig(host.trim(), port.toInt(), "-", user.trim(), pass, version, tls = tls))
                                 mountMenu = mounts.isNotEmpty()
                                 listError = mounts.isEmpty()
                             } catch (e: CancellationException) {
@@ -281,6 +283,15 @@ fun NtripDialog(
                             Text(stringResource(if (v == NtripVersion.V2) R.string.ntrip_v2 else R.string.ntrip_v1), Modifier.padding(start = 6.dp))
                         }
                     }
+                }
+                Row(Modifier.fillMaxWidth().clickable { tls = !tls }.testTag("ntrip_tls"), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = tls, onCheckedChange = null)
+                    Text(stringResource(R.string.ntrip_tls), Modifier.padding(start = 6.dp))
+                }
+                if (!tls) {
+                    // 0.4: say plainly what an unencrypted caster connection exposes.
+                    Text(stringResource(R.string.ntrip_plaintext_warning), color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("ntrip_plaintext"))
                 }
                 if (connected) {
                     TextButton(onClick = onDisconnect) { Text(stringResource(R.string.ntrip_disconnect)) }

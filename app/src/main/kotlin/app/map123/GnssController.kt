@@ -64,6 +64,7 @@ private const val KEY_NTRIP_USER = "ntrip_user"
 private const val KEY_NTRIP_PASS = "ntrip_pass" // plain text of versions before SecretBox; moved and removed on load
 private const val KEY_NTRIP_SEALED = "ntrip_pass_sealed"
 private const val KEY_NTRIP_VERSION = "ntrip_version"
+private const val KEY_NTRIP_TLS = "ntrip_tls"
 
 /**
  * Owns the GNSS connection for the whole process, so rotation and the track service share one receiver. The session
@@ -191,6 +192,7 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
             putString(KEY_NTRIP_USER, config.username)
             storePassword(config.password)
             putString(KEY_NTRIP_VERSION, config.version.name)
+            putBoolean(KEY_NTRIP_TLS, config.tls)
         }
         _ntripEnabled.value = true
     }
@@ -246,6 +248,7 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
             username = prefs.getString(KEY_NTRIP_USER, "") ?: "",
             password = loadPassword(),
             version = runCatching { NtripVersion.valueOf(prefs.getString(KEY_NTRIP_VERSION, "V2")!!) }.getOrDefault(NtripVersion.V2),
+            tls = prefs.getBoolean(KEY_NTRIP_TLS, false),
         )
     }
 }
