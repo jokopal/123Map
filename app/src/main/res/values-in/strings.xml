@@ -65,9 +65,14 @@
     <string name="fix_name_dgps">DGPS</string>
     <string name="fix_name_single">Tunggal</string>
     <string name="fix_name_none">Tanpa fix</string>
-    <string name="gnss_source_tcp">Receiver Wi-Fi / TCP</string>
-    <string name="tcp_title">Receiver lewat Wi-Fi (TCP)</string>
+    <string name="gnss_source_tcp">Receiver Wi-Fi (TCP/UDP)</string>
+    <string name="tcp_title">Receiver lewat Wi-Fi</string>
     <string name="tcp_hint">Sambungkan HP ke Wi-Fi receiver atau jaringan yang sama, lalu isi alamatnya.</string>
+    <string name="udp_hint">Receiver mengirim NMEA ke HP ini lewat UDP. Sambungkan ke Wi-Fi receiver atau jaringan yang sama, lalu isi port tujuannya.</string>
+    <string name="udp_port">Port UDP</string>
+    <string name="ble_section">Receiver Bluetooth LE</string>
+    <string name="ble_scan">Cari receiver Bluetooth LE</string>
+    <string name="ble_scanning">Mencari di sekitar… pastikan receiver menyala.</string>
     <string name="tcp_host_port">Alamat:port</string>
     <string name="gnss_source_usb">Receiver USB (OTG)</string>
     <string name="usb_title">Receiver USB</string>

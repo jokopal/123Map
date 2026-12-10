@@ -9,6 +9,8 @@ import app.map123.gnss.ntrip.NtripClient
 import app.map123.gnss.ntrip.NtripConfig
 import app.map123.gnss.ntrip.NtripVersion
 import app.map123.gnss.ntrip.SourcetableEntry
+import app.map123.gnss.transport.BLE_PREFIX
+import app.map123.gnss.transport.BleGnssSource
 import app.map123.gnss.transport.BluetoothGnssSource
 import app.map123.gnss.transport.GnssSessionState
 import app.map123.gnss.transport.GnssSourceKind
@@ -19,7 +21,9 @@ import app.map123.gnss.transport.TcpGnssSource
 import app.map123.gnss.transport.USB_DEFAULT_BAUD
 import app.map123.gnss.transport.UsbGnssSource
 import app.map123.gnss.transport.UsbReceiver
+import app.map123.gnss.transport.UdpGnssSource
 import app.map123.gnss.transport.parseHostPort
+import app.map123.gnss.transport.parseUdpPort
 import app.map123.gnss.transport.gnssSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -109,9 +113,13 @@ class GnssController(private val app: Application, scope: CoroutineScope, privat
     ) { sel, location, bluetooth, ntrip ->
         val source = when (sel.kind) {
             GnssSourceKind.INTERNAL -> if (location) InternalGnssSource(app) else null
-            GnssSourceKind.BLUETOOTH -> if (bluetooth && sel.device != null) BluetoothGnssSource(app, sel.device.address) else null
+            GnssSourceKind.BLUETOOTH -> when {
+                !bluetooth || sel.device == null -> null
+                sel.device.address.startsWith(BLE_PREFIX) -> BleGnssSource(app, sel.device.address)
+                else -> BluetoothGnssSource(app, sel.device.address)
+            }
             GnssSourceKind.USB -> sel.usb?.let { UsbGnssSource(app, it, sel.baud) }
-            GnssSourceKind.TCP -> sel.tcp?.let(::parseHostPort)?.let { (h, p) -> TcpGnssSource(h, p) }
+            GnssSourceKind.TCP -> sel.tcp?.let { t -> parseUdpPort(t)?.let(::UdpGnssSource) ?: parseHostPort(t)?.let { (h, p) -> TcpGnssSource(h, p) } }
             GnssSourceKind.SIMULATOR -> SimulatorSource()
         }
         source to ntrip

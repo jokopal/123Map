@@ -615,8 +615,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         TcpReceiverDialog(tcp, onConnect = { vm.selectTcp(it); showTcp = false }, onDismiss = { showTcp = false })
     }
     if (showBtPicker) {
-        BluetoothPickerDialog(
-            devices = remember { BluetoothGnssSource.pairedDevices(context) },
+        BluetoothPicker(
             selected = device?.address,
             onPick = { vm.selectDevice(it); showBtPicker = false },
             onOpenSettings = { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); showBtPicker = false },

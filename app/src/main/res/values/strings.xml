@@ -65,9 +65,14 @@
     <string name="fix_name_dgps">DGPS</string>
     <string name="fix_name_single">Single</string>
     <string name="fix_name_none">No fix</string>
-    <string name="gnss_source_tcp">Wi-Fi / TCP receiver</string>
-    <string name="tcp_title">Receiver over Wi-Fi (TCP)</string>
+    <string name="gnss_source_tcp">Wi-Fi receiver (TCP/UDP)</string>
+    <string name="tcp_title">Receiver over Wi-Fi</string>
     <string name="tcp_hint">Connect the phone to the receiver\'s Wi-Fi or the same network, then enter its address.</string>
+    <string name="udp_hint">The receiver sends NMEA to this phone over UDP. Join its Wi-Fi or the same network, then enter the port it sends to.</string>
+    <string name="udp_port">UDP port</string>
+    <string name="ble_section">Bluetooth LE receivers</string>
+    <string name="ble_scan">Search for Bluetooth LE receivers</string>
+    <string name="ble_scanning">Searching nearby… keep the receiver switched on.</string>
     <string name="tcp_host_port">Address:port</string>
     <string name="gnss_source_usb">USB receiver (OTG)</string>
     <string name="usb_title">USB receiver</string>

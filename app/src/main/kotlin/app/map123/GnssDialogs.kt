@@ -1,5 +1,18 @@
 package app.map123
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import app.map123.gnss.transport.BleGnssSource
+import app.map123.gnss.transport.BluetoothGnssSource
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +48,14 @@ import androidx.compose.ui.unit.dp
 import app.map123.gnss.ntrip.NtripConfig
 import app.map123.gnss.ntrip.NtripVersion
 import app.map123.gnss.ntrip.SourcetableEntry
+import app.map123.gnss.transport.BLE_PREFIX
 import app.map123.gnss.transport.PairedDevice
+import app.map123.gnss.transport.UDP_DEFAULT_PORT
+import app.map123.gnss.transport.UDP_PREFIX
 import app.map123.gnss.transport.USB_BAUD_RATES
 import app.map123.gnss.transport.UsbReceiver
 import app.map123.gnss.transport.parseHostPort
+import app.map123.gnss.transport.parseUdpPort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -49,26 +66,24 @@ fun BluetoothPickerDialog(
     onPick: (PairedDevice) -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
+    onScanLe: (() -> Unit)? = null,
+    found: List<PairedDevice> = emptyList(),
+    scanning: Boolean = false,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.bt_pick_title)) },
         text = {
-            if (devices.isEmpty()) {
-                Text(stringResource(R.string.bt_none_paired))
-            } else {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    devices.forEach { d ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onPick(d) }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = d.address == selected, onClick = null)
-                            Column(Modifier.padding(start = 12.dp)) {
-                                Text(d.name, style = MaterialTheme.typography.bodyLarge)
-                                Text(d.address, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                if (devices.isEmpty()) Text(stringResource(R.string.bt_none_paired))
+                devices.forEach { d -> DeviceRow(d, d.address == selected) { onPick(d) } }
+                if (onScanLe != null) {
+                    Text(stringResource(R.string.ble_section), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
+                    found.forEach { d -> DeviceRow(d, d.address == selected) { onPick(d) } }
+                    if (scanning) {
+                        Text(stringResource(R.string.ble_scanning), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        TextButton(onClick = onScanLe, modifier = Modifier.testTag("ble_scan")) { Text(stringResource(R.string.ble_scan)) }
                     }
                 }
             }
@@ -76,6 +91,17 @@ fun BluetoothPickerDialog(
         confirmButton = { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.bt_open_settings)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+@Composable
+private fun DeviceRow(d: PairedDevice, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(d.name, style = MaterialTheme.typography.bodyLarge)
+            Text(d.address.removePrefix(BLE_PREFIX), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable
@@ -128,22 +154,42 @@ fun UsbReceiverDialog(
 
 @Composable
 fun TcpReceiverDialog(initial: String?, onConnect: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(initial ?: "192.168.4.1:8080") }
-    val valid = parseHostPort(text) != null
+    val initialPort = initial?.let(::parseUdpPort)
+    var udp by remember { mutableStateOf(initialPort != null) }
+    var text by remember { mutableStateOf(initial?.takeIf { initialPort == null } ?: "192.168.4.1:8080") }
+    var port by remember { mutableStateOf((initialPort ?: UDP_DEFAULT_PORT).toString()) }
+    val value = if (udp) "$UDP_PREFIX${port.trim()}" else text.trim()
+    val valid = if (udp) parseUdpPort(value) != null else parseHostPort(value) != null
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tcp_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.tcp_hint), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    text, { text = it }, Modifier.fillMaxWidth().testTag("tcp_host_port"),
-                    label = { Text(stringResource(R.string.tcp_host_port)) }, singleLine = true, isError = !valid,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    listOf(false to "TCP", true to "UDP").forEach { (isUdp, label) ->
+                        Row(Modifier.clickable { udp = isUdp }.padding(end = 16.dp).testTag("wifi_${label.lowercase()}"), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = udp == isUdp, onClick = null)
+                            Text(label, Modifier.padding(start = 4.dp))
+                        }
+                    }
+                }
+                Text(stringResource(if (udp) R.string.udp_hint else R.string.tcp_hint), style = MaterialTheme.typography.bodyMedium)
+                if (udp) {
+                    OutlinedTextField(
+                        port, { port = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth().testTag("udp_port"),
+                        label = { Text(stringResource(R.string.udp_port)) }, singleLine = true, isError = !valid,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                } else {
+                    OutlinedTextField(
+                        text, { text = it }, Modifier.fillMaxWidth().testTag("tcp_host_port"),
+                        label = { Text(stringResource(R.string.tcp_host_port)) }, singleLine = true, isError = !valid,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                }
             }
         },
-        confirmButton = { TextButton(enabled = valid, onClick = { onConnect(text.trim()) }) { Text(stringResource(R.string.ntrip_connect)) } },
+        confirmButton = { TextButton(enabled = valid, onClick = { onConnect(value) }) { Text(stringResource(R.string.ntrip_connect)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
@@ -249,3 +295,34 @@ fun NtripDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
+
+/** [BluetoothPickerDialog] with paired SPP receivers and an on-demand 8 s scan for Bluetooth LE receivers (G-01). */
+@Composable
+fun BluetoothPicker(selected: String?, onPick: (PairedDevice) -> Unit, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val paired = remember { BluetoothGnssSource.pairedDevices(context) }
+    var scanRun by remember { mutableIntStateOf(0) }
+    var scanning by remember { mutableStateOf(false) }
+    val found = remember { mutableStateListOf<PairedDevice>() }
+    val scanPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_SCAN else Manifest.permission.ACCESS_FINE_LOCATION
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) scanRun++ }
+    LaunchedEffect(scanRun) {
+        if (scanRun == 0) return@LaunchedEffect
+        scanning = true
+        try {
+            withTimeoutOrNull(BLE_SCAN_MS) {
+                BleGnssSource.scan(context).collect { d -> if (found.none { it.address == d.address } && paired.none { it.name == d.name }) found += d }
+            }
+        } catch (_: SecurityException) {
+        } finally {
+            scanning = false
+        }
+    }
+    BluetoothPickerDialog(
+        devices = paired, selected = selected, onPick = onPick, onOpenSettings = onOpenSettings, onDismiss = onDismiss,
+        onScanLe = { if (ContextCompat.checkSelfPermission(context, scanPermission) == PackageManager.PERMISSION_GRANTED) scanRun++ else ask.launch(scanPermission) },
+        found = found, scanning = scanning,
+    )
+}
+
+private const val BLE_SCAN_MS = 8_000L
