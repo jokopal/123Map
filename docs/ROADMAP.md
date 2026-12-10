@@ -122,7 +122,7 @@ Lihat CTA §4. Gerbang terpanjang adalah **12 penguji × 14 hari** closed test, 
 |---|---|
 | R3 | Tim offline: cari partner lewat BLE, data lewat Wi-Fi Direct, posisi anggota di peta, tanpa server. ✅ v1.1.0 lewat Wi-Fi/hotspot yang sama (DNS-SD + TCP). BLE/Wi-Fi Direct belum |
 | R4 | Traveler, tracker, edu: mode sederhana, statistik perjalanan, mode belajar |
-| R5b | **Foto 360°** sebagai opsi tombol kamera: pilih Foto atau 360°, jepret, lalu dialog foto muncul setelah shutter. Juga **video AR** dengan overlay dan jejak GPX/CSV. ✅ v1.1.0 foto 360° (dari aplikasi kamera 360). Video AR belum |
+| R5b | **Foto 360°** sebagai opsi tombol kamera: pilih Foto atau 360°, jepret, lalu dialog foto muncul setelah shutter. Juga **video AR** dengan overlay dan jejak GPX/CSV. Diganti di v1.1.0 dengan **foto UBST**: satu titik, empat foto menghadap Utara, Timur, Selatan, Barat dengan tag arah. Foto 360° dan video AR tidak dibuat |
 
 ---
 

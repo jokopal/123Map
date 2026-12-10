@@ -1,5 +1,7 @@
 package app.map123
 
+import kotlin.math.roundToInt
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.produceState
 import android.media.MediaActionSound
 import androidx.compose.animation.core.Animatable
@@ -130,6 +132,10 @@ internal fun FieldCamera(
     onTaken: (File) -> Unit,
     onFailed: (starting: Boolean) -> Unit,
     onClose: () -> Unit,
+    /** Starts a UBST set (four winds from this point); null hides the button. */
+    onUbst: (() -> Unit)? = null,
+    /** The UBST set being taken: which wind to face and how far to turn. */
+    guide: UbstGuide? = null,
 ) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val context = LocalContext.current
@@ -250,10 +256,18 @@ internal fun FieldCamera(
                     }
                 }
                 Notice(notice)
+                guide?.let { GuideCard(it) }
                 Spacer(Modifier.weight(1f))
                 StampPreview(lines)
                 Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                     LastPhoto(last, count, Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
+                    val chip = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    when {
+                        guide != null -> TextButton(guide.onCancel, chip.testTag("ubst_cancel")) { Text(stringResource(R.string.action_cancel), color = Color.White) }
+                        onUbst != null -> TextButton(onUbst, chip.testTag("camera_ubst")) {
+                            Text(stringResource(R.string.ubst_button), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
                     val working = busy || shooting
                     // Dark ring behind the white button, so it shows against a bright scene.
                     Box(Modifier.size(88.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape))
@@ -270,6 +284,31 @@ internal fun FieldCamera(
                 }
             }
         }
+    }
+}
+
+/** What the camera shows while a UBST set is taken. [turn]: degrees to the right (negative left), null without a compass. */
+internal data class UbstGuide(val wind: String, val step: Int, val turn: Double?, val onCancel: () -> Unit)
+
+@Composable
+private fun GuideCard(g: UbstGuide) {
+    val aligned = ubstAligned(g.turn)
+    val turn = g.turn
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
+            .background(if (aligned) Color(0xE02E7D32) else Color(0xCC000000), RoundedCornerShape(12.dp)).padding(12.dp).testTag("ubst_guide"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.ubst_face, g.wind, g.step), color = Color.White, style = MaterialTheme.typography.titleLarge)
+        Text(
+            when {
+                turn == null -> stringResource(R.string.ubst_no_compass)
+                aligned -> stringResource(R.string.ubst_aligned)
+                turn > 0 -> stringResource(R.string.ubst_turn_right, turn.roundToInt())
+                else -> stringResource(R.string.ubst_turn_left, (-turn).roundToInt())
+            },
+            color = Color.White, style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 

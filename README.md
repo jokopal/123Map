@@ -58,7 +58,7 @@ Walk to a stake without staring at a map. 123Map's AR view uses the phone's came
   - Geoid (EGM96 or your own grid), and mock location so other apps can use the external receiver.
 - **Projects and layers**
   - Point, line and polygon layers with attribute templates, colours, symbols and map labels.
-  - Tracks, a field camera with geotag stamp, 360° photo points, and distance and area tools.
+  - Tracks, a field camera with geotag stamp, four-direction (NESW) photo points, and distance and area tools.
   - Snapping to existing vertices while drawing.
 - **Offline team**
   - Phones on one Wi-Fi or hotspot see each other's positions and send layers, with no server or internet.

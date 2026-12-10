@@ -7,7 +7,7 @@ All notable changes to 123Map. The format follows [Keep a Changelog](https://kee
 ### Added
 
 - **Offline team (R3):** phones on the same Wi-Fi or phone hotspot find each other without internet, show members' positions on the map, and send layers to each other. The receiver imports them through the normal import flow. The team code keeps teams apart. The data is not encrypted.
-- **360° photo points (R5b):** the 360° button in the 123Map camera takes the panorama your 360 camera's app saved and places it at your position. The photo dialog has a pan viewer.
+- **Four-direction photo points (NESW, in Indonesian UBST):** the NESW button in the 123Map camera takes four photos from one point, facing north, east, south and west in turn. The compass shows how far to turn. Each photo carries its direction as a tag along the top. The four become one photo point with a 2×2 sheet, and the photo dialog shows them with their directions.
 - **More receivers (G-01):** Bluetooth LE (Nordic UART) and Wi-Fi receivers that send NMEA over UDP.
 - **Raw receiver data (G-08):** records everything the external receiver sends (NMEA, UBX, RTCM) to a file for post-processing.
 - **PDF report (E-05):** export a survey report with coordinates, height, fix, accuracy, attributes, lengths and areas.

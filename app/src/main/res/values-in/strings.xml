@@ -592,4 +592,16 @@
     <string name="team_received_title">Layer diterima</string>
     <string name="team_received">%1$s mengirim \"%2$s\" (%3$d KB). Import ke proyek ini?</string>
     <string name="team_import">Import</string>
+    <string name="ubst_button">UBST</string>
+    <string name="wind_north">UTARA</string>
+    <string name="wind_east">TIMUR</string>
+    <string name="wind_south">SELATAN</string>
+    <string name="wind_west">BARAT</string>
+    <string name="ubst_face">Hadap %1$s · %2$d/4</string>
+    <string name="ubst_turn_right">Putar %1$d° ke kanan</string>
+    <string name="ubst_turn_left">Putar %1$d° ke kiri</string>
+    <string name="ubst_aligned">Sudah pas: jepret</string>
+    <string name="ubst_no_compass">Kompas tidak ada: bidik dengan mata</string>
+    <string name="photo_point_ubst">Titik foto UBST</string>
+    <string name="ubst_saved">Titik foto UBST tersimpan</string>
 </resources>

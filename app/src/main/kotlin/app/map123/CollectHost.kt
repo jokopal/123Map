@@ -1,5 +1,6 @@
 package app.map123
 
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import app.map123.feature.map.VectorOverlay
@@ -341,9 +342,9 @@ internal fun CollectHost(
     }
 
     /** [raw] becomes the field photo [file]: upright, stamped as set, geotagged, copied to the gallery. False on failure. */
-    suspend fun develop(raw: File, file: File, info: StampInfo): Boolean = withContext(Dispatchers.IO) {
+    suspend fun develop(raw: File, file: File, info: StampInfo, windTag: Pair<String, String>? = null): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            FieldPhoto.finish(context, raw, file, info, if (prefs.stamp) stampLines(info, prefs, stampTexts) else null)
+            FieldPhoto.finish(context, raw, file, info, if (prefs.stamp) stampLines(info, prefs, stampTexts) else null, windTag)
             if (prefs.galleryCopy) copyToGallery(context, file, galleryName(info.project, info.time))
         }.isSuccess
     }
@@ -440,6 +441,24 @@ internal fun CollectHost(
         }
     }
 
+    // UBST: four winds from one point; the position is that of the first tap, the sheet opens when all four are in.
+    var ubst by remember { mutableStateOf<UbstRun?>(null) }
+    var openSheet by remember { mutableStateOf<String?>(null) }
+    val windNames = Wind.entries.associateWith { w ->
+        stringResource(when (w) { Wind.NORTH -> R.string.wind_north; Wind.EAST -> R.string.wind_east; Wind.SOUTH -> R.string.wind_south; Wind.WEST -> R.string.wind_west })
+    }
+    val ubstSaved = stringResource(R.string.ubst_saved)
+    fun cancelUbst() {
+        val run = ubst ?: return
+        ubst = null
+        c.currentDb()?.let { db -> File(mediaDir(db), ubstSheetPath(run.time)).parentFile?.deleteRecursively() }
+    }
+    openSheet?.let { path ->
+        LaunchedEffect(path, state.photos) {
+            state.photos.firstOrNull { it.fileName == path }?.let { ui.photo = it.meta.uuid; openSheet = null }
+        }
+    }
+
     if (ui.takePhoto) LaunchedEffect(Unit) {
         ui.takePhoto = false
         if (c.currentDb() == null) say(openProjectFirst) else openCamera(listOf("", "", PHOTO_POINT))
@@ -466,7 +485,7 @@ internal fun CollectHost(
             last = last,
             count = count,
             onShutter = {
-                val at = c.positionVertex()
+                val at = ubst?.at ?: c.positionVertex()
                 if (target[2] == PHOTO_POINT && at == null) {
                     c.photoVertex()
                     null
@@ -483,7 +502,43 @@ internal fun CollectHost(
                     raw.delete()
                 } else {
                     developing = true
-                    scope.launch {
+                    val run = ubst
+                    if (run != null) scope.launch {
+                        val wind = Wind.entries[run.step]
+                        val file = File(mediaDir(db), ubstPath(run.time, wind)).apply { parentFile?.mkdirs() }
+                        val detail = info.heading?.let { stampTexts.heading.format(it.roundToInt() % 360) } ?: ""
+                        val ok = develop(raw, file, info, windNames.getValue(wind) to detail)
+                        raw.delete()
+                        if (!ok) {
+                            developing = false
+                            tell(photoFailed)
+                            return@launch
+                        }
+                        if (run.step < Wind.entries.lastIndex) {
+                            developing = false
+                            ubst = run.copy(step = run.step + 1)
+                            return@launch
+                        }
+                        val sheet = ubstSheetPath(run.time)
+                        val made = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val tmp = File(mediaDir(db), "$sheet.part.jpg")
+                                UbstSheet.write(Wind.entries.map { File(mediaDir(db), ubstPath(run.time, it)) }, tmp)
+                                FieldPhoto.finish(context, tmp, File(mediaDir(db), sheet), info.copy(heading = null, time = run.time), null)
+                                tmp.delete()
+                            }.isSuccess
+                        }
+                        developing = false
+                        ubst = null
+                        if (made) {
+                            c.addPhoto(sheet, run.at)
+                            openSheet = sheet
+                            ui.capture = null
+                            say(ubstSaved)
+                        } else {
+                            tell(photoFailed)
+                        }
+                    } else scope.launch {
                         val (path, file) = newMediaFile(db, "foto", "jpg")
                         val ok = develop(raw, file, info)
                         raw.delete()
@@ -505,7 +560,16 @@ internal fun CollectHost(
             onFailed = { starting ->
                 if (starting) { ui.capture = null; say(cameraFailed) } else tell(photoFailed)
             },
-            onClose = { if (!developing) ui.capture = null },
+            onClose = { if (!developing) { cancelUbst(); ui.capture = null } },
+            onUbst = if (target[2] == PHOTO_POINT) {
+                { c.photoVertex()?.let { at -> ubst = UbstRun(at, System.currentTimeMillis()) } }
+            } else {
+                null
+            },
+            guide = ubst?.let { run ->
+                val wind = Wind.entries[run.step]
+                UbstGuide(windNames.getValue(wind), run.step + 1, ubstTurn(wind, heading), onCancel = { if (!developing) cancelUbst() })
+            },
         )
     }
     ui.photo?.let { uuid ->
@@ -794,3 +858,6 @@ internal fun collectMessageText(message: CollectMessage): Int = when (message) {
     CollectMessage.TRACK_RECORDING -> R.string.msg_track_recording
     CollectMessage.FINISH_FIRST -> R.string.msg_finish_first
 }
+
+/** A UBST set in progress: where it is taken, its folder time, and the wind to take next. */
+internal data class UbstRun(val at: Vertex, val time: Long, val step: Int = 0)

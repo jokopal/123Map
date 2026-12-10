@@ -203,13 +203,15 @@ internal object FieldPhoto {
 
     /**
      * Writes [dest] from [src] (they may be the same file): turned upright, [lines] stamped when not null, the camera
-     * settings kept, and the position, height, accuracy, direction and time of [info] in its EXIF.
+     * settings kept, and the position, height, accuracy, direction and time of [info] in its EXIF. [windTag] (label,
+     * detail) puts a UBST wind band along the top.
      */
-    fun finish(context: Context, src: File, dest: File, info: StampInfo, lines: List<String>?) {
+    fun finish(context: Context, src: File, dest: File, info: StampInfo, lines: List<String>?, windTag: Pair<String, String>? = null) {
         val old = ExifInterface(src.path)
         val camera = CAMERA_TAGS.mapNotNull { tag -> old.getAttribute(tag)?.let { tag to it } }
         val picture = upright(decode(src), old.rotationDegrees, old.isFlipped)
         try {
+            windTag?.let { (label, detail) -> WindTagRenderer.draw(context, picture, label, detail) }
             if (lines != null) StampRenderer.draw(context, picture, lines)
             val part = File(dest.parentFile, dest.name + ".part")
             part.outputStream().use { if (!picture.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) throw IOException("JPEG not written") }
