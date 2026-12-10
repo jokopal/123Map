@@ -153,7 +153,10 @@
     <string name="layer_edit">Edit layer</string>
     <string name="layer_delete">Hapus layer</string>
     <string name="layer_delete_note">Layer dan semua fiturnya hilang dari proyek.</string>
-    <string name="layer_feature_count">%1$d fitur</string>
+    <plurals name="layer_feature_count">
+        <item quantity="one">%1$d fitur</item>
+        <item quantity="other">%1$d fitur</item>
+    </plurals>
     <string name="layer_fields">Atribut</string>
     <string name="field_new">Tambah atribut</string>
     <string name="field_choices">Pilihan, dipisah koma</string>
@@ -228,7 +231,10 @@
     <string name="import_title_plain">Impor</string>
     <string name="import_reading">Membaca file…</string>
     <string name="import_saving">Menambahkan data…</string>
-    <string name="import_feature_count">%1$s fitur</string>
+    <plurals name="import_feature_count">
+        <item quantity="one">%1$s fitur</item>
+        <item quantity="other">%1$s fitur</item>
+    </plurals>
     <string name="import_to_overlay">Tambahkan sebagai overlay (hanya lihat)</string>
     <string name="import_to_project">Tambahkan ke “%1$s” sebagai layer yang bisa diedit</string>
     <string name="import_to_project_none">Tambahkan ke proyek sebagai layer yang bisa diedit</string>
@@ -300,7 +306,10 @@
     <string name="search_hint">Nama, atribut, atau lat, lon</string>
     <string name="search_newest">Terbaru dulu</string>
     <string name="search_go_to">Ke %1$s</string>
-    <string name="search_count">%1$d fitur</string>
+    <plurals name="search_count">
+        <item quantity="one">%1$d fitur</item>
+        <item quantity="other">%1$d fitur</item>
+    </plurals>
     <string name="search_unnamed">(tanpa nama)</string>
     <string name="search_zoom">Zoom ke fitur</string>
     <string name="layer_zoom">Zoom ke layer</string>

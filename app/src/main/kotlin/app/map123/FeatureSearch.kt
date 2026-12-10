@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -134,7 +135,7 @@ internal fun FeatureSearchScreen(state: CollectState, onOpen: (FeatureRef) -> Un
                     )
                 }
                 Text(
-                    stringResource(R.string.search_count, found.size), Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("search_count"),
+                    pluralStringResource(R.plurals.search_count, found.size, found.size), Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("search_count"),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {

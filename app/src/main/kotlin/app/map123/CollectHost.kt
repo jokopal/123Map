@@ -56,6 +56,7 @@ import app.map123.feature.collect.CollectMessage
 import app.map123.feature.collect.CollectState
 import app.map123.feature.collect.FeatureRef
 import app.map123.feature.collect.NewLayer
+import app.map123.feature.collect.Snap
 import app.map123.feature.collect.TrackRecordingService
 import app.map123.feature.map.MapHit
 import app.map123.feature.map.OverlayHit
@@ -134,17 +135,22 @@ internal class CollectUi(
     /** Overlay features whose attributes are shown. */
     var identify by mutableStateOf<List<OverlayHit>>(emptyList())
 
-    /** Routes a map tap: pending vertex edit, then measuring, then tap mode, then the project feature under the finger, then overlay features. */
-    fun onMapClick(c: CollectController, lat: Double, lon: Double, hits: List<MapHit>, overlays: List<OverlayHit> = emptyList()) {
+    /**
+     * Routes a map tap: pending vertex edit, then measuring, then tap mode, then the project feature under the finger, then
+     * overlay features. A placed vertex snaps to an existing one within [snapM] metres (C-12).
+     */
+    fun onMapClick(c: CollectController, lat: Double, lon: Double, hits: List<MapHit>, overlays: List<OverlayHit> = emptyList(), snapM: Double? = null) {
         val edit = mapEdit
+        fun snapped(exclude: String?) = snapM?.let { Snap.target(c.state.value, lat, lon, it, exclude) } ?: LatLon(lat, lon)
         when {
             edit != null -> {
                 mapEdit = null
-                if (edit.insert) c.insertVertexAfter(edit.ref, edit.vertex, lat, lon) else c.moveVertex(edit.ref, edit.vertex, lat, lon)
+                val at = snapped(edit.ref.feature)
+                if (edit.insert) c.insertVertexAfter(edit.ref, edit.vertex, at.lat, at.lon) else c.moveVertex(edit.ref, edit.vertex, at.lat, at.lon)
                 form = edit.ref
             }
             measure != null -> measure = measure?.let { it.copy(points = it.points + LatLon(lat, lon)) }
-            panel && tapMode -> c.addManual(lat, lon)
+            panel && tapMode -> snapped(null).let { c.addManual(it.lat, it.lon) }
             c.state.value.open == null -> {
                 val hit = hits.firstOrNull()
                 when {

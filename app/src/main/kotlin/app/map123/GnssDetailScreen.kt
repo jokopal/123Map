@@ -87,6 +87,18 @@ internal fun constellationCode(c: Constellation): String = when (c) {
     Constellation.UNKNOWN -> "?"
 }
 
+/** The systems' own spellings, not the enum names. */
+private fun constellationName(c: Constellation) = when (c) {
+    Constellation.GPS -> "GPS"
+    Constellation.GLONASS -> "GLONASS"
+    Constellation.GALILEO -> "Galileo"
+    Constellation.BEIDOU -> "BeiDou"
+    Constellation.QZSS -> "QZSS"
+    Constellation.NAVIC -> "NavIC"
+    Constellation.SBAS -> "SBAS"
+    Constellation.UNKNOWN -> "?"
+}
+
 internal fun fmt(v: Double?, digits: Int, unit: String = ""): String =
     if (v == null || !v.isFinite()) DASH else String.format(Locale.ROOT, "%.${digits}f", v) + unit
 
@@ -238,7 +250,7 @@ private fun Legend(sats: List<SatelliteInfo>) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(constellationColor(c), CircleShape))
                 Spacer(Modifier.width(4.dp))
-                Text("${c.name.lowercase().replaceFirstChar { it.titlecase(Locale.ROOT) }} ${list.count { it.usedInFix }}/${list.size}", style = MaterialTheme.typography.labelMedium)
+                Text("${constellationName(c)} ${list.count { it.usedInFix }}/${list.size}", style = MaterialTheme.typography.labelMedium)
             }
         }
     }

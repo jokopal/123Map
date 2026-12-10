@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -214,7 +215,7 @@ private fun ReviewDialog(state: ImportState.Review, projectName: String?, action
                         Column(Modifier.weight(1f)) {
                             Text(l.name.ifBlank { state.name }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                geometryName(l.geometryType) + " · " + stringResource(R.string.import_feature_count, n.format(l.features.size)),
+                                geometryName(l.geometryType) + " · " + pluralStringResource(R.plurals.import_feature_count, l.features.size, n.format(l.features.size)),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

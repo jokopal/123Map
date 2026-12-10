@@ -94,7 +94,7 @@ class FeatureSearchTest {
         rule.onNodeWithTag("search_layer_Patok").performClick()
         rule.onNodeWithTag("search_count").assertTextContains("2 features")
         rule.onNodeWithTag("search_query").performTextInput("beton")
-        rule.onNodeWithTag("search_count").assertTextContains("1 features")
+        rule.onNodeWithTag("search_count").assertTextContains("1 feature")
         rule.onNodeWithTag("search_zoom_P10").performClick()
         rule.onNodeWithTag("search_item_P10").performClick()
         rule.onNodeWithTag("search_query").performTextReplacement("-6.5, 107")

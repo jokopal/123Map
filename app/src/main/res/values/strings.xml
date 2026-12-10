@@ -153,7 +153,10 @@
     <string name="layer_edit">Edit layer</string>
     <string name="layer_delete">Delete layer</string>
     <string name="layer_delete_note">The layer and its features disappear from the project.</string>
-    <string name="layer_feature_count">%1$d features</string>
+    <plurals name="layer_feature_count">
+        <item quantity="one">%1$d feature</item>
+        <item quantity="other">%1$d features</item>
+    </plurals>
     <string name="layer_fields">Attributes</string>
     <string name="field_new">Add attribute</string>
     <string name="field_choices">Options, separated by commas</string>
@@ -228,7 +231,10 @@
     <string name="import_title_plain">Import</string>
     <string name="import_reading">Reading the file…</string>
     <string name="import_saving">Adding the data…</string>
-    <string name="import_feature_count">%1$s features</string>
+    <plurals name="import_feature_count">
+        <item quantity="one">%1$s feature</item>
+        <item quantity="other">%1$s features</item>
+    </plurals>
     <string name="import_to_overlay">Add as overlay (view only)</string>
     <string name="import_to_project">Add to “%1$s” as editable layers</string>
     <string name="import_to_project_none">Add to the project as editable layers</string>
@@ -300,7 +306,10 @@
     <string name="search_hint">Name, attribute, or lat, lon</string>
     <string name="search_newest">Newest first</string>
     <string name="search_go_to">Go to %1$s</string>
-    <string name="search_count">%1$d features</string>
+    <plurals name="search_count">
+        <item quantity="one">%1$d feature</item>
+        <item quantity="other">%1$d features</item>
+    </plurals>
     <string name="search_unnamed">(no name)</string>
     <string name="search_zoom">Zoom to feature</string>
     <string name="layer_zoom">Zoom to layer</string>

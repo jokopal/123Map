@@ -83,6 +83,9 @@ private const val MY_LOCATION_ZOOM = 17.0
 private const val FIRST_FIX_ZOOM = 16.0
 private const val KEY_NORTH_FOLLOW = "north_follow"
 
+/** Snapping reach (C-12): a little wider than the 14 dp touch box, so a finger on a corner catches it. */
+private const val SNAP_DP = 16.0
+
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
 private fun granted(context: Context, permission: String) =
@@ -452,7 +455,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
             onReady = { commands = it },
             onCameraChanged = { camera = it; if (!it.moving) restingView = it },
             // While the CRS panel covers the collect panel, taps must not add vertices.
-            onMapClick = { lat, lon, hits, overlays -> if (importState !is ImportState.NeedCrs) ui.onMapClick(collect, lat, lon, hits, overlays) },
+            onMapClick = { lat, lon, hits, overlays -> if (importState !is ImportState.NeedCrs) ui.onMapClick(collect, lat, lon, hits, overlays, camera?.metersPerDp?.times(SNAP_DP)) },
         )
     }
 
