@@ -183,6 +183,7 @@ private class MapHolder {
     var appliedKey: String? = null
     var lastPosition: ShownPosition? = null
     var marker: LatLng? = null
+    var team: List<TeamMark> = emptyList()
     private var latest: MapLayers? = null
     private var data = MapData()
     private var shown: MapData? = null
@@ -247,6 +248,21 @@ private class MapHolder {
                     circleStrokeWidth(4f),
                 ),
             )
+            style.addSource(GeoJsonSource(TEAM_SOURCE))
+            style.addLayer(
+                CircleLayer("app-team", TEAM_SOURCE).withProperties(
+                    circleRadius(7f),
+                    circleColor(Expression.switchCase(Expression.get("stale"), Expression.color(TEAM_STALE), Expression.color(TEAM_COLOR))),
+                    circleStrokeColor(android.graphics.Color.WHITE),
+                    circleStrokeWidth(2.5f),
+                ),
+            )
+            style.addLayer(
+                SymbolLayer("app-team-label", TEAM_SOURCE).withProperties(
+                    textField(Expression.get("name")), textFont(LABEL_FONT), textSize(12f), textColor(android.graphics.Color.BLACK),
+                    textHaloColor(android.graphics.Color.WHITE), textHaloWidth(1.5f), textOffset(arrayOf(0f, 1.3f)), textAllowOverlap(true),
+                ),
+            )
             style.addSource(GeoJsonSource(POSITION_SOURCE))
             style.addLayer(
                 SymbolLayer(POSITION_LAYER, POSITION_SOURCE).withProperties(
@@ -267,6 +283,7 @@ private class MapHolder {
             val commands = MapLibreMapCommands(map, style, this)
             lastPosition?.let { commands.showPosition(it.lat, it.lon, it.color, it.heading) }
             commands.drawMarker()
+            commands.drawTeam()
             emitCamera(false)
             onReady(commands)
         }
@@ -292,6 +309,9 @@ private class MapHolder {
 }
 
 private const val DATA_SOURCE = "app-data"
+private const val TEAM_SOURCE = "app-team"
+private val TEAM_COLOR = 0xFF0B7285.toInt()
+private val TEAM_STALE = 0xFF8A8F98.toInt()
 private const val SKETCH_SOURCE = "app-sketch"
 private const val GRID_SOURCE = "app-grid"
 private val DATA_LAYERS = arrayOf("app-data-point", "app-data-line", "app-data-fill")
@@ -406,6 +426,19 @@ private class MapLibreMapCommands(private val map: MapLibreMap, private val styl
         if (!style.isFullyLoaded) return
         val points = listOfNotNull(holder.marker?.let { Point.fromLngLat(it.longitude, it.latitude) })
         style.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(points.map(Feature::fromGeometry)))
+    }
+
+    override fun showTeam(members: List<TeamMark>) {
+        holder.team = members
+        drawTeam()
+    }
+
+    fun drawTeam() {
+        if (!style.isFullyLoaded) return
+        val features = holder.team.map { m ->
+            Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply { addStringProperty("name", m.name); addBooleanProperty("stale", m.stale) }
+        }
+        style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
     override fun hidePosition() {

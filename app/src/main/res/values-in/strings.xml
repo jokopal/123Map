@@ -577,4 +577,23 @@
     <string name="photo_point_360">Titik foto 360°</string>
     <string name="photo_360_hint">Geser untuk melihat sekeliling, cubit untuk zoom.</string>
     <string name="photo_360_not_equirect">Bukan foto 360°: pilih panorama (lebar dua kali tinggi) yang disimpan aplikasi kamera 360 Anda.</string>
+    <string name="menu_team">Tim offline</string>
+    <string name="team_title">Tim offline</string>
+    <string name="team_hint">HP di Wi-Fi atau hotspot HP yang sama saling menemukan, tanpa internet. Pakai kode tim yang sama di setiap HP. Data dikirim tanpa enkripsi di jaringan itu: kode hanya memisahkan antar tim.</string>
+    <string name="team_name">Nama Anda</string>
+    <string name="team_code">Kode tim</string>
+    <string name="team_join">Gabung tim</string>
+    <string name="team_leave">Keluar</string>
+    <string name="team_joined_as">Di tim sebagai %1$s (kode %2$s)</string>
+    <string name="team_my_address">HP ini: %1$s</string>
+    <string name="team_members">Anggota (%1$d)</string>
+    <string name="team_searching">Mencari… Bila tidak ada yang muncul, ketik alamat anggota lain di bawah.</string>
+    <string name="team_connect_address">Alamat:port anggota</string>
+    <string name="team_send_layer">Kirim layer</string>
+    <string name="team_sent">\"%1$s\" terkirim ke %2$d anggota</string>
+    <string name="team_send_failed">Jaringan tim tidak bisa dihubungi</string>
+    <string name="team_no_position">Belum ada posisi</string>
+    <string name="team_received_title">Layer diterima</string>
+    <string name="team_received">%1$s mengirim \"%2$s\" (%3$d KB). Import ke proyek ini?</string>
+    <string name="team_import">Import</string>
 </resources>

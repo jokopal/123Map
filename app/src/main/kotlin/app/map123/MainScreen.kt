@@ -136,6 +136,8 @@ fun MainScreen(
     onExport: () -> Unit = {},
     onCollectSettings: () -> Unit = {},
     onSettings: () -> Unit = {},
+    /** Offline team (R3); null hides the menu item. */
+    onTeam: (() -> Unit)? = null,
     wheelSide: WheelSide = WheelSide.RIGHT,
     /** Docked below the map in place of the tool wheel (collecting data). */
     panel: (@Composable () -> Unit)? = null,
@@ -193,6 +195,7 @@ fun MainScreen(
                         onExport = { menuOpen = false; onExport() },
                         onCollectSettings = { menuOpen = false; onCollectSettings() },
                         onSettings = { menuOpen = false; onSettings() },
+                        onTeam = onTeam?.let { t -> { menuOpen = false; t() } },
                         onDismiss = { menuOpen = false },
                     )
                 },
@@ -383,6 +386,7 @@ private fun GnssSourceMenu(
     onExport: () -> Unit,
     onCollectSettings: () -> Unit,
     onSettings: () -> Unit,
+    onTeam: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -390,6 +394,7 @@ private fun GnssSourceMenu(
         DropdownMenuItem(text = { Text(stringResource(R.string.menu_export)) }, onClick = onExport)
         ImportMenuItem(onDismiss)
         DropdownMenuItem(text = { Text(stringResource(R.string.collect_settings)) }, onClick = onCollectSettings)
+        if (onTeam != null) DropdownMenuItem(text = { Text(stringResource(R.string.menu_team)) }, onClick = onTeam, modifier = Modifier.testTag("menu_team"))
         DropdownMenuItem(text = { Text(stringResource(R.string.menu_settings)) }, onClick = onSettings)
         HorizontalDivider()
         Text(

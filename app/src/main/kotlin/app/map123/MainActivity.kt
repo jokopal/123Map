@@ -1,5 +1,14 @@
 package app.map123
 
+import app.map123.feature.map.TeamMark
+import app.map123.core.io.Exporter
+import app.map123.core.io.ExportFormat
+import app.map123.core.io.ExportOptions
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import java.io.File
 import kotlin.math.roundToInt
 import androidx.core.content.edit
 import android.net.Uri
@@ -85,6 +94,9 @@ private const val KEY_NORTH_FOLLOW = "north_follow"
 
 /** Snapping reach (C-12): a little wider than the 14 dp touch box, so a finger on a corner catches it. */
 private const val SNAP_DP = 16.0
+
+/** A team member not heard for this long is drawn grey. */
+private const val TEAM_STALE_MS = 30_000L
 
 /** Sources whose bytes [app.map123.gnss.transport.RawLog] can record. */
 private val RAW_SOURCES = setOf(GnssSourceKind.BLUETOOTH, GnssSourceKind.USB, GnssSourceKind.TCP)
@@ -192,6 +204,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
 
     val prefs = LocalPrefs.current
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showTeam by rememberSaveable { mutableStateOf(false) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
     var crash by remember { mutableStateOf(app.crashReports.pending()) }
     var showBtPicker by remember { mutableStateOf(false) }
@@ -444,6 +457,7 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
         onExport = { if (collect.state.value.projectUuid == null) message(needsProject) else ui.export = true },
         onCollectSettings = { ui.settings = true },
         onSettings = { showSettings = true },
+        onTeam = { showTeam = true },
         wheelSide = prefs.wheelSide,
         metresPerDp = camera?.metersPerDp,
         units = prefs.units,
@@ -624,6 +638,68 @@ private fun MainRoute(usbAttached: MutableStateFlow<UsbDevice?>) {
                 if (!asked) message(unplugged)
             },
             onDismiss = { showUsb = false },
+        )
+    }
+    // ---- Offline team (R3) ----
+    val team = app.team
+    val teamJoined by team.joined.collectAsStateWithLifecycle()
+    val teamMembers by team.members.collectAsStateWithLifecycle()
+    val teamNow by produceState(System.currentTimeMillis(), teamJoined) { while (teamJoined) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(2_000) } }
+    LaunchedEffect(teamMembers, teamNow, commands) {
+        commands?.showTeam(teamMembers.values.mapNotNull { m -> if (m.lat != null && m.lon != null) TeamMark(m.name, m.lat, m.lon, stale = teamNow - m.seenAt > TEAM_STALE_MS) else null })
+    }
+    var incoming by remember { mutableStateOf<TeamLayer?>(null) }
+    LaunchedEffect(team) { team.layers.collect { incoming = it } }
+    val teamSent = stringResource(R.string.team_sent)
+    val teamFailed = stringResource(R.string.team_send_failed)
+    val noPosition = stringResource(R.string.team_no_position)
+    if (showTeam) {
+        TeamDialog(
+            joined = teamJoined, initialName = team.name, initialCode = team.code,
+            members = teamMembers.values.sortedBy { it.name.lowercase() }.map { TeamRow(it.name, teamDetail(it, teamNow, session.position.lat, session.position.lon, noPosition)) },
+            addresses = if (teamJoined) team.addresses().map { "$it:${team.port}" } else emptyList(),
+            layers = collected.layers.map { it.meta.uuid to it.name },
+            onJoin = { n, c -> if (!team.join(n, c)) message(teamFailed) },
+            onLeave = { team.leave() },
+            onConnect = { team.connect(it) },
+            onSendLayer = { uuid ->
+                val db = collect.currentDb()
+                val layer = collected.layers.firstOrNull { it.meta.uuid == uuid }
+                if (db != null && layer != null) scope.launch {
+                    val sent = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val dir = newExportDir(context.cacheDir)
+                            val file = Exporter.export(db, ExportFormat.GEOJSON, ExportOptions(layerUuids = setOf(uuid), includeTracks = false, includePhotos = false), dir).first()
+                            team.sendLayer(layer.name, file.readBytes())
+                        }.getOrNull()
+                    }
+                    message(if (sent != null && sent > 0) teamSent.format(layer.name, sent) else teamFailed)
+                }
+            },
+            onDismiss = { showTeam = false },
+        )
+    }
+    incoming?.let { got ->
+        AlertDialog(
+            onDismissRequest = { incoming = null },
+            title = { Text(stringResource(R.string.team_received_title)) },
+            text = { Text(stringResource(R.string.team_received, got.from, got.name, (got.geojson.size + 1023) / 1024)) },
+            confirmButton = {
+                TextButton({
+                    incoming = null
+                    scope.launch {
+                        val uri = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val f = File(newExportDir(context.cacheDir), "${got.name.filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' }.trim().ifEmpty { "layer" }}.geojson")
+                                f.writeBytes(got.geojson)
+                                fileUri(context, f)
+                            }.getOrNull()
+                        }
+                        if (uri != null) app.imports.start(listOf(uri))
+                    }
+                }) { Text(stringResource(R.string.team_import)) }
+            },
+            dismissButton = { TextButton({ incoming = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     if (showTcp) {

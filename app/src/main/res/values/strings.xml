@@ -578,4 +578,23 @@
     <string name="photo_point_360">360° photo point</string>
     <string name="photo_360_hint">Drag to look around, pinch to zoom.</string>
     <string name="photo_360_not_equirect">Not a 360° photo: pick the panorama (twice as wide as high) your 360 camera\'s app saved.</string>
+    <string name="menu_team">Offline team</string>
+    <string name="team_title">Offline team</string>
+    <string name="team_hint">Phones on the same Wi-Fi or phone hotspot find each other, no internet needed. Use the same team code on every phone. Data goes unencrypted over that network: the code only keeps teams apart.</string>
+    <string name="team_name">Your name</string>
+    <string name="team_code">Team code</string>
+    <string name="team_join">Join team</string>
+    <string name="team_leave">Leave</string>
+    <string name="team_joined_as">In team as %1$s (code %2$s)</string>
+    <string name="team_my_address">This phone: %1$s</string>
+    <string name="team_members">Members (%1$d)</string>
+    <string name="team_searching">Searching… If nobody appears, type another member\'s address below.</string>
+    <string name="team_connect_address">Address:port of a member</string>
+    <string name="team_send_layer">Send layer</string>
+    <string name="team_sent">\"%1$s\" sent to %2$d member(s)</string>
+    <string name="team_send_failed">Could not reach the team network</string>
+    <string name="team_no_position">No position yet</string>
+    <string name="team_received_title">Layer received</string>
+    <string name="team_received">%1$s sent \"%2$s\" (%3$d KB). Import it into this project?</string>
+    <string name="team_import">Import</string>
 </resources>

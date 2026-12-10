@@ -56,6 +56,14 @@ class App : Application(), TrackRecordingHost, AreaDownloadHost {
         )
     }
 
+    /** Offline team (R3): lives with the process like the receiver, so members stay linked across screens. */
+    val team: TeamController by lazy {
+        val prefs = getSharedPreferences("collect", Context.MODE_PRIVATE)
+        val device = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also { prefs.edit { putString("device_id", it) } }
+        val hub = TeamHub(device)
+        TeamController(getSharedPreferences("team", Context.MODE_PRIVATE), hub, TeamNsd(this, hub, device), gnss.session, mainScope)
+    }
+
     val templates: TemplateStore by lazy { TemplateStore(File(filesDir, "templates")) }
 
     internal val mock: MockBridge by lazy {
